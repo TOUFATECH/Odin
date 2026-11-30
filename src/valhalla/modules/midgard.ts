@@ -6,7 +6,8 @@ import { GRAVE_MAISON } from '../../heimdall/maison.ts';
 import { haApi, type HaState } from '../../tools/homeassistant.ts';
 import { lanRequest } from '../../tools/lan.ts';
 import type { ModCtx, Module } from '../types.ts';
-import { allDevices, command, KIND } from './appareils.ts';
+import { allDevices, ARME, command, FERME_OUVERTURE, FERME_SERRURE, KIND, risqueOuverture, trouverAppareil } from './appareils.ts';
+import { reglagesVus } from './appareils-reglages.ts';
 /** Valeurs à deux états : l'inverse sert à annuler une manip. */
 const INVERSE: Record<string, string> = { on: 'off', off: 'on', allumer: 'eteindre', eteindre: 'allumer', 'éteindre': 'allumer', ouvrir: 'fermer', fermer: 'ouvrir', verrouiller: 'deverrouiller', deverrouiller: 'verrouiller', 'déverrouiller': 'verrouiller', marche: 'arret', arret: 'marche', 'arrêt': 'marche' };
 
@@ -59,17 +60,22 @@ export function haCommand(entity: string, valeur: string): { domain: string; ser
   if (on || off) return out(on ? 'turn_on' : 'turn_off');
   throw new Error(`ordre non compris pour ${entity} : « ${valeur} » (on, off, ouvre, ferme, un nombre…)`);
 }
-/** Ouvrir une serrure, un garage ou un portail, c'est ouvrir la maison : toujours avec ton accord. */
+/**
+ * Ouvrir une serrure, un garage ou un portail, désarmer une alarme, c'est ouvrir la maison : toujours avec ton accord,
+ * quel que soit le chemin. Liste fermée de ce qui est libre (fermer, verrouiller, armer, arrêter) : toute autre valeur
+ * (nombre, degrés, mot anglais, message JSON forgé) demande l'accord. Un appareil du relais est trouvé par la même règle
+ * que pour l'ordre (un bout de son nom suffit), pour que l'accord porte toujours sur l'appareil qui recevra l'ordre.
+ */
 export function sensitive(appareil: string, valeur: string): string | undefined {
-  const v = valeur.trim().toLowerCase();
-  const own = appareil.startsWith('ha:') ? undefined : allDevices().find((d) => d.id === appareil || d.name.toLowerCase() === appareil.toLowerCase());
-  // Une serrure : tout ce qui n'est pas « verrouiller » l'ouvre (dans Home Assistant, « éteindre » une serrure la déverrouille).
-  if ((/^ha:lock\./.test(appareil) || own?.kind === 'serrure') && !/^(lock|verrouill|ferme|close)/.test(v)) return `${GRAVE_MAISON} : déverrouiller ${own?.name ?? appareil.replace(/^ha:/, '')}`;
-  if (!ON.test(v)) return undefined;
-  const lock = /^ha:lock\./.test(appareil) || own?.kind === 'serrure';
-  const gate = (/^ha:cover\./.test(appareil) || own?.kind === 'volet') && /garage|portail|porte|gate|door/i.test(`${appareil} ${own?.name ?? ''}`);
   // Le texte commence par GRAVE_MAISON : Heimdall refuse alors d'office depuis une tâche automatique, un invité, un contenu extérieur.
-  return lock ? `${GRAVE_MAISON} : déverrouiller ${own?.name ?? appareil.replace(/^ha:/, '')}` : gate ? `${GRAVE_MAISON} : ouvrir ${own?.name ?? appareil.replace(/^ha:/, '')}` : undefined;
+  if (!appareil.startsWith('ha:')) { const r = risqueOuverture(trouverAppareil(appareil), valeur); return r ? `${GRAVE_MAISON} : ${r}` : undefined; }
+  const v = valeur.trim().toLowerCase(), nom = appareil.replace(/^ha:/, '');
+  // Une serrure : tout ce qui n'est pas « verrouiller » l'ouvre (dans Home Assistant, « éteindre » une serrure la déverrouille).
+  if (/^ha:lock\./.test(appareil) && !FERME_SERRURE.test(v)) return `${GRAVE_MAISON} : déverrouiller ${nom}`;
+  if (/^ha:cover\./.test(appareil) && /garage|portail|porte|gate|door/i.test(appareil) && !FERME_OUVERTURE.test(v)) return `${GRAVE_MAISON} : ouvrir ${nom}`;
+  if (/^ha:(switch|button)\./.test(appareil) && /garage|portail|gate|g[aâ]che|verrou|serrure|lock/i.test(appareil) && !FERME_OUVERTURE.test(v)) return `${GRAVE_MAISON} : ouvrir ${nom}`;
+  if (/^ha:alarm_control_panel\./.test(appareil) && !ARME.test(v)) return `${GRAVE_MAISON} : désarmer ${nom}`;
+  return undefined;
 }
 async function set(ctx: ModCtx, appareil: string, valeur: string): Promise<string> {
   if (appareil.startsWith('ha:')) {
@@ -153,6 +159,11 @@ export const midgard: Module = {
 /** Les appareils de toutes les box (pour l'écran de la maison, Hestia). */
 export const homeDevices = (ctx: ModCtx) => devices(ctx);
 export const homeScenes = (ctx: ModCtx) => scenes(ctx);
+/**
+ * Les réglages fins d'un appareil du relais d'Odin (lot 49 : valeurs lues, bornes, listes, sans sujet ni rien du relais),
+ * pour les écrans ; rien pour l'appareil d'une box reliée, ni pour un appareil sans réglage fin.
+ */
+export function reglagesDe(x: Pick<Dev, 'id'>, t = Date.now()) { if (x.id.startsWith('ha:')) return undefined; const d = allDevices().find((y) => y.id === x.id); return d ? reglagesVus(d, t) : undefined; }
 export type HomeDevice = Dev;
 /** Les membres de la famille suivis par la box (entités « person » : position partagée par l'appli Home Assistant de chacun). */
 export async function homePeople(ctx: ModCtx): Promise<Array<{ id: string; name: string; state: string; since?: string; lat?: number; lon?: number; picture?: string }>> {

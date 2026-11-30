@@ -7,6 +7,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { metrics, okName, type Point } from '../metrics.ts';
 import { MqttBroker, type Msg } from '../mqtt.ts';
 import type { ModCtx, Module } from '../types.ts';
+import { GRAVE_MAISON } from '../../heimdall/maison.ts';
+import { finsDeLAnnonce, finsTasmota, lireReglages, confirmerAttente, marcheClim, marcheJson, noterAttente, OrdreRefuse, ordreFin, type CodeReglage, type Fins, type Valeurs } from './appareils-reglages.ts';
 /** Valeurs à deux états : l'inverse sert à annuler une manip. */
 const INVERSE: Record<string, string> = { on: 'off', off: 'on', allumer: 'eteindre', eteindre: 'allumer', 'éteindre': 'allumer', ouvrir: 'fermer', fermer: 'ouvrir', verrouiller: 'deverrouiller', deverrouiller: 'verrouiller', 'déverrouiller': 'verrouiller', marche: 'arret', arret: 'marche', 'arrêt': 'marche' };
 
@@ -19,6 +21,10 @@ export interface Device {
   valueKeys?: string[];
   /** Sujet « en ligne / hors ligne » de l'appareil, et la valeur qui veut dire « en ligne ». */
   availTopic?: string; onlineValue?: string; online?: boolean;
+  /** Réglages fins annoncés (intensité, couleur, consigne, position…) : appareils-reglages.ts. */
+  fins?: Fins;
+  /** Valeurs fines vraiment lues sur l'appareil, et l'heure de chaque lecture (jamais une valeur de départ). */
+  valeurs?: Valeurs; valeursA?: Partial<Record<CodeReglage, number>>;
 }
 const s = (v: unknown) => String(v ?? '');
 /** Le mot français de chaque genre d'appareil (son code neutre : la clé ; midgard.ts, genreDe, le rend à côté du mot). */
@@ -31,12 +37,16 @@ export function fromDiscovery(topic: string, payload: string): Device | undefine
   const base = s(c['~']), t = (x: unknown) => (x ? s(x).replace(/^~/, base) : undefined);
   const first = (Array.isArray(c.availability) ? c.availability[0] : undefined) as { topic?: string; payload_available?: string } | undefined;
   const avail = t(c.availability_topic ?? c.avty_t ?? first?.topic);
+  const stateTopic = t(c.state_topic ?? c.stat_t), commandTopic = t(c.command_topic ?? c.cmd_t);
+  // Les réglages fins (appareils-reglages.ts) ; un volet et une serrure gardent leurs mots « allumé » et « éteint » d'avant.
+  const fins = finsDeLAnnonce(m[1], c, t, stateTopic, commandTopic);
   const net = /zigbee/i.test(`${s(dev.via_device)} ${s(dev.sw_version)} ${s(dev.manufacturer)} ${topic}`) ? 'Zigbee' : /zwave|z-wave/i.test(topic + s(dev.manufacturer)) ? 'Z-Wave' : /tasmota/i.test(`${s(dev.sw_version)} ${topic}`) ? 'Prise flashée' : /esphome/i.test(`${s(dev.sw_version)} ${topic}`) ? 'Module ESP' : 'MQTT';
   return {
     id: s(c.unique_id ?? c.uniq_id ?? `${m[2] ?? ''}_${m[3]}`), name: s(c.name ?? dev.name ?? m[3]) || m[3], kind: KIND[m[1]] ?? m[1], room: s(dev.suggested_area ?? dev.sa ?? ''), network: net,
-    stateTopic: t(c.state_topic ?? c.stat_t), commandTopic: t(c.command_topic ?? c.cmd_t), on: s(c.payload_on ?? c.pl_on ?? 'ON'), off: s(c.payload_off ?? c.pl_off ?? 'OFF'),
+    stateTopic, commandTopic, on: s(c.payload_on ?? c.pl_on ?? 'ON'), off: s(c.payload_off ?? c.pl_off ?? 'OFF'),
     valueKey: /value_json\.(\w+)/.exec(s(c.value_template ?? c.val_tpl))?.[1], unit: s(c.unit_of_measurement ?? c.unit_of_meas ?? '') || undefined, model: s(dev.model ?? dev.mdl ?? '') || undefined, attrs: {},
     ...(avail ? { availTopic: avail, onlineValue: s(c.payload_available ?? c.pl_avail ?? first?.payload_available ?? 'online') } : {}),
+    ...(fins ? { fins } : {}),
   };
 }
 const at = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
@@ -57,7 +67,7 @@ export function readState(d: Device, payload: string): { state: string; battery?
 
 // ---------------------------------------------------------------- Modules Tasmota (annonce native)
 /** Annonce d'un module Tasmota : tasmota/discovery/<MAC>/config (format du micrologiciel d'aujourd'hui). */
-export interface TasmotaConfig { ip?: string; dn?: string; fn?: Array<string | null>; hn?: string; mac: string; md?: string; ofln?: string; onln?: string; state?: string[]; sw?: string; t: string; ft: string; tp: string[]; rl?: number[] }
+export interface TasmotaConfig { ip?: string; dn?: string; fn?: Array<string | null>; hn?: string; mac: string; md?: string; ofln?: string; onln?: string; state?: string[]; sw?: string; t: string; ft: string; tp: string[]; rl?: number[]; /** sorte de lumière : 1 variateur … 5 couleur et blanc réglable */ lt_st?: number }
 const tasmotaTopic = (c: TasmotaConfig, prefix: 0 | 1 | 2) => c.ft.replace('%hostname%', c.hn ?? '').replace('%id%', c.mac.slice(-6)).replace('%prefix%', c.tp[prefix] ?? ['cmnd', 'stat', 'tele'][prefix]).replace('%topic%', c.t);
 export function parseTasmota(payload: string): TasmotaConfig | undefined {
   try { const c = JSON.parse(payload) as TasmotaConfig; return c && typeof c.mac === 'string' && typeof c.t === 'string' && typeof c.ft === 'string' && Array.isArray(c.tp) ? c : undefined; } catch { return undefined; }
@@ -65,14 +75,18 @@ export function parseTasmota(payload: string): TasmotaConfig | undefined {
 /** Un appareil par relais (prise ou lumière). Les volets roulants pilotés par deux relais ne sont pas encore repris. */
 export function tasmotaDevices(c: TasmotaConfig): Device[] {
   const relays = (c.rl ?? []).map((kind, i) => ({ kind, i })).filter((x) => x.kind === 1 || x.kind === 2);
+  // Les réglages d'une lumière (intensité, blanc, couleur) : seulement quand le module n'en a qu'une.
+  const lumieres = relays.filter((x) => x.kind === 2).length, etats = [`${tasmotaTopic(c, 1)}RESULT`, `${tasmotaTopic(c, 2)}STATE`];
+  const finsLumiere = lumieres === 1 ? finsTasmota(c.lt_st, tasmotaTopic(c, 0), etats) : undefined;
   return relays.map(({ kind, i }) => ({
     id: `tasmota_${c.mac}_${i + 1}`, name: s(c.fn?.[i] || (relays.length > 1 ? `${c.dn ?? 'Tasmota'} ${i + 1}` : c.dn) || `Tasmota ${c.mac.slice(-6)}`), kind: kind === 2 ? 'lumière' : 'prise', room: '', network: 'Prise flashée',
     stateTopic: `${tasmotaTopic(c, 1)}RESULT`, stateTopics: [`${tasmotaTopic(c, 2)}STATE`], commandTopic: `${tasmotaTopic(c, 0)}POWER${i + 1}`,
     on: c.state?.[1] ?? 'ON', off: c.state?.[0] ?? 'OFF', valueKeys: i === 0 ? ['POWER1', 'POWER'] : [`POWER${i + 1}`],
     availTopic: `${tasmotaTopic(c, 2)}LWT`, onlineValue: c.onln ?? 'Online', model: c.md, attrs: { ip: c.ip, version: c.sw },
+    ...(kind === 2 && finsLumiere ? { fins: finsLumiere } : {}),
   }));
 }
-const SENSOR: Record<string, { label: string; unit: string }> = { Temperature: { label: 'température', unit: '°C' }, Humidity: { label: 'humidité', unit: '%' }, Pressure: { label: 'pression', unit: 'hPa' }, Illuminance: { label: 'luminosité', unit: 'lx' }, CarbonDioxide: { label: 'CO₂', unit: 'ppm' }, Power: { label: 'puissance', unit: 'W' }, Today: { label: 'énergie du jour', unit: 'kWh' }, Voltage: { label: 'tension', unit: 'V' } };
+const SENSOR: Record<string, { label: string; unit: string; classe: string }> = { Temperature: { label: 'température', unit: '°C', classe: 'temperature' }, Humidity: { label: 'humidité', unit: '%', classe: 'humidity' }, Pressure: { label: 'pression', unit: 'hPa', classe: 'pressure' }, Illuminance: { label: 'luminosité', unit: 'lx', classe: 'illuminance' }, CarbonDioxide: { label: 'CO₂', unit: 'ppm', classe: 'carbon_dioxide' }, Power: { label: 'puissance', unit: 'W', classe: 'power' }, Today: { label: 'énergie du jour', unit: 'kWh', classe: 'energy' }, Voltage: { label: 'tension', unit: 'V', classe: 'voltage' } };
 /** Capteurs d'un module Tasmota : tasmota/discovery/<MAC>/sensors (température, humidité, consommation…). */
 export function tasmotaSensors(c: TasmotaConfig, payload: string): Device[] {
   let sn: Record<string, unknown>; try { sn = (JSON.parse(payload) as { sn?: Record<string, unknown> }).sn ?? {}; } catch { return []; }
@@ -81,7 +95,7 @@ export function tasmotaSensors(c: TasmotaConfig, payload: string): Device[] {
     if (!vals || typeof vals !== 'object') continue;
     for (const [k, v] of Object.entries(vals as Record<string, unknown>)) {
       const def = SENSOR[k]; if (!def || typeof v !== 'number') continue;
-      out.push({ id: `tasmota_${c.mac}_${group}_${k}`, name: `${c.dn ?? c.fn?.[0] ?? 'Tasmota'} ${def.label}`, kind: 'capteur', room: '', network: 'Prise flashée', stateTopic: `${tasmotaTopic(c, 2)}SENSOR`, valueKeys: [`${group}.${k}`], unit: k === 'Temperature' ? unitT : def.unit, availTopic: `${tasmotaTopic(c, 2)}LWT`, onlineValue: c.onln ?? 'Online', model: c.md, attrs: {} });
+      out.push({ id: `tasmota_${c.mac}_${group}_${k}`, name: `${c.dn ?? c.fn?.[0] ?? 'Tasmota'} ${def.label}`, kind: 'capteur', room: '', network: 'Prise flashée', stateTopic: `${tasmotaTopic(c, 2)}SENSOR`, valueKeys: [`${group}.${k}`], unit: k === 'Temperature' ? unitT : def.unit, availTopic: `${tasmotaTopic(c, 2)}LWT`, onlineValue: c.onln ?? 'Online', model: c.md, attrs: {}, fins: { schema: 'tasmota', classe: def.classe } });
     }
   }
   return out;
@@ -164,26 +178,103 @@ export const brokerOf = () => broker;
 export const allDevices = (): Device[] => (appCtx ? Object.values(devs(appCtx)) : []);
 const devs = (ctx: ModCtx): Record<string, Device> => (ctx.settings.devices as Record<string, Device> | undefined) ?? {};
 let dirty = false, saver: ReturnType<typeof setInterval> | undefined, flush: (() => void) | undefined;
-function remember(ctx: ModCtx, d: Device): void { const all = devs(ctx); const old = all[d.id]; all[d.id] = { ...d, name: old?.name ?? d.name, room: old?.room || d.room, state: old?.state, lastSeen: old?.lastSeen, ...(old?.online !== undefined ? { online: old.online } : {}), ...(old?.battery !== undefined ? { battery: old.battery } : {}), ...(old?.signal !== undefined ? { signal: old.signal } : {}) }; ctx.settings.devices = all; dirty = true; }
-export function command(_ctx: ModCtx, idOrName: string, value: string): string {
-  const all = allDevices(), q = idOrName.toLowerCase();
-  const d = all.find((x) => x.id === idOrName) ?? all.find((x) => x.name.toLowerCase() === q) ?? all.find((x) => x.name.toLowerCase().includes(q));
+function remember(ctx: ModCtx, d: Device): void { const all = devs(ctx); const old = all[d.id]; all[d.id] = { ...d, name: old?.name ?? d.name, room: old?.room || d.room, state: old?.state, lastSeen: old?.lastSeen, ...(old?.online !== undefined ? { online: old.online } : {}), ...(old?.battery !== undefined ? { battery: old.battery } : {}), ...(old?.signal !== undefined ? { signal: old.signal } : {}), ...valeursGardees(old, d.fins) }; ctx.settings.devices = all; dirty = true; }
+/**
+ * Une nouvelle annonce garde les valeurs déjà lues des réglages qu'elle annonce encore et qui se lisent de la même façon
+ * (mêmes sujets, même échelle, même sens : au redémarrage, l'annonce gardée revient) ; un réglage annoncé autrement (sens d'un volet,
+ * échelle, kelvins…) oublie sa valeur, lue avec l'ancienne règle ; les autres s'oublient aussi.
+ */
+export function valeursGardees(old: Pick<Device, 'valeurs' | 'valeursA' | 'fins'> | undefined, fins: Fins | undefined): Pick<Device, 'valeurs' | 'valeursA'> {
+  if (!old?.valeurs || !fins) return {};
+  // Ce qui fait la valeur lue : ses sujets, son chemin, et sa conversion (échelle, sens, plage, kelvins, unité). Les bornes
+  // d'un ordre, le pas, la liste ou le sujet de l'ordre peuvent changer sans fausser la valeur déjà lue.
+  const lecture = (f: Fins | undefined, k: CodeReglage) => { const r = f?.[k] as ({ canal: { etats?: string[]; cle?: string; lisible?: boolean } } & Record<string, unknown>) | undefined; return r ? JSON.stringify([f!.schema, r.canal.etats, r.canal.cle, r.canal.lisible, r.echelle, r.kelvin, r.ouvert, r.ferme, r.bas, r.haut, r.modes, r.unite]) : undefined; };
+  const pareil = (k: CodeReglage) => lecture(fins, k) !== undefined && lecture(fins, k) === lecture(old.fins, k);
+  const codes = (Object.keys(old.valeurs) as CodeReglage[]).filter(pareil);
+  return codes.length ? { valeurs: Object.fromEntries(codes.map((k) => [k, old.valeurs![k]])), valeursA: Object.fromEntries(codes.filter((k) => old.valeursA?.[k] !== undefined).map((k) => [k, old.valeursA![k]])) } : {};
+}
+/**
+ * Lit les réglages fins qu'un message porte (appareils-reglages.ts) et les range dans l'appareil, avec l'heure de lecture.
+ * Vrai si une valeur a été lue. Une clim sans sujet d'état prend son mode lu pour état (comme le format standard).
+ */
+export function rangerReglages(d: Device, sujet: string, contenu: string, t: number): boolean {
+  if (!d.fins) return false;
+  const lues = lireReglages(d.fins, sujet, contenu), codes = Object.keys(lues) as CodeReglage[]; if (!codes.length) return false;
+  d.valeurs = { ...d.valeurs, ...lues }; d.valeursA = { ...d.valeursA, ...Object.fromEntries(codes.map((k) => [k, t])) };
+  confirmerAttente(d.id, lues);
+  return true;
+}
+const ALLUME = /^(on|allume|marche|ouvre|1|true)$/i, ETEINT = /^(off|eteins|éteins|arret|arrêt|ferme|0|false)$/i;
+/** Ce qu'un ordre a fait : le texte rendu comme avant, et s'il peut être vérifié (l'appareil relit-il cette valeur ?). */
+export interface Commande { texte: string; verifiable: boolean }
+/** Un ordre à un appareil du relais, sous la forme qu'il attend (réglages fins : appareils-reglages.ts). */
+export function commander(idOrName: string, value: string, t = Date.now()): Commande {
+  const d = trouverAppareil(idOrName);
   if (!d) throw new Error(`appareil introuvable : ${idOrName}`);
-  if (!d.commandTopic) throw new Error(`${d.name} ne reçoit pas d'ordre (capteur)`);
+  if (!d.commandTopic && !d.fins) throw new Error(`${d.name} ne reçoit pas d'ordre (capteur)`);
   if (!broker) throw new Error('relais de messages arrêté');
-  const v = /^(on|allume|marche|ouvre|1|true)$/i.test(value) ? d.on ?? 'ON' : /^(off|eteins|éteins|arret|arrêt|ferme|0|false)$/i.test(value) ? d.off ?? 'OFF' : value;
-  broker.publish(d.commandTopic, v);
-  return `${d.name} → ${v}`;
+  const on = ALLUME.test(value), off = ETEINT.test(value);
+  // Allumer, éteindre : comme avant ; une lumière au schéma JSON reçoit un message JSON ; une clim sans sujet d'ordre, son sujet « marche ».
+  if (on || off) {
+    if (!d.commandTopic) {
+      const e = d.kind === 'clim' ? marcheClim(d.fins, on) : undefined; if (!e) throw new Error(`${d.name} ne reçoit pas cet ordre : ${value}`);
+      broker.publish(e.sujet, e.contenu); return { texte: `${d.name} → ${e.contenu}`, verifiable: false };
+    }
+    const v = d.fins?.schema === 'json' ? marcheJson(on) : on ? d.on ?? 'ON' : d.off ?? 'OFF';
+    broker.publish(d.commandTopic, v); return { texte: `${d.name} → ${v}`, verifiable: Boolean(d.stateTopic || d.stateTopics?.length) };
+  }
+  let o: ReturnType<typeof ordreFin>;
+  try { o = ordreFin(d, value); } catch (e) { throw e instanceof OrdreRefuse ? new Error(`${d.name} : ${e.message}`) : e; }
+  if (!o) {
+    // Toute autre valeur part telle quelle, comme avant (un mot que l'appareil connaît, un nombre qu'il n'annonce pas).
+    if (!d.commandTopic) throw new Error(`${d.name} ne reçoit pas cet ordre : ${value}`);
+    broker.publish(d.commandTopic, value); return { texte: `${d.name} → ${value}`, verifiable: false };
+  }
+  for (const e of o.envois) broker.publish(e.sujet, e.contenu);
+  if (o.code !== 'marche') noterAttente(d.id, o.code, o.voulu, t);
+  const vu = o.code === 'marche' ? (d.off ?? 'OFF') : typeof o.voulu === 'string' ? `${o.code} ${o.voulu}` : `${o.code} ${o.voulu} ${o.code === 'blanc' ? 'K' : o.code === 'consigne' ? d.fins?.consigne?.unite ?? '' : '%'}`.trim();
+  return { texte: `${d.name} → ${vu}${o.verifiable ? '' : ' (sans retour : l\'appareil ne relit pas cette valeur, l\'ordre ne peut pas être vérifié)'}`, verifiable: o.verifiable };
 }
+/** L'ordre, rendu comme avant : son texte seulement. */
+export function command(ctx: ModCtx, idOrName: string, value: string): string { return commander(idOrName, value, ctx?.now ? ctx.now().getTime() : Date.now()).texte; }
 
-/** Déverrouiller une serrure ou ouvrir un garage / portail : toujours avec ton accord. */
-export function unlockRisk(idOrName: string, value: string): string | undefined {
-  if (!/^(on|allume|marche|ouvre|ouvrir|1|true|unlock|open|deverrouille|déverrouille)$/i.test(value.trim())) return undefined;
-  const q = idOrName.toLowerCase(), d = allDevices().find((x) => x.id === idOrName) ?? allDevices().find((x) => x.name.toLowerCase() === q) ?? allDevices().find((x) => x.name.toLowerCase().includes(q));
+/**
+ * Trouver un appareil du relais par son code, son nom exact, ou un bout de son nom. La même règle sert à l'ordre
+ * (commander) et à l'accord (unlockRisk, et sensitive dans midgard.ts) : jamais un appareil pour l'un, un autre pour l'autre.
+ */
+export function trouverAppareil(idOrName: string): Device | undefined {
+  const all = allDevices(), q = idOrName.toLowerCase();
+  return all.find((x) => x.id === idOrName) ?? all.find((x) => x.name.toLowerCase() === q) ?? all.find((x) => x.name.toLowerCase().includes(q));
+}
+const PORTE = /garage|portail|porte|gate|door/i;
+/** Un relais ou un bouton qui commande un portail, un garage, une gâche : l'allumer, c'est ouvrir. */
+const PORTAIL = /garage|portail|gate|g[aâ]che|verrou|serrure|lock/i;
+/** Ce qui ferme une serrure ; tout le reste l'ouvre (un mot inconnu, un message JSON forgé, une forme de l'appareil). */
+export const FERME_SERRURE = /^(lock|locked|verrouill(e|é|er)|ferme|fermer|close)$/;
+/** Ce qui ferme (ou arrête) un garage, un portail, une porte ; tout le reste peut l'ouvrir, même partiellement. */
+export const FERME_OUVERTURE = /^(off|ferme|fermer|close|closed|stop|arret|arrêt|eteins|éteins|eteindre|éteindre|rentre|false|0+(?:[.,]0+)?\s*%?)$/;
+/** Ce qui arme une alarme ; tout le reste la désarme. */
+export const ARME = /^arm[a-z_]*$/;
+/**
+ * L'ouverture qu'un ordre ferait sur cet appareil du relais (déverrouiller, ouvrir, désarmer), ou undefined. Liste
+ * fermée de ce qui est libre (fermer, verrouiller, armer, arrêter) : toute autre valeur — nombre, degrés, mot anglais,
+ * message JSON, forme que l'appareil seul connaît — demande l'accord (relecture du lot 49).
+ */
+export function risqueOuverture(d: Pick<Device, 'kind' | 'name' | 'id'> | undefined, value: string): string | undefined {
   if (!d) return undefined;
-  return d.kind === 'serrure' ? `déverrouiller ${d.name}` : d.kind === 'volet' && /garage|portail|porte|gate|door/i.test(`${d.name} ${d.id}`) ? `ouvrir ${d.name}` : undefined;
+  const v = value.trim().toLowerCase(), qui = `${d.name} ${d.id}`;
+  if (d.kind === 'serrure' && !FERME_SERRURE.test(v)) return `déverrouiller ${d.name}`;
+  if (d.kind === 'volet' && PORTE.test(qui) && !FERME_OUVERTURE.test(v)) return `ouvrir ${d.name}`;
+  if ((d.kind === 'prise' || d.kind === 'bouton') && PORTAIL.test(qui) && !FERME_OUVERTURE.test(v)) return `ouvrir ${d.name}`;
+  if (d.kind === 'alarm_control_panel' && !ARME.test(v)) return `désarmer ${d.name}`;
+  return undefined;
 }
-
+/** Déverrouiller une serrure, ouvrir un garage / portail, désarmer une alarme : toujours avec ton accord (refus d'office sans toi). */
+export function unlockRisk(idOrName: string, value: string): string | undefined {
+  const r = risqueOuverture(trouverAppareil(idOrName), value);
+  // Le texte commence par GRAVE_MAISON : Heimdall refuse alors d'office depuis une tâche automatique, un invité, un contenu extérieur.
+  return r ? `${GRAVE_MAISON} : ${r}` : undefined;
+}
 export const appareils: Module = {
   id: 'appareils', name: 'Appareils', family: 'Maison',
   what: 'Tous les appareils de la maison dans un seul registre : lumières, prises, capteurs, volets, clims…',
@@ -227,6 +318,14 @@ export const appareils: Module = {
           const online = m.payload.toString() === (d.onlineValue ?? 'online');
           if (d.online !== online) { d.online = online; dirty = true; ctx.emit('disponibilite', { appareil: d.name, id: d.id, en_ligne: online }); }
           continue;
+        }
+        // Les réglages fins (intensité, consigne, position…) : sur leurs propres sujets ou dans le message d'état.
+        if (d.fins && rangerReglages(d, m.topic, m.payload.toString(), ctx.now().getTime())) {
+          Object.assign(d, { lastSeen: ctx.now().toISOString(), online: true }); dirty = true;
+          // Une clim sans sujet d'état : son état est son mode lu (chaud, froid, arrêt…), comme le format standard.
+          if (d.kind === 'clim' && !d.stateTopic && typeof d.valeurs?.mode === 'string' && d.valeurs.mode !== d.state) {
+            const was = d.state; d.state = d.valeurs.mode; ctx.emit('etat', { appareil: d.name, id: d.id, type: d.kind, pièce: d.room, avant: was ?? '', après: d.state });
+          }
         }
         if (d.stateTopic !== m.topic && !d.stateTopics?.includes(m.topic)) continue;
         const r = readState(d, m.payload.toString()); if (!r) continue;
