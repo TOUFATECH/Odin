@@ -171,6 +171,8 @@ test('sur un Odin neuf, chaque sorte rend « vide » ou « source_absente », ja
       maison_temperature: W('maison_temperature'), maison_humidite: W('maison_humidite'), maison_watts: W('maison_watts'),
       // les appareils de la maison : aucun appareil choisi (« vide »), ou aucun appareil sur un Odin neuf (« vide »)
       maison_appareil: W('maison_appareil'), maison_lumiere: W('maison_lumiere'), maison_capteur: W('maison_capteur'), maison_pieces: W('maison_pieces'),
+      // les trois widgets dédiés (thermostat, rubans LED, ventilateur) : la même tuile, aucun appareil choisi (« vide »)
+      maison_thermostat: W('maison_thermostat'), maison_leds: W('maison_leds'), maison_ventilateur: W('maison_ventilateur'),
       // la maison d'un coup d'œil : un Odin neuf n'a ni scène ni appareil (« vide »), jamais un 0 à la place d'une absence
       maison_scenes: W('maison_scenes'), maison_bandeau: W('maison_bandeau'), ma_maison: W('ma_maison'),
       // la sécurité de la maison : un Odin neuf n'a ni serrure, ni porte, ni caméra (« vide ») ; la caméra pas choisie (« vide »)

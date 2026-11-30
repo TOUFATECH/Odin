@@ -174,7 +174,7 @@ test('cleanLayout lit les sortes dans les fichiers de famille : plus de liste é
     // puis les six petits chiffres de la maison (famille « maison ») : allumés, lumières, serrures, température, humidité, watts des prises
     'maison_allumes', 'maison_lumieres', 'maison_serrures', 'maison_temperature', 'maison_humidite', 'maison_watts',
     // puis les appareils de la maison (famille « maison », son propre fichier) : un appareil, une lumière, un capteur, les pièces
-    'maison_appareil', 'maison_lumiere', 'maison_capteur', 'maison_pieces',
+    'maison_appareil', 'maison_lumiere', 'maison_capteur', 'maison_thermostat', 'maison_leds', 'maison_ventilateur', 'maison_pieces',
     // puis la maison d'un coup d'œil (famille « maison », son propre fichier) : ses scènes, le bandeau d'état, « Ma maison »
     'maison_scenes', 'maison_bandeau', 'ma_maison',
     // puis la sécurité de la maison (famille « maison », son propre fichier, propriétaire seul) : « Sécurité » et « Caméra »
@@ -207,6 +207,8 @@ test('cleanLayout lit les sortes dans les fichiers de famille : plus de liste é
     // les appareils de la maison (la maquette : la tuile 3 × 1 et la lumière 2 × 1 au plus petit ; ici 3 × 2, pour que
     // toutes les commandes d'un appareil tiennent ; le capteur 3 × 2 ; les pièces 3 × 4, 3 × 3 au plus petit)
     maison_appareil: { mini: [3, 2], r: 2 }, maison_lumiere: { mini: [3, 2], r: 2 }, maison_capteur: { mini: [3, 2], r: 2 }, maison_pieces: { mini: [3, 3], r: 4 },
+    // les trois widgets dédiés (la maquette : « Thermostat » 3 × 4, 3 × 3 au moins ; « Rubans LED », « Ventilateur » 4 × 3, 3 × 2 au moins)
+    maison_thermostat: { mini: [3, 3], r: 4 }, maison_leds: { mini: [3, 2], r: 3 }, maison_ventilateur: { mini: [3, 2], r: 3 },
     // la maison d'un coup d'œil (la maquette : Scènes 4 × 3, Bandeau 12 × 1, Ma maison 6 × 4)
     maison_scenes: { mini: [3, 2], r: 3 }, maison_bandeau: { mini: [4, 1], r: 1 }, ma_maison: { mini: [4, 3], r: 4 },
     // la sécurité de la maison (la maquette : 4 × 3, 3 × 3 au moins ; « Caméra » 4 × 3, 3 × 2 au moins)

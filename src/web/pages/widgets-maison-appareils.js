@@ -21,6 +21,10 @@
     appareil: { titre: 'Appareil', quoi: 'Un appareil de la maison, avec toutes les commandes de sa carte.' },
     lumiere: { titre: 'Lumière', quoi: 'Une lumière : l\'allumer, l\'éteindre, régler son intensité.' },
     capteur: { titre: 'Capteur', quoi: 'Une mesure de la maison, sa pièce et son âge.' },
+    // Les trois widgets dédiés (sa réponse du 30/11 : « Oui, trois de plus ») : la même tuile, sur un appareil de leur sorte.
+    thermostat: { titre: 'Thermostat', quoi: 'Clim et chauffage : glisse sur l\'anneau pour régler.' },
+    leds: { titre: 'Rubans LED', quoi: 'Couleur, intensité et effet d\'une lumière qui sait la couleur.' },
+    ventilateur: { titre: 'Ventilateur', quoi: 'Allumer, choisir la vitesse et le mode.' },
     pieces: { titre: 'Pièces', quoi: 'Chaque pièce, ce qui y est allumé ; allumer ou éteindre ses lumières d\'un geste.', tuiles: 'Pièces en tuiles' },
     etats: { on: 'Allumé', off: 'Éteint', open: 'Ouvert', closed: 'Fermé', opening: 'S\'ouvre', closing: 'Se ferme', playing: 'En lecture', paused: 'En pause', idle: 'En veille', standby: 'En veille', locked: 'Verrouillée', unlocked: 'Ouverte', locking: 'Se verrouille', unlocking: 'S\'ouvre', jammed: 'Bloquée', heat: 'Chauffe', cool: 'Refroidit', auto: 'Auto', dry: 'Déshumidifie', fan_only: 'Ventile', cleaning: 'Nettoie', docked: 'Sur sa base', returning: 'Rentre', true: 'Allumé', false: 'Éteint' },
     allume: 'Allumé', eteint: 'Éteint', horsLigne: 'Hors ligne', muet: 'Sans nouvelles depuis plus de 24 h', inconnu: 'État inconnu',
@@ -38,16 +42,16 @@
     lumieres: (p, on) => `Lumières de ${p} : ${on ? 'éteindre' : 'allumer'}`, aucuneLumiere: 'Aucune lumière à commander',
     vides: { appareil_non_choisi: 'Aucun appareil choisi.', appareil_absent: 'Cet appareil n\'existe plus.', appareil_autre_sorte: 'L\'appareil choisi n\'est pas de cette sorte.', aucun_appareil: 'Aucun appareil relié à Odin.' },
     // Pas encore choisi, et aucun appareil de ce genre dans la maison : dits selon la sorte du widget.
-    nonChoisi: { appareil: 'Aucun appareil choisi.', lumiere: 'Aucune lumière choisie.', capteur: 'Aucun capteur choisi.' },
-    aucun: { appareil: 'Aucun appareil dans la maison.', lumiere: 'Aucune lumière dans la maison.', capteur: 'Aucun capteur dans la maison.', mesure: 'Aucun capteur de cette mesure dans la maison.' },
+    nonChoisi: { appareil: 'Aucun appareil choisi.', lumiere: 'Aucune lumière choisie.', capteur: 'Aucun capteur choisi.', thermostat: 'Aucune clim choisie.', leds: 'Aucune lumière de couleur choisie.', ventilateur: 'Aucun ventilateur choisi.' },
+    aucun: { appareil: 'Aucun appareil dans la maison.', lumiere: 'Aucune lumière dans la maison.', capteur: 'Aucun capteur dans la maison.', mesure: 'Aucun capteur de cette mesure dans la maison.', thermostat: 'Aucune clim dans la maison.', leds: 'Aucune lumière de couleur dans la maison.', ventilateur: 'Aucun ventilateur dans la maison.' },
     boutons: { choisir: 'Choisir', ajouter: 'Ajouter un appareil' },
     // Le bouton d'un widget pas encore choisi dit ce qu'il fait choisir (la pose depuis le tiroir, choix annulé).
-    choisirQuoi: { appareil: 'Choisir un appareil', lumiere: 'Choisir une lumière', capteur: 'Choisir un capteur' },
+    choisirQuoi: { appareil: 'Choisir un appareil', lumiere: 'Choisir une lumière', capteur: 'Choisir un capteur', thermostat: 'Choisir une clim', leds: 'Choisir une lumière', ventilateur: 'Choisir un ventilateur' },
     // La pose depuis le tiroir, quand Odin ne peut pas lire les appareils de la maison : rien n'est posé.
     poseIllisible: 'Odin ne lit pas les appareils de la maison en ce moment : rien n\'est posé.',
     // Le champ du choix dans « Régler » (la fenêtre commune le pose ; ses autres mots sont dans pages/widgets-rendu.js).
     regler: {
-      libelles: { appareil: 'L\'appareil montré', lumiere: 'La lumière montrée', capteur: 'Le capteur montré', mesure: 'Ce qu\'il mesure' },
+      libelles: { appareil: 'L\'appareil montré', lumiere: 'La lumière montrée', capteur: 'Le capteur montré', mesure: 'Ce qu\'il mesure', thermostat: 'La clim montrée', leds: 'La lumière montrée', ventilateur: 'Le ventilateur montré' },
       choisir: 'Choisir…', tous: 'Tous les capteurs (la moyenne)', retire: 'Appareil retiré', groupes: { pieces: 'Pièces', capteurs: 'Capteurs' },
       aRanger: 'Appuie sur « Terminé », puis rouvre « Régler » pour choisir.', aucun: null,
     },
@@ -89,8 +93,10 @@
     moins: '<path d="M6 12h12"/>', plus: '<path d="M12 6v12M6 12h12"/>',
     avant: '<path d="M18 6l-8 6 8 6zM7 6v12"/>', apres: '<path d="M6 6l8 6-8 6zM17 6v12"/>', lire: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
     cadenas: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    flocon: '<path d="M12 2v20M4.9 7l14.2 10M4.9 17 19.1 7"/>',
+    helice: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 3 2 2 4l-4 4M14 12c4 0 7 1 7 4 0 2-2 3-4 2l-4-4M12 14c0 4-1 7-4 7-2 0-3-2-2-4l4-4M10 12c-4 0-7-1-7-4 0-2 2-3 4-2l4 4"/>',
   };
-  const ICONE_SORTE = { 'lumière': 'ampoule', capteur: 'thermo', 'détecteur': 'thermo', serrure: 'cadenas' };
+  const ICONE_SORTE = { 'lumière': 'ampoule', capteur: 'thermo', 'détecteur': 'thermo', serrure: 'cadenas', clim: 'flocon', ventilateur: 'helice' };
   const icone = (k) => (Object.prototype.hasOwnProperty.call(ICONES, k) ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k]}</svg>` : '');
   // Les couleurs : celles du thème d'Odin (--accent, --good, --warn, --ink, --muted, --line) ou, sur l'écran de la maison,
   // celles de son thème (--text). Aucune couleur n'est écrite ici. Toute cible fait 44 px.
@@ -173,6 +179,13 @@
 .wma-an-c span{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:var(--muted,inherit)}
 .wma-an-r{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 .fe-edit .wma select,.fe-edit .wma .wma-an{pointer-events:none}
+/* Les trois widgets dédiés (« Thermostat », « Rubans LED », « Ventilateur ») : la même tuile, présentée pour sa sorte. */
+.wma[data-presentation] .wma-ic{width:40px;height:40px;border-radius:13px}.wma[data-presentation] .wma-ic svg{width:22px;height:22px}
+.wma[data-presentation] .wma-nom{font-size:15px}
+/* L'anneau en grand, entre − et + sur une seule ligne (jamais le + seul sous l'anneau). */
+.wma[data-presentation="thermostat"] .wma-an-r{flex-wrap:nowrap}
+.wma[data-presentation="thermostat"] .wma-an{width:clamp(110px,calc(100% - 104px),210px)}
+.wma[data-presentation="thermostat"] .wma-an-c b{font-size:clamp(26px,13cqi,40px)}
 dialog.wma-accord{box-sizing:border-box;width:min(420px,calc(100% - 24px));padding:18px;border-radius:16px;border:1px solid var(--line,#D9DCE2);background:var(--panel,var(--card2,#FFF));color:var(--ink,var(--text,#14171C))}
 dialog.wma-accord::backdrop{background:rgba(8,12,18,.55)}
 dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}`;
@@ -529,7 +542,7 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
 
   // ---------------- Le choix de ce que le widget montre (« Régler »)
   /** Le genre du choix de chaque sorte qui en a un (la tuile, la lumière, le capteur ; la pièce ou le capteur d'une mesure). */
-  const GENRES = { maison_appareil: 'appareil', maison_lumiere: 'lumiere', maison_capteur: 'capteur', maison_temperature: 'mesure', maison_humidite: 'mesure' };
+  const GENRES = { maison_appareil: 'appareil', maison_lumiere: 'lumiere', maison_capteur: 'capteur', maison_temperature: 'mesure', maison_humidite: 'mesure', maison_thermostat: 'thermostat', maison_leds: 'leds', maison_ventilateur: 'ventilateur' };
   const genreDe = (kind) => (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(GENRES, kind) ? GENRES[kind] : '');
   const CIBLE = /^(appareil|piece):(.+)$/s;
   /** La liste des choix rendue par le serveur (au propriétaire seul), relue sans confiance ; rien : pas de liste. */
@@ -592,11 +605,15 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
     }
     return out;
   }
-  /** Un appareil choisi (tuile, lumière) : son nom, sa pièce, son état vrai, ses commandes ; le résultat du dernier ordre. */
-  function dessinerAppareil(e, o) {
+  /**
+   * Un appareil choisi (tuile, lumière) : son nom, sa pièce, son état vrai, ses commandes ; le résultat du dernier ordre.
+   * `presentation` : celle d'un des trois widgets dédiés (« thermostat », « leds », « ventilateur ») — le même dessin, la
+   * même règle ; seule la mise en page change (l'anneau en grand…). Elle suit le redessin après un ordre.
+   */
+  function dessinerAppareil(e, o, presentation) {
     poserStyle();
     const w = (o && o.w) || {}, wid = texte(w.id), x = fraisDe(wid, e), d = (x && x.donnee) || {};
-    const box = el('div', 'wma wma-ap'); box.dataset.sorte = texte(d.sorte);
+    const box = el('div', 'wma wma-ap'); box.dataset.sorte = texte(d.sorte); if (presentation) box.dataset.presentation = presentation;
     if (d.allume === true) box.dataset.on = '1';
     if (x.etat !== 'ok' && x.etat !== 'ancien') { box.append(...videDe(x, o)); return box; }
     // La pièce est écrite ici, avec l'état (l'en-tête ne la redit pas : à 768 px son sous-titre serait coupé). L'état vrai
@@ -612,7 +629,7 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
       const r = await ordonner(box, texte(d.id), valeur);
       RESULTATS.set(wid, { t: r.text, ok: r.ok, at: Date.now() }); msg.textContent = r.text; msg.title = r.text; if (!r.ok) msg.dataset.ton = 'alarme';
       occupe = false;
-      if (r.ok && !(box.closest && box.closest('.fe-edit'))) { await relire(wid); const neuf = dessinerAppareil(e, o); if (box.isConnected) { const avait = focusVoulu; box.replaceWith(neuf); if (avait) rendreFocus(neuf, wid); } }
+      if (r.ok && !(box.closest && box.closest('.fe-edit'))) { await relire(wid); const neuf = dessinerAppareil(e, o, presentation); if (box.isConnected) { const avait = focusVoulu; box.replaceWith(neuf); if (avait) rendreFocus(neuf, wid); } }
       return r;
     };
     const cmd = el('div', 'wma-cmd'); cmd.append(...commandes(d, envoyer, wid));
@@ -695,10 +712,13 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
   // ---------------- La pose depuis le tiroir « Ajouter un widget »
   /**
    * Les appareils que le serveur garde pour chaque genre : la règle de src/valhalla/widgets/maison-appareils.ts (la
-   * lumière : « lumière » ; le capteur : « capteur » ou « détecteur » ; l'appareil : tous). Un essai compare les deux
-   * listes sur les mêmes appareils.
+   * lumière : « lumière » ; le capteur : « capteur » ou « détecteur » ; l'appareil : tous ; les trois widgets dédiés,
+   * GENRES_DEDIES : une clim, une lumière qui annonce sa couleur dans ses réglages fins, un ventilateur). Un essai compare
+   * les deux listes sur les mêmes appareils.
    */
-  const DU_GENRE = { appareil: () => true, lumiere: (k) => k === 'lumière', capteur: (k) => k === 'capteur' || k === 'détecteur' };
+  const aLaCouleur = (d) => Boolean(d && d.fins && typeof d.fins === 'object' && d.fins.reglages && typeof d.fins.reglages === 'object' && d.fins.reglages.couleur);
+  const DU_GENRE = { appareil: () => true, lumiere: (k) => k === 'lumière', capteur: (k) => k === 'capteur' || k === 'détecteur',
+    thermostat: (k) => k === 'clim', leds: (k, d) => k === 'lumière' && aLaCouleur(d), ventilateur: (k) => k === 'ventilateur' };
   const RESERVES = ['__proto__', 'constructor', 'prototype'];
   /** Le genre d'une sorte qui montre UN appareil choisi (la tuile, la lumière, le capteur) ; une autre : '' (rien à choisir à la pose). */
   const genrePose = (kind) => { const g = genreDe(kind); return g && g !== 'mesure' ? g : ''; };
@@ -713,7 +733,7 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
     for (const r of rooms) {
       for (const d of r && typeof r === 'object' && Array.isArray(r.devices) ? r.devices : []) {
         const id = d && typeof d.id === 'string' ? d.id : '';
-        if (!id.trim() || RESERVES.includes(id.trim()) || `appareil:${id}`.length > 200 || !DU_GENRE[g](texte(d.kind))) continue;
+        if (!id.trim() || RESERVES.includes(id.trim()) || `appareil:${id}`.length > 200 || !DU_GENRE[g](texte(d.kind), d)) continue;
         out.push({ cible: `appareil:${id}`, nom: texte(d.name), piece: texte(r.name), sorte: texte(d.kind) });
       }
     }
@@ -736,6 +756,11 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
     { sorte: 'maison_appareil', titre: T.appareil.titre, quoi: T.appareil.quoi, symbole: '⏻', appli: 'midgard', poser: { c: 3, r: 2, pr: 2 }, vides: VIDES, dessiner: dessinerAppareil },
     { sorte: 'maison_lumiere', titre: T.lumiere.titre, quoi: T.lumiere.quoi, symbole: '💡', appli: 'midgard', poser: { c: 3, r: 2, pr: 2 }, vides: VIDES, dessiner: dessinerAppareil },
     { sorte: 'maison_capteur', titre: T.capteur.titre, quoi: T.capteur.quoi, symbole: '🌡', appli: 'midgard', poser: { c: 3, r: 2, pr: 2 }, vides: VIDES, dessiner: dessinerCapteur },
+    // Les trois widgets dédiés (sa réponse du 30/11) : la tuile d'un appareil, présentée pour sa sorte ; les tailles de la
+    // maquette (« Thermostat » 3 × 4, « Rubans LED » et « Ventilateur » 4 × 3).
+    { sorte: 'maison_thermostat', titre: T.thermostat.titre, quoi: T.thermostat.quoi, symbole: '❄', appli: 'midgard', poser: { c: 3, r: 4, pr: 4 }, vides: VIDES, dessiner: (e, o) => dessinerAppareil(e, o, 'thermostat') },
+    { sorte: 'maison_leds', titre: T.leds.titre, quoi: T.leds.quoi, symbole: '🌈', appli: 'midgard', poser: { c: 4, r: 3, pr: 3 }, vides: VIDES, dessiner: (e, o) => dessinerAppareil(e, o, 'leds') },
+    { sorte: 'maison_ventilateur', titre: T.ventilateur.titre, quoi: T.ventilateur.quoi, symbole: '🌀', appli: 'midgard', poser: { c: 4, r: 3, pr: 3 }, vides: VIDES, dessiner: (e, o) => dessinerAppareil(e, o, 'ventilateur') },
     { sorte: 'maison_pieces', titre: T.pieces.titre, quoi: T.pieces.quoi, symbole: '🏠', appli: 'midgard', poser: { c: 3, r: 4, pr: 4 }, vides: ['aucun_appareil'], sous: sousPieces, dessiner: dessinerPieces(false) },
     // Le style « Tuiles » : dessiné, prêt ; il se choisira dans « Régler » quand la table des styles (widgets-rendu.js) et
     // le serveur l'auront (pas de ligne à lui dans le tiroir).

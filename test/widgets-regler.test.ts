@@ -436,6 +436,27 @@ test('« Régler », un choix qui existe : à l\'enregistrement, une cible neuve
   assert.ok(r.indexOf('ciblesDeLaMaison(') < r.indexOf('ctx.saveSettings('), 'avant d\'être gardée');
 });
 
+test('« Régler », un choix qui existe, les trois widgets dédiés : un appareil d\'une autre sorte est retiré à l\'enregistrement, même par une requête forgée ou un widget dont on change la sorte', async () => {
+  const L = (ws: Array<Record<string, unknown>>) => ({ pages: [{ id: 'b0000012', name: 'P', widgets: ws.map((w) => ({ w: 1, c: 3, r: 2, ...w })) }] }) as unknown as Layout;
+  // La sorte est celle de l'appareil lu (Midgard), jamais celle de la requête.
+  const ap2 = [{ id: 'clim-1', room: 'Salon', kind: 'clim' }, { id: 'lampe-1', room: 'Salon', kind: 'lumière' }, { id: 'garage-1', room: 'Garage', kind: 'volet' }, { id: 'vent-1', room: 'Salon', kind: 'ventilateur' }];
+  const x = L([
+    { id: 'a0000061', kind: 'maison_thermostat', cible: 'appareil:clim-1' }, { id: 'a0000062', kind: 'maison_thermostat', cible: 'appareil:lampe-1' },
+    { id: 'a0000063', kind: 'maison_leds', cible: 'appareil:lampe-1' }, { id: 'a0000064', kind: 'maison_appareil', cible: 'appareil:lampe-1' },
+    { id: 'a0000065', kind: 'maison_ventilateur', cible: 'appareil:garage-1' }, { id: 'a0000066', kind: 'maison_thermostat', cible: 'appareil:garage-1' },
+    { id: 'a0000067', kind: 'maison_ventilateur', cible: 'appareil:vent-1' },
+  ]);
+  await ciblesDeLaMaison(x, undefined, async () => ap2);
+  assert.deepEqual(x.pages[0].widgets.map((w) => w.cible), ['appareil:clim-1', undefined, undefined, 'appareil:lampe-1', undefined, undefined, 'appareil:vent-1'],
+    'un widget dédié : seulement un appareil de sa sorte (une lampe sans couleur lue n\'est pas un ruban ; un garage n\'est ni un ventilateur ni une clim)');
+  // Un widget déjà rangé dont la requête change la sorte (la tuile « Appareil » sur un garage devenue « Ventilateur ») :
+  // sa cible est vérifiée de nouveau, comme une neuve.
+  const avant = L([{ id: 'a0000068', kind: 'maison_appareil', cible: 'appareil:garage-1' }, { id: 'a0000069', kind: 'maison_appareil', cible: 'appareil:garage-1' }]);
+  const y = L([{ id: 'a0000068', kind: 'maison_ventilateur', cible: 'appareil:garage-1' }, { id: 'a0000069', kind: 'maison_appareil', cible: 'appareil:garage-1' }]);
+  await ciblesDeLaMaison(y, avant, async () => ap2);
+  assert.deepEqual(y.pages[0].widgets.map((w) => w.cible), [undefined, 'appareil:garage-1'], 'la sorte changée : revérifiée ; inchangée : gardée');
+});
+
 test('« Régler », un choix qui existe, la caméra : « camera:<nom> » gardé si c\'est une de ses caméras ; inconnu ou piégé : retiré ; déjà rangé : gardé ; caméras illisibles : retiré', async () => {
   const L = (ws: Array<Record<string, unknown>>) => ({ pages: [{ id: 'b0000011', name: 'P', widgets: ws.map((w) => ({ w: 1, c: 4, r: 3, ...w })) }] }) as unknown as Layout;
   let appareilsLus = 0, camerasLues = 0;

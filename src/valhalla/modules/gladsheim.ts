@@ -11,7 +11,7 @@ import { accord } from '../../core/genre.ts';
 import type { ModCtx, Module, Param, Tone } from '../types.ts';
 import { valhallaOf } from '../odin.ts';
 import { FAMILLES, THEME_NAMES } from './apparence.ts';
-import { homeDevices } from './midgard.ts';
+import { homeDevices, reglagesDe } from './midgard.ts';
 import { cameraNames } from './himinbjorg.ts';
 import { nourrir, oublier } from '../gna/historique.ts';
 import { arrondirPosition, ecrireFichierPrive, lireFichierPrive } from '../../prive.ts';
@@ -19,6 +19,7 @@ import { PAYS_PAR_DEFAUT, degres, fuseauValide, lieuDuFuseau, regionDe, setLieuC
 import { fetchPropre } from '../../net/fetch-propre.ts';
 import { agissant } from '../sso/acces.ts';
 import { accueilSeulement, admiseALaMaison, droitDeVoir, sorteDe, sortesPosables, type IdSortePosable } from '../widgets/index.ts';
+import { appareilDeLaSorte } from '../widgets/maison-appareils.ts';
 import { ACCUEIL_RECU, CODES_PAGES, PAGE_AUJOURDHUI, type CodePage } from '../widgets/aujourdhui.ts';
 import { actionsOuvertures, lecteurDe, ouverturesGardees } from '../widgets/ouvertures.ts';
 import { ADRESSE_MAX, adressesRefusees, retraitRefuse, toucherNet, toucherServi, type Toucher } from '../widgets/regler.ts';
@@ -636,20 +637,23 @@ const camerasDeCyclope = () => { const v = valhallaOf(); return v && v.module('h
  * donc la cible neuve est retirée (le plus prudent). La caméra d'un widget « Caméra » (« camera:<nom> ») : gardée
  * seulement si ce nom est, tel quel, une de ses caméras (`cameras` : les noms de Cyclope, rien si elle est coupée) ;
  * illisibles ou absentes : retirée, de même. Chaque liste n'est lue que s'il y a une cible neuve à vérifier avec elle.
- * Change `l` en place.
+ * Les trois widgets dédiés (« Thermostat », « Rubans LED », « Ventilateur ») : l'appareil doit aussi être de leur sorte
+ * (appareilDeLaSorte, la règle de leur lecture). Un widget dont la sorte a changé est revérifié. Change `l` en place.
  */
-export async function ciblesDeLaMaison(l: Layout, avant: Layout | undefined, lire: () => Promise<ReadonlyArray<{ id?: unknown; room?: unknown }>>, cameras?: () => readonly unknown[] | undefined): Promise<void> {
-  const deja = new Map((avant?.pages ?? []).flatMap((p) => p.widgets).map((w) => [w.id, w.cible]));
-  const neuves = l.pages.flatMap((p) => p.widgets).filter((w) => typeof w.cible === 'string' && deja.get(w.id) !== w.cible);
+export async function ciblesDeLaMaison(l: Layout, avant: Layout | undefined, lire: () => Promise<ReadonlyArray<{ id?: unknown; room?: unknown; kind?: unknown }>>, cameras?: () => readonly unknown[] | undefined): Promise<void> {
+  // Déjà rangée : la même cible sur le même widget DE LA MÊME SORTE (une sorte changée par la requête : revérifiée).
+  const rangee = (w: Widget) => JSON.stringify([w.kind, w.cible]);
+  const deja = new Map((avant?.pages ?? []).flatMap((p) => p.widgets).map((w) => [w.id, rangee(w)]));
+  const neuves = l.pages.flatMap((p) => p.widgets).filter((w) => typeof w.cible === 'string' && deja.get(w.id) !== rangee(w));
   if (!neuves.length) return;
   const camera = (w: Widget) => w.cible!.startsWith('camera:');
-  let liste: ReadonlyArray<{ id?: unknown; room?: unknown }> = [];
+  let liste: ReadonlyArray<{ id?: unknown; room?: unknown; kind?: unknown }> = [];
   if (neuves.some((w) => !camera(w))) { try { const x = await lire(); if (Array.isArray(x)) liste = x; } catch { liste = []; } }
   let noms: readonly unknown[] = [];
   if (neuves.some(camera)) { try { const x = cameras?.(); if (Array.isArray(x)) noms = x; } catch { noms = []; } }
   for (const w of neuves) {
     const m = /^(appareil|piece|camera):(.+)$/s.exec(w.cible!);
-    if (!m || !(m[1] === 'camera' ? noms.some((n) => typeof n === 'string' && n === m[2]) : liste.some((a) => (m[1] === 'appareil' ? a.id === m[2] : a.room === m[2])))) delete w.cible;
+    if (!m || !(m[1] === 'camera' ? noms.some((n) => typeof n === 'string' && n === m[2]) : liste.some((a) => (m[1] === 'appareil' ? a.id === m[2] && appareilDeLaSorte(w.kind, a.kind, () => reglagesDe({ id: m[2] })) : a.room === m[2])))) delete w.cible;
   }
 }
 

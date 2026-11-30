@@ -208,6 +208,29 @@ export const avecChoix: NonNullable<SorteWidget['nettoyer']> = (o, out, t) => {
   return true;
 };
 
+/**
+ * Les trois widgets dédiés (sa réponse du 30/11 : « Oui, trois de plus ») : « Thermostat », « Rubans LED », « Ventilateur ».
+ * Chacun est la même tuile d'un appareil (unAppareil : les mêmes droits, les mêmes commandes, les mêmes réglages fins,
+ * la même règle d'accord), réservée à un appareil de sa sorte : une clim ; une lumière qui annonce sa couleur (un ruban,
+ * une ampoule de couleur, reliés sans box : le lot 49) ; un ventilateur. Une seule règle, lue ici par la donnée du widget,
+ * par la liste des choix de « Régler » et par le contrôle de l'enregistrement (appareilDeLaSorte).
+ */
+export const GENRES_DEDIES: Readonly<Record<string, (a: Pick<AppareilVu, 'sorte' | 'fins'>) => boolean>> = {
+  maison_thermostat: (a) => a.sorte === 'clim',
+  maison_leds: (a) => a.sorte === 'lumière' && Boolean(a.fins?.reglages && typeof a.fins.reglages === 'object' && a.fins.reglages.couleur),
+  maison_ventilateur: (a) => a.sorte === 'ventilateur',
+};
+/**
+ * Un appareil peut-il être le choix d'un widget de cette sorte ? Pour les trois widgets dédiés : seulement un appareil de
+ * leur sorte ; pour toute autre sorte : oui (la règle d'aujourd'hui : il existe). `fins` : ses réglages fins, lus
+ * seulement s'il en faut (un ruban LED). Pur, sauf `fins`.
+ */
+export function appareilDeLaSorte(kind: unknown, sorte: unknown, fins?: () => AppareilVu['fins']): boolean {
+  if (typeof kind !== 'string' || !Object.hasOwn(GENRES_DEDIES, kind)) return true;
+  const s = typeof sorte === 'string' ? sorte : '';
+  return GENRES_DEDIES[kind]({ sorte: s, fins: kind === 'maison_leds' && s === 'lumière' ? fins?.() : undefined });
+}
+
 const base = { famille: 'maison', applis: ['midgard'], public: 'maison', posable: true } as const;
 /** Le titre (comme les autres) et le choix d'un appareil : seulement « appareil:<id> ». */
 const avecAppareil: NonNullable<SorteWidget['nettoyer']> = (o, out, t) => {
@@ -225,6 +248,11 @@ export const SORTES_MAISON_APPAREILS = [
   // Un capteur ou un détecteur : sa valeur, sa pièce, l'âge vrai de la mesure ; pour le propriétaire sur son accueil, la
   // courbe de ses dernières 24 heures d'après ses relevés gardés (maison-courbes.ts). Tout autre lecteur : sans courbe.
   { id: 'maison_capteur', ...base, taille: { mini: [3, 2], r: 2 }, styles: ['simple'], nettoyer: avecAppareil, lire: avecCourbe(unAppareil((a) => a.sorte === 'capteur' || a.sorte === 'détecteur')) },
+  // Les trois widgets dédiés (sa réponse du 30/11) : la même tuile, sur un appareil de leur sorte seulement. Les tailles
+  // de la maquette : « Thermostat » 3 × 4 (3 × 3 au plus petit), « Rubans LED » et « Ventilateur » 4 × 3 (3 × 2).
+  { id: 'maison_thermostat', ...base, taille: { mini: [3, 3], r: 4 }, styles: ['simple'], nettoyer: avecAppareil, lire: unAppareil(GENRES_DEDIES.maison_thermostat) },
+  { id: 'maison_leds', ...base, taille: { mini: [3, 2], r: 3 }, styles: ['simple'], nettoyer: avecAppareil, lire: unAppareil(GENRES_DEDIES.maison_leds) },
+  { id: 'maison_ventilateur', ...base, taille: { mini: [3, 2], r: 3 }, styles: ['simple'], nettoyer: avecAppareil, lire: unAppareil(GENRES_DEDIES.maison_ventilateur) },
   // Les pièces (la maquette : 3 × 4, 3 × 3 au plus petit), en liste. Le style « Tuiles » est dessiné par la page, mais ne
   // s'ajoute ici qu'avec sa ligne dans la table des styles de « Régler » (pages/widgets-rendu.js : hors de ce lot).
   { id: 'maison_pieces', ...base, taille: { mini: [3, 3], r: 4 }, styles: ['liste'], nettoyer: (o, out, t) => { if (o.label) out.label = t.str(o.label, 40); return true; }, lire: lesPieces },
