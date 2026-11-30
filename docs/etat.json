@@ -1,6 +1,6 @@
 {
   "note": "L'état de chaque chose d'Odin : « fait » (commité), « en cours » (écrit, pas encore commité, ou en relecture), « à venir » (décrit dans une note, pas encore écrit). Ce fichier est la SEULE source : le guide (site/guide.html) et le README la lisent (npm run guide). Passer un élément à « fait » = changer son « etat » et donner son « commit » ; l'essai test/doc-etat.test.ts refuse « fait » si un de ses fichiers n'est pas commité.",
-  "maj": "2026-11-26",
+  "maj": "2026-11-30",
   "elements": [
     {
       "id": "applis",
@@ -799,14 +799,7 @@
       "nom": "La maquette validée de l'Accueil et de l'écran de la maison",
       "etat": "en cours",
       "famille": "Odin",
-      "resume": "48 livraisons enregistrées sur 80. Faites : le garde-fou des données, les thèmes et le verre de l'accueil, son curseur, le fond qui vit (éteint au départ), le menu, les automatisations en cercles, la grille et le socle des widgets, la page « Aujourd'hui », les widgets « Infos », la grande météo, « Alertes et erreurs », « Sites web », « Agenda », « Recherche », « Sauvegardes », « Pubs bloquées », et sur l'écran de la maison les familles de thèmes, la barre de côté, le bandeau, les onglets de pièces, le téléphone et le plein écran. Pas à construire, d'après tes réponses du 25/11 : la page « Énergie » et créer une scène depuis l'écran de la maison. En cours, pas enregistré : 7 livraisons (le widget d'une appli, les raccourcis, les automatisations, « Mettre en widget », la grille de l'écran de la maison, son verre et son fond qui vit, les relevés gardés). À venir : les 23 autres. Le détail, livraison par livraison, est dans AVANCEMENT.md."
-    },
-    {
-      "id": "en-cours-25-11",
-      "nom": "Écrit ou commencé, pas encore enregistré",
-      "etat": "en cours",
-      "famille": "Odin",
-      "resume": "Sur l'accueil : le widget de n'importe quelle appli, les widgets « Raccourcis » et « Automatisations », « Mettre en widget » depuis la fiche d'une appli. Sur l'écran de la maison : le modèle de sa grille de widgets, le verre et le fond qui vit, les relevés gardés des prises et des capteurs. Rien de cela n'est dans ton Odin tant que ce n'est pas enregistré."
+      "resume": "76 livraisons enregistrées sur 80 ; le plan n'est pas fini. Reste le lot 45b, en cours : la grille de widgets sur l'écran de la maison, ses cartes d'aujourd'hui devenues des widgets avec toutes leurs commandes (seul le modèle de cette grille existe aujourd'hui, côté serveur). Les 3 autres ne seront pas construites : la page « Énergie » et créer une scène depuis l'écran de la maison (écartées par tes réponses du 25/11), et une vérification déjà couverte par une autre. Le reste est décrit rubrique par rubrique. Hors de ce plan : les widgets dans d'autres langues que le français et les essais sur de vrais appareils."
     },
     {
       "id": "automatisations-cercles",
@@ -1243,7 +1236,7 @@
       "nom": "Accueil : le fond qui vit (éteint au départ)",
       "etat": "fait",
       "famille": "Odin",
-      "resume": "Seize ambiances animées derrière l'accueil (glace, vitre, néon, étoiles, aurore, vagues, pluie, orage, neige, feuilles, pétales, bulles, coucher de soleil, orbes…). Éteint au départ (ton choix du 26/11) : tu l'allumes dans Réglages → Apparence. Rien ne bouge si l'appareil demande moins de mouvement. Pas encore : sur l'écran de la maison.",
+      "resume": "Seize ambiances animées derrière l'accueil (glace, vitre, néon, étoiles, aurore, vagues, pluie, orage, neige, feuilles, pétales, bulles, coucher de soleil, orbes…). Éteint au départ (ton choix du 26/11) : tu l'allumes dans Réglages → Apparence. Rien ne bouge si l'appareil demande moins de mouvement. Sur l'écran de la maison aussi, réglé sur chaque appareil.",
       "fichiers": [
         "src/web/pages/themes-scenes.js",
         "src/web/themes.js"
@@ -1272,6 +1265,150 @@
         "src/web/maison.js"
       ],
       "commit": "6a93deb4"
+    },
+    {
+      "id": "accueil-applis",
+      "nom": "Accueil : le widget d'une appli, « Raccourcis d'applis », « Automatisations »",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Le widget de n'importe quelle appli (son nom, sa phrase, une pastille d'après ses vraies alertes, ses chiffres clés ; « Régler » → « L'appli montrée »). « Raccourcis d'applis » : tes applis épinglées. « Automatisations » : tes automatisations de Talos avec leur interrupteur, et « Tâches planifiées ». Dans la fiche d'une appli : « Mettre en widget sur : L'accueil » et ses « Actions rapides » (trois au plus ; une action grave redemande ton accord). Un membre ne voit que ce qu'il a le droit de voir.",
+      "fichiers": [
+        "src/valhalla/widgets/applis.ts",
+        "src/valhalla/widgets/automatisations.ts",
+        "src/web/pages/widgets-applis.js",
+        "src/web/pages/fiche-appli.js"
+      ],
+      "commit": "e1059674"
+    },
+    {
+      "id": "accueil-machine",
+      "nom": "Accueil : « Santé de la machine », « Santé des disques », « Stockage », « Réseau » (lecture seule)",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (non relu = « inconnu », jamais « bon ») ; la place utilisée et libre ; les appareils en ligne et le dernier balayage. Sous Windows, Odin ne sait pas encore lire ces mesures : le widget le dit, sans aucun chiffre. « Réseau » est pour toi seul.",
+      "fichiers": [
+        "src/valhalla/widgets/sante.ts",
+        "src/valhalla/widgets/stockage.ts",
+        "src/valhalla/widgets/reseau.ts",
+        "src/web/pages/widgets-sante.js"
+      ],
+      "commit": "5c11d9db"
+    },
+    {
+      "id": "accueil-maison",
+      "nom": "Accueil : la maison en widgets (toi seul)",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Les petits chiffres (appareils et lumières allumés, serrures ouvertes, température, humidité, watts de tes prises) ; « Scènes », « État de la maison », « Ma maison », « Pièces » ; la tuile d'un appareil, « Lumière », « Capteur », et trois widgets dédiés : « Thermostat », « Rubans LED », « Ventilateur » ; « Sécurité » (serrures, portes, caméras, la plus préoccupante d'abord) et « Caméra » (la vraie image, redemandée toutes les 30 secondes, effacée du disque aussitôt montrée). Rien d'inventé : une valeur non lue est dite non lue. Jamais essayé sur de vrais appareils.",
+      "fichiers": [
+        "src/valhalla/widgets/maison.ts",
+        "src/valhalla/widgets/maison-appareils.ts",
+        "src/valhalla/widgets/maison-ensemble.ts",
+        "src/valhalla/widgets/maison-securite.ts",
+        "src/web/pages/widgets-maison-appareils.js"
+      ],
+      "commit": "d14674d5"
+    },
+    {
+      "id": "accueil-courbes-presence",
+      "nom": "Accueil : les courbes, l'énergie, « Présence » et « Famille » (toi seul)",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Ce que mesurent tes prises et tes capteurs est gardé sur la machine d'Odin, réservé à toi ; les relevés à la minute de plus de 31 jours sont effacés une fois par jour, les moyennes par heure restent (ton accord du 26/11). Le capteur a sa courbe de 24 heures, « Consommation du jour » et « Énergie de la semaine » (un jour sans relevé n'a pas de barre, jamais un zéro). « Présence » et « Famille » : qui est là, d'après la box ou la dernière position du téléphone comparée au lieu d'Odin ; seulement « là », « pas là » ou « pas de nouvelles », jamais une position.",
+      "fichiers": [
+        "src/valhalla/metrics.ts",
+        "src/valhalla/widgets/maison-courbes.ts",
+        "src/valhalla/widgets/maison-presence.ts"
+      ],
+      "commit": "fa621598"
+    },
+    {
+      "id": "accueil-odin-medias",
+      "nom": "Accueil : « Odin », « Lecteur », « Messages », et Vénus en widgets (toi seul)",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "« Odin » : son visage, ce qu'il dit maintenant et sa proposition du moment. « Lecteur » : tes radios et tes listes d'Apollon ; « Arrêter » arrête la lecture de cette machine et garde la ligne d'une lecture lancée sur une enceinte (ta réponse du 29/11). « Messages » : tes conversations récentes. Vénus : « Nouveautés » (les derniers films et séries, un appui ouvre la fiche), « En cours sur Vénus », et « Lecteurs vidéo », qui dit franchement qu'Odin ne voit pas encore ce qui passe sur tes écrans.",
+      "fichiers": [
+        "src/valhalla/widgets/parole.ts",
+        "src/valhalla/widgets/medias.ts",
+        "src/valhalla/widgets/medias-venus.ts",
+        "src/valhalla/modules/aegir.ts"
+      ],
+      "commit": "5def6e1b"
+    },
+    {
+      "id": "maison-ecran-suite",
+      "nom": "Écran de la maison : le verre, la fenêtre d'une pièce, les scènes, les automatisations",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Le curseur « Transparence du verre » et le fond animé (réglés sur chaque appareil). « Régler » à côté des onglets ouvre la fenêtre d'une pièce, avec ses vrais appareils et leurs commandes. La carte « Scènes » dit ce que fait une scène, étape par étape, et la lance (une scène qui ouvre la maison redemande ton accord ; une tablette ne la lance pas). L'entrée « Automatisations », pour toi seul, avec leurs interrupteurs. Le modèle d'une grille de widgets existe côté serveur ; la grille elle-même (lot 45b) est en cours.",
+      "fichiers": [
+        "src/web/maison.js",
+        "src/web/maison-api.ts",
+        "src/valhalla/modules/midgard.ts"
+      ],
+      "commit": "9abb1cf8"
+    },
+    {
+      "id": "maison-reglages-fins",
+      "nom": "La maison : les réglages fins sans box, et ouvrir demande toujours ton accord",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Pour un appareil relié sans box, Odin lit ce qu'il sait régler : intensité, huit couleurs, blanc en kelvins, effets, crans d'un ventilateur, consigne du thermostat et de la clim, position d'un volet. Un curseur n'est posé que sur une valeur vraiment lue ; l'ordre part au relâchement, une seule fois ; un ordre refusé revient à la valeur lue. Ouvrir la maison demande toujours ton accord, quel que soit le chemin (parole, automatisation, scène, widget, écran de la maison, box, relais) : seuls fermer, verrouiller, armer et arrêter restent libres. Jamais essayé sur de vrais appareils.",
+      "fichiers": [
+        "src/valhalla/modules/appareils-reglages.ts",
+        "src/valhalla/modules/appareils.ts",
+        "src/web/pages/widgets-maison-appareils.js"
+      ],
+      "commit": "1de4766b"
+    },
+    {
+      "id": "maison-3d",
+      "nom": "La maison 3D : le plan gardé, visiter, aménager, le petit widget",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Le plan (étages, pièces, murs, portes, fenêtres, toit, meubles et appareils placés) est vérifié en entier, chiffré, rangé dans la base de Hestia (HESTIA_ODIN) avec ses trois dernières versions et une copie de secours. « Visiter la maison 3D » : tourner, zoomer, incliner, de jour ou de nuit (seules les pièces vraiment allumées s'éclairent). « Aménager », pour toi seul : dessiner les pièces, poser 16 meubles et 10 objets appareils, ajouter des étages, Annuler et Refaire. Le widget « Maison 3D » et l'entrée du menu. Un membre visite sans savoir quel appareil est où ; une tablette et la clé d'accès n'y ont pas droit. Jamais essayé sur un vrai PostgreSQL.",
+      "fichiers": [
+        "src/valhalla/maison3d/plan.ts",
+        "src/valhalla/maison3d/base.ts",
+        "src/valhalla/maison3d/amenager.ts",
+        "src/web/pages/maison-3d.js"
+      ],
+      "commit": "714d98bd"
+    },
+    {
+      "id": "automatisations-barre",
+      "nom": "Automatisations : la barre au bas du schéma",
+      "etat": "fait",
+      "famille": "Applis",
+      "resume": "« Tester », « Enregistrer », « Annuler », « Refaire », « − », « + » et « Cadrer » dans une barre en bas de l'éditeur (en icônes au téléphone). La molette déplace le schéma ; Ctrl + molette et le pincement zooment ; « Cadrer » ou la touche 0 montre tout. Le zoom ne change jamais l'automatisation enregistrée.",
+      "fichiers": [
+        "src/web/flows.js"
+      ],
+      "commit": "3d330e72"
+    },
+    {
+      "id": "apparence-grand-ecran",
+      "nom": "Réglages → Apparence : le titre « Thèmes » et 5 colonnes sur un grand écran",
+      "etat": "fait",
+      "famille": "Odin",
+      "resume": "Le titre « Thèmes » et sa phrase sont posés au-dessus d'« Automatique ». Sur un grand écran, la page prend toute la largeur : 5 colonnes de thèmes à 1280 px, 6 à 1600 px (ton choix « Élargir pour 5 ») ; le téléphone ne change pas.",
+      "fichiers": [
+        "src/web/themes.js"
+      ],
+      "commit": "4bc5b66d"
+    },
+    {
+      "id": "venus-qualite",
+      "nom": "Vénus : la page Qualité de l'administration",
+      "etat": "fait",
+      "famille": "Médias",
+      "resume": "Pour l'administrateur seul : la définition de l'image, le codec, et pour un film en 1080p un débit trop faible, d'après ce que l'analyse d'Odin a vraiment lu. Elle ne fait que lire. Pas construit, faute de mesure : le filtre HDR, le son 5.1, « Conversions évitables », « Meilleure version ».",
+      "fichiers": [
+        "src/valhalla/venus/entretien.ts",
+        "src/valhalla/venus/routes.ts"
+      ],
+      "commit": "57909702"
     },
     {
       "id": "lieu-suppose",
@@ -1341,7 +1478,7 @@
       "nom": "Automatisations : la suite des gestes de l'éditeur de scénarios",
       "etat": "à venir",
       "famille": "Applis",
-      "resume": "Déjà là : les blocs en cercles et leurs bulles, ce qu'un bloc a reçu gardé par le moteur, « oui » et « non » sur les liaisons du « Si », « Filtrer » en petit rond sur la liaison (plus haut). À venir : la barre du bas de l'éditeur ; les branches et les conditions sur un fil, le planning réglé depuis le déclencheur, que faire en cas d'erreur ; couper les autres liens ; plus tard, un déclencheur à l'arrivée d'un mail ou d'un message."
+      "resume": "Déjà là : les blocs en cercles et leurs bulles, ce qu'un bloc a reçu gardé par le moteur, « oui » et « non » sur les liaisons du « Si », « Filtrer » en petit rond sur la liaison, la barre du bas de l'éditeur (plus haut). À venir : les branches et les conditions sur un fil, le planning réglé depuis le déclencheur, que faire en cas d'erreur ; couper les autres liens ; plus tard, un déclencheur à l'arrivée d'un mail ou d'un message."
     },
     {
       "id": "graphe-3d-suite",
@@ -1355,7 +1492,7 @@
       "nom": "Vénus complet, sans rien d'extérieur : la suite",
       "etat": "à venir",
       "famille": "Médias",
-      "resume": "Déjà là : l'interface de l'appli Vénus d'origine, son lecteur, les affiches, « faire venir » un titre, le calendrier, « Ce soir », le vote, les statistiques, les collections, la séance, la télécommande, les téléchargements et le tableau de bord de l'administration (voir plus haut). À venir : dans l'administration, le code de connexion, déconnecter un appareil, redémarrer, le message à tous, les pages Qualité, Sécurité et Serveur et les autres rubriques des réglages ; dans la télécommande, la croix, les chaînes et « Reprendre sur la TV » ; la musique, les livres et les photos ; la télévision en direct ; la même demande « lance tel film » dans les autres langues suivies ; YouTube et l'envoi vers une télé faits par Odin lui-même."
+      "resume": "Déjà là : l'interface de l'appli Vénus d'origine, son lecteur, les affiches, « faire venir » un titre, le calendrier, « Ce soir », le vote, les statistiques, les collections, la séance, la télécommande, les téléchargements et le tableau de bord et la page Qualité de l'administration, les widgets de l'accueil (voir plus haut). À venir : dans l'administration, le code de connexion, déconnecter un appareil, redémarrer, le message à tous, les pages Sécurité et Serveur et les autres rubriques des réglages ; dans la télécommande, la croix, les chaînes et « Reprendre sur la TV » ; la musique, les livres et les photos ; la télévision en direct ; la même demande « lance tel film » dans les autres langues suivies ; YouTube et l'envoi vers une télé faits par Odin lui-même."
     },
     {
       "id": "a-valider",
@@ -1429,7 +1566,7 @@
       "nom": "Des widgets posés par la parole ; le nouvel accueil",
       "etat": "à venir",
       "famille": "Parler",
-      "resume": "« Mets la météo en haut à gauche », « agrandis-le », « remets comme avant ». Le nouvel accueil est en partie là (48 livraisons sur 80, plus haut) ; sur l'écran de la maison, le cadre est là (barre de côté, bandeau, onglets de pièces, téléphone, plein écran), ses widgets sont à venir."
+      "resume": "« Mets la météo en haut à gauche », « agrandis-le », « remets comme avant ». Le nouvel accueil est là (76 livraisons sur 80, plus haut) ; reste à poser et ranger les widgets par la parole."
     },
     {
       "id": "ssh",
@@ -1582,7 +1719,14 @@
       "nom": "Les autres maquettes validées : ce qui reste",
       "etat": "à venir",
       "famille": "Machines",
-      "resume": "Clés USB : écrire une clé neuve (avec une vraie clé d'essai). Systèmes : les essayer sur un vrai PC et un vrai réseau. Conteneurs et machines virtuelles : Odin sous Windows (après tes réponses) ; copier une machine vers une vraie clé, l'envoyer vers un serveur, importer un disque seul (cloner et exporter en fichier sont là). Réseau : les comptes et la page de connexion du VPN (tes réponses du 23/11) ; la parole dans d'autres langues que le français, l'anglais, l'espagnol et l'allemand. Vénus : la fin de l'administration, la musique, les livres et les photos, la télévision en direct."
+      "resume": "Clés USB : écrire une clé neuve (avec une vraie clé d'essai). Systèmes : les essayer sur un vrai PC et un vrai réseau. Conteneurs (Arche) et machines virtuelles (Hydre) : Odin sous Windows (après tes réponses) ; copier une machine vers une vraie clé, l'envoyer vers un serveur, importer un disque seul (cloner et exporter en fichier sont là). Réseau : les comptes et la page de connexion du VPN (tes réponses du 23/11) ; la parole dans d'autres langues que le français, l'anglais, l'espagnol et l'allemand. Vénus : la fin de l'administration, la musique, les livres et les photos, la télévision en direct."
+    },
+    {
+      "id": "maison-en-vrai",
+      "nom": "L'accueil et la maison, pour de vrai",
+      "etat": "à venir",
+      "famille": "Odin",
+      "resume": "Jamais essayé jusqu'ici : les commandes sur de vrais appareils (lumières, thermostat, rubans, ventilateur, volets, serrures, garage), avec ou sans box ; la base de la maison 3D sur un vrai PostgreSQL ; les mesures de la machine sous Windows. À venir aussi : les textes des widgets dans d'autres langues que le français ; lire la consigne d'une clim reliée par une box."
     },
     {
       "id": "rangement",

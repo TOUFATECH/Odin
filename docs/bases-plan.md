@@ -226,7 +226,8 @@ puis revenue ».
 |---|---|
 | **Déjà en base** (avant le 15/11) | Pégase (`PEGASE_ODIN`) ; journaux : alertes (`FORSETI_ODIN`), bulles (`MASCOTTE_ODIN`), connexions de Persona (`PERSONA_ODIN`), historique d'Arche (`ARCHE_ODIN`), requêtes d'Alexandrie (`ALEXANDRIE_ODIN`), Écho, Arachné, Hermès / Andromède (forge) |
 | **Migrées le 15/11** (même mécanisme `journalDe` : copie de secours, repère, retour en fichiers possible) | Sirènes (attaques vues, `SIRENES_ODIN`), Genèse (historique des installations, et fil des étapes, blocages, annulations et mots de passe refusés : journaux `thjalfi` et `thjalfi_etapes`, `GENESE_ODIN`), Nébuleuse (journal des synchronisations, `NEBULEUSE_ODIN`), traçabilité des liens (`ALEXANDRIE_ODIN`) |
-| **Restent en fichiers, à migrer** (liste fermée, une à la fois) | Pythie, Chronos, Pharos, Plume, Dédale, Agora, Pulsar, Atlas, Tirésias, Cerbère, Méduse, Sphinx, Hestia, Ulysse, Gygès |
+| **Ajoutée le 30/11** | Hestia : le plan de la maison 3D (`HESTIA_ODIN`, table `maison3d.plans`, chiffré, trois dernières versions, copie de secours en fichier chiffré) ; jamais essayé sur un vrai PostgreSQL |
+| **Restent en fichiers, à migrer** (liste fermée, une à la fois) | Pythie, Chronos, Pharos, Plume, Dédale, Agora, Pulsar, Atlas, Tirésias, Cerbère, Méduse, Sphinx, Hestia, Ulysse, Gygès | (Hestia : ses positions et tuiles de carte)
 | **Restent en fichiers, pour une raison** | réglages de démarrage (toutes les applis), secrets (Persona, Thésauros, Zéphyr, Vortex, Bifröst, Genèse, Satellites…), gros fichiers (Phénix : dépôt des sauvegardes ; Hélios, Olympie, Cyclope, Vénus, Perséphone, Ariane, Asclépios…), démarrage de la base (Argo, Hydre, liste des bases), cœur d'Odin (mémoire, Cerveau, Logos, Athéna, Talos) |
 
 Aucun SQLite (seul `muninn/migrate.ts` sait lire l'ancien `odin.db`, pour le convertir une fois), aucune autre base.
