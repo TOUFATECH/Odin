@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
 import vm from 'node:vm';
 import { allModules, valhallaOf } from '../src/valhalla/odin.ts';
+import { grilleMaison } from '../src/valhalla/modules/gladsheim.ts';
 import { T as Banc } from './banc/lib.ts';
 import { vraiOdin, type VraiOdin } from './banc/odin-vrai.ts';
 
@@ -474,7 +475,8 @@ async function ouvrirNav(largeur: number, theme: string, reglage: unknown, o: { 
   }, [theme, reglage === null ? null : JSON.stringify(reglage), o.barre ?? '0']);
   const page = await ctx.newPage(), erreurs: string[] = [];
   page.on('pageerror', (x) => erreurs.push(String(x)));
-  await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = PIECES_NAV.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); j.name ||= 'Awa'; await r.fulfill({ response: rep, json: j }); });
+  // (suivi, lot 45b : l'écran dessine l'écran de départ que le serveur calcule, `depart` ; des pièces ajoutées à la réponse le suivent)
+  await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = PIECES_NAV.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); j.depart = grilleMaison(j).depart; j.name ||= 'Awa'; await r.fulfill({ response: rep, json: j }); });
   if (o.sansCalcul) await page.route('**/themes.js', (r: any) => r.abort());
   await page.goto(`${v.url}/maison${o.session ? '' : `#cle=${cleMaison}`}`);
   await page.waitForSelector('.app main .top .hello', { timeout: 30000 });

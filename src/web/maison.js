@@ -329,7 +329,7 @@ dialog{border:1px solid var(--line);background:var(--card2);color:var(--text);bo
 .bubble p{margin:0 0 10px;padding-right:18px;white-space:pre-wrap;max-height:40vh;overflow:auto}.bubble .qs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.bubble .qs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px}
 .bubble form{display:flex;gap:6px}.bubble input{flex:1;min-width:0;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:9px 11px;font:inherit}.bubble .x{position:absolute;top:6px;right:8px;border:0;background:none;color:var(--muted);font-size:18px}
 .ball{position:fixed;left:0;top:0;width:34px;height:34px;border-radius:50%;z-index:49;touch-action:none;cursor:grab;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#ffd23f 13% 45%,#f08c00 46%);box-shadow:0 6px 12px rgba(0,0,0,.35)}
-@media (max-width:820px){.app{grid-template-columns:1fr}.side{display:none}.hello h1{font-size:22px}main{padding:16px 14px calc(110px + env(safe-area-inset-bottom))}.search{display:none}.card.w2{grid-column:span 1}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.wx,.clock{grid-column:1/-1!important}.wx .now{flex-wrap:wrap}.wx .kv{margin-left:0;text-align:left;grid-template-columns:repeat(4,auto);width:100%}.card .big{font-size:34px}.clock .big{font-size:44px}
+@media (max-width:820px){.app{grid-template-columns:1fr}.side{display:none}.hello h1{font-size:22px}main{padding:16px 14px calc(110px + env(safe-area-inset-bottom))}.search{display:none}.card.w2{grid-column:span 1}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.wx:not(.mg),.clock:not(.mg){grid-column:1/-1!important}.wx .now{flex-wrap:wrap}.wx .kv{margin-left:0;text-align:left;grid-template-columns:repeat(4,auto);width:100%}.card .big{font-size:34px}.clock .big{font-size:44px}
 .bnav{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;justify-content:space-around;align-items:stretch;gap:2px;background:color-mix(in srgb,var(--card2) 92%,transparent);border:1px solid var(--line);border-radius:22px;padding:6px;backdrop-filter:blur(14px)}
 /* La barre du bas (sa réponse : quatre places et Odin au centre, dont « Plus ») : chaque place a son icône et son nom, 44 px au moins ; le rond d'Odin au centre (son nid, la rune ; la mascotte en liberté y rentre quand elle n'a plus de place, cachée derrière lui) ; « Plus » est marqué quand la section ouverte est dans sa feuille, et quand sa feuille est ouverte. Les mots sont dans la couleur du texte du thème (lisibles sur un thème clair comme sombre) ; la place choisie se voit par le fond, le gras et un trait. Toutes les places ont la même hauteur, icônes alignées (à 320 px, « Mes applis » passe sur deux lignes). */
 .bnav .nav{flex:1 1 0;min-width:44px;width:auto;height:auto;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:6px 2px 4px;font-size:11px;line-height:1.15;color:var(--text)}.bnav .nav span{max-width:100%;overflow-wrap:anywhere;text-align:center}.bnav .nav[aria-current=page],.bnav .plus.cur,.bnav .plus[aria-expanded=true]{background:var(--card);color:var(--text);font-weight:700;box-shadow:inset 0 0 0 1px var(--line),inset 0 -3px 0 var(--text)}
@@ -346,7 +346,12 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
 .app.plein-ecran>.plein{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:41;opacity:.45;transition:opacity .2s}.app.plein-ecran>.plein:hover,.app.plein-ecran>.plein:focus-visible{opacity:1}
 .nid-flottant{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:49;width:54px;height:54px;box-sizing:border-box;border-radius:50%;background:var(--card2);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.22);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.app.plein-ecran>.plein{transition:none}}
-@media (prefers-reduced-motion:reduce){.pet,.pet .bodyw{transition:none!important;animation:none!important}}`;
+@media (prefers-reduced-motion:reduce){.pet,.pet .bodyw{transition:none!important;animation:none!important}}
+/* La grille de l'accueil (pages/accueil-grille.js : 12 colonnes, 4 au téléphone), réutilisée : ses cartes y prennent leur taille. */
+.grid.mg-grille{margin-top:14px}.grid.mg-grille>.card.mg{margin:0}
+${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) || ''}
+/* Au téléphone (sa réponse du 30/11 : « Pleine largeur au téléphone ») : l'interrupteur d'une carte de la grille se touche sur 44 px de haut, son dessin reste le même (comme dans la fenêtre d'une pièce). */
+@media (max-width:700px){.grid.mg-grille .dev .sw{box-sizing:content-box;border:7px solid transparent;border-radius:22px;background-clip:padding-box}}`;
 
   // ---------- État ----------
   // « room » : la pièce choisie dans les onglets (null : « Tout » ; une pièce peut s'appeler « Tout »).
@@ -883,7 +888,8 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
   }
   function fenetrePages() {
     const pages = (D.fenetre || []).filter((p) => p.widgets.length || edition);
-    return [...barreEdition(), ...pages.flatMap((p) => [el('h2', { class: 'sec' }, p.name), el('div', { class: 'grid' }, ...p.widgets.map((w) => outils(fWidget(w), w, p)))])];
+    // Chaque page dans la grille de l'accueil, ses widgets à leur taille rangée (colonnes sur 12, lignes ; au téléphone, la leur).
+    return [...barreEdition(), ...pages.flatMap((p) => [el('h2', { class: 'sec' }, p.name), el('div', { class: 'grid mg-grille' }, ...p.widgets.map((w) => outils(placer(fWidget(w), w), w, p)))])];
   }
   // ---------- Le dessin commun d'un widget (lot 25a, pages/widgets-rendu.js, chargé avant) ----------
   // L'en-tête de la maquette (tuile, titre, sous-titre) et la ligne d'un état sans donnée. Sur cet écran, le serveur ne
@@ -949,21 +955,34 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
     if (((sc.rows || sc.items || []).length === 0) && ['table', 'list', 'cards', 'bars'].includes(sc.kind)) card.append(el('p', { class: 'muted' }, sc.empty || 'Rien pour l\'instant.'));
     return card;
   }
+  // ---------- La grille de l'écran (maquette validée : la page « Aperçu », la même grille que l'accueil) ----------
+  // Une carte posée dans la grille de l'accueil (pages/accueil-grille.js, OdinGrille, réutilisée) : sa taille (colonnes sur
+  // 12, lignes ; au téléphone sur 4). La carte elle-même est le widget : `data-widget` porte son identifiant. Sans le
+  // script de la grille, la carte reste dans la grille d'hier.
+  const placer = (n, t, id) => { const G = globalThis.OdinGrille; if (id) n.setAttribute('data-widget', id); n.setAttribute('class', `${n.getAttribute('class') || ''} mg`.trim()); if (G) n.setAttribute('style', [n.getAttribute('style'), G.style(t)].filter(Boolean).join(';')); return n; };
+  // L'écran de départ : les widgets que le serveur a calculés d'après ce qui existe chez lui (`D.depart`, gladsheim.ts,
+  // grilleMaison), dans leur ordre et à leur taille. Chacun est dessiné par la carte d'aujourd'hui, avec toutes ses
+  // commandes et par la même route (devCard, weatherCard…). Seules les cartes qui ont quelque chose y sont (sa réponse
+  // du 30/11 : un Odin neuf n'a que l'heure) ; au téléphone, chacune prend toute la largeur.
+  // Les onglets de pièces et la recherche ne filtrent que les appareils, comme avant.
   function home() {
     const rooms = D.rooms || [], names = rooms.map((r) => r.name);
     if (room !== null && !names.includes(room)) room = null; // la pièce choisie n'a plus d'appareil : tout
-    const devs = rooms.filter((r) => room === null || r.name === room).flatMap((r) => r.devices).filter((d) => match(`${d.name} ${d.kind}`));
+    const appareil = new Map(rooms.flatMap((r) => (r.devices || []).map((d) => [d.id, d])));
     const notes = (D.notices || []).slice(0, 5);
+    const carte = (c) => {
+      if (c.carte === 'meteo') return weatherCard(D.weather);
+      if (c.carte === 'heure') return el('div', { class: 'card clock' }, el('h3', {}, 'Heure'), clock, clockSub);
+      // Ses scènes : toucher une scène ouvre ce qu'elle fait, et « Lancer » (ouvrirScene) ; aucune : la carte le dit, et où les créer.
+      if (c.carte === 'scenes') return el('div', { class: 'card w2 scenes-carte' }, el('h3', {}, MOTS.scenes), ...(Array.isArray(D.scenes) && D.scenes.length ? [el('div', {}, ...D.scenes.map((s) => el('button', { type: 'button', class: 'scene', 'data-scene': s, 'aria-haspopup': 'dialog', onclick: (e) => ouvrirScene(s, e.currentTarget) }, `🎬 ${s}`)))] : [el('p', { class: 'muted' }, ((t) => (t ? `${t.vide} ${t.ouOdin()}` : ''))(globalThis.OdinWidgetsMaisonEnsemble?.TEXTES?.scenes))]));
+      if (c.carte === 'appareil') { const d = appareil.get(c.appareil); return d && (room === null || c.piece === room) && match(`${d.name} ${d.kind}`) ? devCard(d) : null; }
+      if (c.carte === 'nouvelles') return notes.length ? el('div', { class: 'card w2 notes' }, el('h3', {}, 'Dernières nouvelles'), el('ul', {}, ...notes.map((n) => el('li', { class: n.level }, el('b', {}, n.title), n.detail ? el('div', { class: 'muted' }, n.detail.slice(0, 140)) : null)))) : null;
+      return null; // une carte que cet écran ne connaît pas : rien
+    };
+    const depart = (Array.isArray(D.depart) ? D.depart : []).flatMap((c) => { const n = c && typeof c === 'object' ? carte(c) : null; return n ? [placer(n, { c: c.c, r: c.r, ...(c.pc ? { pc: c.pc } : {}) }, c.id)] : []; });
     return [
       onglets(names),
-      el('div', { class: 'grid', id: 'maison-grille' },
-        weatherCard(D.weather),
-        el('div', { class: 'card clock' }, el('h3', {}, 'Heure'), clock, clockSub),
-        // Ses scènes : toucher une scène ouvre ce qu'elle fait, et « Lancer » (ouvrirScene) ; aucune : la carte le dit, et où les créer.
-        el('div', { class: 'card w2 scenes-carte' }, el('h3', {}, MOTS.scenes), ...(Array.isArray(D.scenes) && D.scenes.length ? [el('div', {}, ...D.scenes.map((s) => el('button', { type: 'button', class: 'scene', 'data-scene': s, 'aria-haspopup': 'dialog', onclick: (e) => ouvrirScene(s, e.currentTarget) }, `🎬 ${s}`)))] : [el('p', { class: 'muted' }, ((t) => (t ? `${t.vide} ${t.ouOdin()}` : ''))(globalThis.OdinWidgetsMaisonEnsemble?.TEXTES?.scenes))])),
-        ...devs.map(devCard),
-        ...(!rooms.length ? [el('div', { class: 'card w2' }, el('h3', {}, 'Appareils'), el('p', { class: 'muted' }, 'Aucun appareil : relie ta box (Home Assistant…) ou tes prises dans Midgard, ils apparaîtront ici.'))] : []),
-        ...(notes.length ? [el('div', { class: 'card w2 notes' }, el('h3', {}, 'Dernières nouvelles'), el('ul', {}, ...notes.map((n) => el('li', { class: n.level }, el('b', {}, n.title), n.detail ? el('div', { class: 'muted' }, n.detail.slice(0, 140)) : null))))] : [])),
+      el('div', { class: 'grid mg-grille', id: 'maison-grille' }, ...depart),
       ...fenetrePages(),
       ...(D.people?.length ? [el('h2', { class: 'sec' }, 'Famille'), peopleGrid()] : []),
       ...(D.cameras?.length ? [el('h2', { class: 'sec' }, 'Caméras'), camGrid(false)] : []),
@@ -971,6 +990,7 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
       ...(D.rights === 'complet' ? [el('h2', { class: 'sec' }, 'Mes applis'), appsGrid((D.apps || []).filter((a) => a.alerts || a.kpis.length).sort((a, b) => b.alerts - a.alerts).slice(0, 8))] : []),
     ];
   }
+
   // ---------- La fenêtre d'une pièce (la maquette : « Régler » une pièce) ----------
   // Ouverte par le bouton « Régler » de la pièce choisie : la VRAIE liste de ses appareils (ceux que l'état donne pour cette
   // pièce), chacun dans SA carte d'aujourd'hui (devCard, la même fonction : toutes ses commandes, par la même route ; la

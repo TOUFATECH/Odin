@@ -23,6 +23,7 @@ import vm from 'node:vm';
 import { T } from './banc/lib.ts';
 import { vraiOdin, type VraiOdin } from './banc/odin-vrai.ts';
 import { valhallaOf } from '../src/valhalla/odin.ts';
+import { grilleMaison } from '../src/valhalla/modules/gladsheim.ts';
 
 const MAISON = readFileSync(new URL('../src/web/maison.js', import.meta.url), 'utf8');
 
@@ -411,7 +412,8 @@ async function ouvrir(largeur: number, o: { cle?: string; hauteur?: number; piec
   const ctx = await nav.newContext({ viewport: { width: largeur, height: o.hauteur ?? (doigt ? 760 : 860) }, hasTouch: doigt, isMobile: doigt, locale: 'fr-FR' });
   if (!o.cle) { const [n, ...v] = od.session.split('='); await ctx.addCookies([{ name: n, value: v.join('='), url: od.url, httpOnly: true, sameSite: 'Strict' }]); }
   const page = await ctx.newPage(), erreurs: string[] = [];
-  if (o.pieces) await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = PIECES.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); await r.fulfill({ response: rep, json: j }); });
+  // (suivi, lot 45b : l'écran dessine l'écran de départ que le serveur calcule, `depart` ; des pièces ajoutées à la réponse le suivent)
+  if (o.pieces) await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = PIECES.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); j.depart = grilleMaison(j).depart; await r.fulfill({ response: rep, json: j }); });
   page.on('pageerror', (e) => erreurs.push(String(e)));
   await page.goto(`${od.url}/maison${o.cle ? `#cle=${o.cle}` : ''}`);
   await page.waitForSelector('.app main .top', { timeout: 20000 });

@@ -16,7 +16,7 @@ import vm from 'node:vm';
 import { Valhalla } from '../src/valhalla/service.ts';
 import { allModules, setValhalla } from '../src/valhalla/odin.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
-import { recordFix, resetGladsheim } from '../src/valhalla/modules/gladsheim.ts';
+import { grilleMaison, recordFix, resetGladsheim } from '../src/valhalla/modules/gladsheim.ts';
 import { haCommand, sensitive } from '../src/valhalla/modules/midgard.ts';
 import { maisonRoute } from '../src/web/maison-api.ts';
 import { FAMILLES } from '../src/valhalla/modules/apparence.ts';
@@ -172,7 +172,7 @@ function accueil(D: Record<string, unknown>) {
   const cartes: string[] = [], envois: Envoi[] = [];
   // Les onglets de pièces ont leur fonction (onglets) et leurs mots (MOTS) ; « room » vaut null pour « Tout » (une pièce peut
   // s'appeler « Tout »). test/maison-bandeau.test.ts tient le reste (la rangée d'onglets, le clavier, aucune pièce).
-  const src = ['let D = null, room = null, q = \'\';', ligne('const MOTS = '), bloc('const el = ('), ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), bloc('function home() {'), '({ home, regler(d) { D = d; room = null; }, piece: () => room });'].join('\n');
+  const src = ['let D = null, room = null, q = \'\';', ligne('const MOTS = '), bloc('const el = ('), ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), ligne('const placer = '), bloc('function home() {'), '({ home, regler(d) { D = d; room = null; }, piece: () => room });'].join('\n');
   const marque = () => new Noeud('vue');
   const e = vm.runInNewContext(src, {
     document: doc, icon: icone, clock: new Noeud('div'), clockSub: new Noeud('div'), draw: () => {},
@@ -183,7 +183,8 @@ function accueil(D: Record<string, unknown>) {
     // son « Lancer » part par /api/maison/scene, tenu dans un vrai navigateur par test/maison-scenes.test.ts.
     ouvrirScene: (scene: string) => { envois.push({ chemin: 'ouvrirScene', corps: { scene } }); },
   }) as { home: () => Noeud[]; regler: (d: unknown) => void; piece: () => string };
-  e.regler(D);
+  // (suivi, lot 45b : l'écran de départ vient du serveur, `depart`, calculé par le modèle sur ce même état)
+  e.regler({ ...D, depart: grilleMaison(D as never).depart });
   const dessiner = () => { cartes.length = 0; const r = e.home(); return { racine: Object.assign(new Noeud('main'), { kids: r }), cartes: [...cartes] }; };
   return { dessiner, envois, piece: e.piece };
 }
@@ -280,6 +281,91 @@ const GESTES: Geste[] = [
   }],
 ];
 for (const [nom, geste] of GESTES) test(nom, () => { geste(); });
+
+// ---------- La grille de l'écran (lot 45b) : chaque carte d'aujourd'hui dans son widget, avec toutes ses commandes ----------
+// L'écran de départ vient du serveur (`depart`, calculé par grilleMaison sur l'état reçu) ; chaque widget est la carte
+// d'aujourd'hui elle-même (devCard, la vraie, avec le curseur des widgets), posée dans la grille de l'accueil
+// (pages/accueil-grille.js, le vrai fichier) à la taille que le modèle lui donne.
+const GRILLE_JS = readFileSync(new URL('../src/web/pages/accueil-grille.js', import.meta.url), 'utf8');
+function grilleEcran(D: Record<string, unknown>) {
+  const envois: Envoi[] = [], g: Record<string, unknown> = {};
+  vm.runInNewContext(GRILLE_JS, { window: g });
+  const src = ['let D = null, room = null, q = \'\';', ligne('const MOTS = '), ligne('const KIND = '), ligne('const FR = '), ligne('const stateFr = '), ligne('const isOn = '), bloc('const el = ('),
+    ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), bloc('function devCard(d) {'), ligne('const placer = '), bloc('function home() {'), '({ home, regler(d) { D = d; room = null; } });'].join('\n');
+  const marque = (classe: string) => () => { const n = new Noeud('div'); n.attrs.class = classe; return n; };
+  const e = vm.runInNewContext(src, {
+    document: doc, CSS: { escape: (x: string) => x }, icon: icone, pet: { visit: () => {} }, window: fenetreWidgets(), OdinGrille: g.OdinGrille,
+    act: (chemin: string, corps: Record<string, unknown>) => { envois.push({ chemin, corps }); return Promise.resolve({ ok: true }); },
+    clock: new Noeud('div'), clockSub: new Noeud('div'), draw: () => {}, weatherCard: marque('card wx w2'), fenetrePages: () => [],
+    peopleGrid: marque('famille'), camGrid: marque('cameras'), tilesView: () => [], appsGrid: marque('applis'),
+    ouvrirScene: (scene: string) => { envois.push({ chemin: 'ouvrirScene', corps: { scene } }); },
+  }) as { home: () => Noeud[]; regler: (d: unknown) => void };
+  const depart = grilleMaison(D as never).depart;
+  e.regler({ ...D, depart });
+  const racine = Object.assign(new Noeud('main'), { kids: e.home() }), grille = tous(racine, (x) => x.attrs.id === 'maison-grille');
+  assert.equal(grille.length, 1, 'une grille');
+  return { depart, racine, widgets: grille[0].kids.filter(estNoeud), envois };
+}
+const TOUTES = { rights: 'complet', weather: { temp: 1, code: 0 }, scenes: ['Scène 1'], notices: [{ id: 'n1', level: 'ok', title: 'Nouvelle 1' }], rooms: [
+  { name: 'Pièce 1', devices: [appareil('lumière', 'off'), appareil('prise', 'on'), appareil('ventilateur', 'off'), appareil('volet', 'open'), appareil('clim', '19')].map((d, i) => ({ ...d, id: `g-${i}` })) },
+  { name: 'Pièce 2', devices: [appareil('lecteur', 'paused'), appareil('aspirateur', 'docked'), appareil('serrure', 'locked'), appareil('capteur', '21'), appareil('détecteur', 'off')].map((d, i) => ({ ...d, id: `g-${i + 5}` })) }] };
+const widgetDe = (v: ReturnType<typeof grilleEcran>, id: string) => { const w = v.widgets.find((x) => x.attrs['data-widget'] === id); assert.ok(w, `le widget « ${id} »`); return w; };
+
+test('grille : chaque widget de l\'écran de départ est posé, dans l\'ordre du serveur, à sa taille, et porte son identifiant', () => {
+  const v = grilleEcran(TOUTES);
+  assert.deepEqual(v.widgets.map((w) => w.attrs['data-widget']), v.depart.map((c) => c.id), 'tous, dans l\'ordre');
+  assert.deepEqual(v.depart.map((c) => c.carte), ['meteo', 'heure', 'scenes', ...TOUTES.rooms.flatMap((r) => r.devices.map(() => 'appareil')), 'nouvelles']);
+  for (const [i, w] of v.widgets.entries()) {
+    const c = v.depart[i], classes = (w.attrs.class ?? '').split(' ');
+    assert.ok(classes.includes('card') && classes.includes('mg'), `${c.id} : une carte de la grille`);
+    // La taille : celle du modèle, dite par la grille de l'accueil (colonnes sur 12, lignes ; au téléphone, sur 4).
+    assert.ok((w.attrs.style ?? '').includes(`--c:${c.c};--r:${c.r};--pc:4;`), `${c.id} : ${w.attrs.style}`);
+  }
+  // Rien de plus, rien de moins que l'écran d'aujourd'hui : chaque appareil a sa carte, une seule fois.
+  assert.deepEqual(tous(v.racine, (x) => Boolean(x.attrs['data-dev'])).map((x) => x.attrs['data-dev']), TOUTES.rooms.flatMap((r) => r.devices.map((d) => d.id)));
+});
+
+test('grille : chaque carte d\'appareil est son widget, avec toutes ses commandes ; chaque ordre part par la même route, pour cet appareil, et le modèle le connaît', () => {
+  const v = grilleEcran(TOUTES);
+  for (const c of v.depart.filter((x) => x.carte === 'appareil')) {
+    const w = widgetDe(v, c.id);
+    assert.equal(w.attrs['data-dev'], c.appareil, `${c.id} : le widget est la carte de l'appareil (devCard)`);
+    v.envois.length = 0;
+    for (const b of boutons(w)) lancer(b, 'click');
+    for (const r of curseurs(w)) { r.value = '95'; lancer(r, 'input'); lancer(r, 'change'); }
+    const nombre = (ordre: string, o: string) => { const [a, b] = ordre.split('{n}'); return o.startsWith(a) && o.endsWith(b) && /^-?\d+(?:\.\d+)?$/.test(o.slice(a.length, o.length - b.length)); };
+    const permis = (o: string) => c.commandes.some((x) => x.ordres.includes(o) || (x.nombre !== undefined && nombre(x.nombre.ordre, o)));
+    for (const e of v.envois) {
+      assert.equal(e.chemin, '/api/maison/appareil', `${c.id} : la route d'aujourd'hui`); assert.equal(e.corps.appareil, c.appareil);
+      assert.ok(permis(String(e.corps.valeur)), `${c.id} : « ${e.corps.valeur} » est une commande de son widget dans le modèle`);
+    }
+    assert.equal(v.envois.length > 0, c.commandes.length > 0, `${c.id} : ${c.commandes.length ? 'ses commandes envoient' : 'un capteur ne commande rien'}`);
+  }
+  // Les scènes : un appui ouvre ce qu'elle fait (rien ne part d'ici) ; les nouvelles n'ont pas de bouton.
+  v.envois.length = 0;
+  for (const id of ['scenes', 'nouvelles']) for (const b of boutons(widgetDe(v, id))) lancer(b, 'click');
+  assert.deepEqual(JSON.parse(JSON.stringify(v.envois)), [{ chemin: 'ouvrirScene', corps: { scene: 'Scène 1' } }]);
+});
+
+test('grille : un Odin neuf n\'a ni appareil ni scène inventés — l\'heure seule (sa réponse du 30/11), sans commande', () => {
+  for (const rights of ['complet', 'maison']) {
+    const v = grilleEcran({ rights, notices: [], rooms: [], scenes: [] });
+    assert.deepEqual(v.widgets.map((w) => w.attrs['data-widget']), ['heure'], rights);
+    assert.equal(tous(v.racine, (x) => Boolean(x.attrs['data-dev'] || x.attrs['data-scene'])).length, 0, `${rights} : ni appareil ni scène`);
+    assert.equal(boutons(v.widgets[0]).length, 0, `${rights} : l'heure sans bouton`);
+  }
+});
+
+test('grille : au téléphone, chaque carte prend toute la largeur (sa réponse du 30/11) ; au-dessus de 700 px, rien ne change', () => {
+  const v = grilleEcran(TOUTES);
+  for (const [i, w] of v.widgets.entries()) {
+    const c = v.depart[i];
+    assert.ok(!('pc' in c), `${c.id} : pas de largeur à part au téléphone`);
+    assert.ok((w.attrs.style ?? '').includes('--pc:4;'), `${c.id} : ${w.attrs.style}`);
+  }
+  // L'interrupteur d'une carte de la grille se touche sur 44 px au téléphone (son dessin, 52 × 30, plus 7 px de bord transparent).
+  assert.match(MAISON, /@media \(max-width:700px\)\{\.grid\.mg-grille \.dev \.sw\{box-sizing:content-box;border:7px solid transparent;/);
+});
 
 // ---------- Côté serveur : le pont comprend chaque ordre ; l'accord pour ouvrir une serrure ----------
 const SERVICE: Record<string, Record<string, string>> = {

@@ -154,6 +154,21 @@ test('la carte météo : « Changer de lieu » et « Me localiser », seulement 
   assert.ok(!grilleMaison({ rights: 'complet' } as never).depart.some((x) => x.carte === 'meteo'));
 });
 
+test('la météo et l\'heure, une seule fois : pas sur l\'écran de départ quand une page de la fenêtre de ce public les a (sa réponse du 30/11)', () => {
+  const base = { rights: 'complet', weather: { temp: 1, code: 0 }, scenes: [], notices: [], rooms: [] };
+  const page = (...kinds: string[]) => [{ id: 'p1', name: 'Maison', widgets: kinds.map((k, i) => ({ id: `w${i}`, kind: k, c: 4, r: 2 })) }];
+  const cartes = (fenetre: unknown) => grilleMaison({ ...base, fenetre } as never).depart.map((c) => c.carte);
+  assert.deepEqual(cartes([]), ['meteo', 'heure']);
+  assert.deepEqual(cartes(page('meteo')), ['heure'], 'la page a la météo');
+  assert.deepEqual(cartes(page('heure')), ['meteo'], 'la page a l\'heure');
+  assert.deepEqual(cartes(page('heure', 'meteo')), [], 'la page a les deux');
+  assert.deepEqual(cartes([{ id: 'p1', name: 'Vide', widgets: [] }, ...page('chiffres')]), ['meteo', 'heure'], 'une autre sorte ne retire rien');
+  // Une page que ce public ne reçoit pas ne compte pas : seul l'état qu'il reçoit est lu (une page abîmée non plus).
+  assert.deepEqual(cartes([{ id: 3, widgets: [{ id: 'x', kind: 'meteo' }] }, { id: 'p', widgets: [{ kind: 'heure' }] }]), ['meteo', 'heure']);
+  // Sans météo lue, la page qui l'a n'ajoute rien : l'heure seule, comme un Odin neuf ; sinon, rien de plus.
+  assert.deepEqual(grilleMaison({ ...base, weather: undefined, fenetre: page('meteo') } as never).depart.map((c) => c.carte), ['heure']);
+});
+
 test('les pages « écran de la maison » dans le modèle : jamais une sorte réservée, « propriétaire seul » ou inconnue', () => {
   const ws = ['heure', 'a_faire', ...SEUL, 'alertes', 'alertes_liste', 'inventee', 'bouton'].map((k, i) => ({ id: (0xe4500100 + i).toString(16), kind: k, w: 1, c: 4, r: 2, title: `MARQUE-${k}` }));
   const g = grilleMaison({ fenetre: [{ id: 'b4500002', name: 'Maison', widgets: ws }, 'abîmée', { id: 'b4500003' }] } as never);
@@ -192,6 +207,8 @@ test('un vrai Odin neuf : le modèle tiré de l\'état n\'a ni appareil ni scèn
     assert.equal(r.status, 200, qui);
     const g = grilleMaison(JSON.parse(r.text));
     assert.ok(!g.depart.some((c) => c.carte === 'appareil' || c.carte === 'scenes'), `${qui} : ${g.depart.map((c) => c.carte)}`);
+    // (suivi, lot 45b) l'écran reçoit cet écran de départ dans son état, tel que le modèle le calcule.
+    assert.deepEqual(JSON.parse(r.text).depart, g.depart, `${qui} : depart`);
   }
 });
 

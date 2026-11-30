@@ -200,7 +200,11 @@ test('/maison charge pages/widgets-*.js par motif, avant maison.js, avec le nonc
   assert.equal(html.split('src="/pages/themes-catalogue.js"').length, 2, 'le catalogue des thèmes est chargé une seule fois');
   assert.equal(html.split('src="/pages/themes-scenes.js"').length, 2, 'les ambiances sont chargées une seule fois');
   assert.equal(html.split('src="/themes.js"').length, 2, 'le calcul du verre est chargé une seule fois, et seulement en « calcul seul »');
-  assert.doesNotMatch(html, /src="\/pages\/(?!widgets-|themes-catalogue\.js"|themes-scenes\.js")/, 'aucun autre fichier de pages/');
+  // Suivi (lot 45b, la grille de l'écran de la maison) : la grille de l'accueil (pages/accueil-grille.js, calculs seuls),
+  // chargée une fois, avant les widgets et maison.js.
+  assert.equal(html.split(`${tag('/pages/accueil-grille.js')}`).length, 2, 'la grille de l\'accueil, une seule fois, avec le nonce');
+  assert.ok(html.indexOf('/pages/accueil-grille.js') < html.indexOf('src="/maison.js"'), 'la grille avant maison.js');
+  assert.doesNotMatch(html, /src="\/pages\/(?!widgets-|themes-catalogue\.js"|themes-scenes\.js"|accueil-grille\.js")/, 'aucun autre fichier de pages/');
   // Rien d'autre ne change pour une tablette : tous les scripts portent le nonce, aucun script écrit dans la page.
   assert.equal(html.split('<script').length, html.split(`<script nonce="${nonce}" src="/`).length, 'chaque script est un fichier servi par Odin, avec le nonce');
 });

@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { T } from './banc/lib.ts';
 import { vraiOdin, type VraiOdin } from './banc/odin-vrai.ts';
+import { grilleMaison } from '../src/valhalla/modules/gladsheim.ts';
 
 const MAISON = readFileSync(new URL('../src/web/maison.js', import.meta.url), 'utf8');
 function ligne(debut: string): string {
@@ -113,7 +114,7 @@ test('bandeau : la date suit le fuseau d\'Odin ; un fuseau inconnu ne casse rien
 function accueil(D: Record<string, unknown>) {
   const cartes: string[] = [];
   let page: Noeud | null = null;
-  const src = [ligne('let D = null, view'), ligne('const MOTS = '), bloc('const el = ('), ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), bloc('function home() {'),
+  const src = [ligne('let D = null, view'), ligne('const MOTS = '), bloc('const el = ('), ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), ligne('const placer = '), bloc('function home() {'),
     '({ home, regler(d) { D = d; }, piece: () => room });'].join('\n');
   const marque = () => new Noeud('vue');
   const e = vm.runInNewContext(src, {
@@ -122,12 +123,14 @@ function accueil(D: Record<string, unknown>) {
     weatherCard: marque, fenetrePages: () => [], peopleGrid: marque, camGrid: marque, tilesView: () => [], appsGrid: marque, act: () => Promise.resolve({}),
     devCard: (d: { id: string }) => { cartes.push(d.id); return marque(); }, localStorage: { getItem: () => null, setItem() {} },
   }) as { home: () => Noeud[]; regler: (d: unknown) => void; piece: () => unknown };
-  e.regler(D);
+  // (suivi, lot 45b : l'écran de départ vient du serveur, `depart`, calculé par le modèle sur ce même état)
+  const regler = (d: Record<string, unknown>) => e.regler({ ...d, depart: grilleMaison(d as never).depart });
+  regler(D);
   const dessiner = () => { cartes.length = 0; page = new Noeud('main'); page.append(...e.home()); return page; };
   dessiner();
   const rangee = () => tous(page, (x) => x.attrs.role === 'tablist');
   const onglets = () => tous(page, (x) => x.attrs.role === 'tab');
-  return { dessiner, rangee, onglets, cartes: () => [...cartes], piece: e.piece, page: () => page, regler: e.regler };
+  return { dessiner, rangee, onglets, cartes: () => [...cartes], piece: e.piece, page: () => page, regler };
 }
 const PIECES = { rights: 'complet', notices: [], rooms: [
   { name: 'Pièce A', devices: [{ id: 'a1', name: 'Appareil 1', kind: 'prise', state: 'off' }] },
@@ -262,7 +265,8 @@ async function ouvrir(largeur: number, o: { epinglee?: boolean; pieces?: boolean
   if (o.epinglee) await ctx.addInitScript(() => { try { localStorage.setItem('odin.maison.barre', '1'); } catch { /* */ } });
   const page: Page = await ctx.newPage(), erreurs: string[] = [];
   page.on('pageerror', (e: Error) => erreurs.push(String(e)));
-  if (o.pieces) await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = NOMS.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); await r.fulfill({ response: rep, json: j }); });
+  // (suivi, lot 45b : l'écran dessine l'écran de départ que le serveur calcule, `depart` ; des pièces ajoutées à la réponse le suivent)
+  if (o.pieces) await page.route('**/api/maison/etat', async (r: any) => { const rep = await r.fetch(); const j = await rep.json(); j.rooms = NOMS.map((nom, i) => ({ name: nom, devices: [{ id: `e${i}`, name: `Appareil ${i + 1}`, kind: 'prise', state: 'off' }] })); j.depart = grilleMaison(j).depart; await r.fulfill({ response: rep, json: j }); });
   await page.goto(`${od.url}/maison`);
   await page.waitForSelector('.app main .top', { timeout: 20000 });
   return { ctx, page, erreurs };
