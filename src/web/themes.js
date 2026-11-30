@@ -14,7 +14,10 @@
     autoAide: 'selon l\'heure (veille 3 h – 6 h, jour, après-midi, soir, nuit) et la météo',
     // La place qui attend le choix de l'animation quand on déplace ou agrandit un widget (vide pour l'instant).
     animations: 'Animations quand je déplace ou agrandis un widget',
-    sousTitre: 'Le thème change tout Odin (couleurs, décor, couleur d\'Odin au repos). Il est le même sur tous tes écrans. « Valhalla » garde les réglages d\'origine ci-dessous.',
+    // Le titre des thèmes et sa phrase (maquette validée, page « Thèmes ») : juste après les animations, avant « Automatique ».
+    titre: 'Thèmes',
+    intro: 'Le thème change tout : fond, cartes, textes, graphiques, tuiles allumées et couleur d\'Odin au repos.',
+    sousTitre: 'Le thème choisi est le même sur tous tes écrans. « Valhalla » garde les réglages d\'origine ci-dessous.',
     // La raison du thème affiché ({...} : remplis par Odin).
     evenement: 'Aujourd\'hui : thème {nom} (événement). ',
     raisonAuto: 'Automatique : {nom}{why}{odin}.',
@@ -664,7 +667,7 @@ ${CADRES_ACCUEIL}{${VERRE};${FLOU}${tons}}
     + '#themeGrid button[aria-pressed=true]{outline:3px solid var(--accent-texte,var(--accent));outline-offset:2px}'
     + '#themeGrid .thc[aria-pressed=true] .pv::after{content:"✓";position:absolute;right:8px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:14px;font-weight:700}'
     + '#themeGrid button.thc:focus-visible,#themeGrid .tfold:focus-visible{outline:3px solid var(--ink);outline-offset:2px}'
-    + '.tauto{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}#themeAuto{min-height:44px}'
+    + '.tauto{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}#themeAuto{min-height:44px}#themeTitre{flex-basis:100%;margin:10px 0 0;font-size:18px;font-weight:700}#themeIntro{flex-basis:100%}'
     // L'interrupteur « selon son humeur » : toute la ligne (44 px) se touche ; Espace le bascule au clavier.
     + '.thum{display:flex;align-items:center;gap:12px;min-height:44px;margin:6px 0 0;cursor:pointer;font-weight:600}'
     + '#themeHumeur{appearance:none;-webkit-appearance:none;flex:none;position:relative;box-sizing:border-box;width:44px;min-width:44px;height:26px;min-height:0;padding:0;margin:0;border-radius:13px;border:0;background:var(--muted);cursor:pointer;transition:background .2s}'
@@ -703,7 +706,7 @@ ${CADRES_ACCUEIL}{${VERRE};${FLOU}${tons}}
       const wrap = document.createElement('div'); wrap.className = 'field';
       // En tête, la place (vide, cachée) du choix de l'animation de déplacement ; puis « Automatique » et sa raison ;
       // puis l'interrupteur « selon son humeur » (une vraie case, rôle d'interrupteur) ; puis les familles.
-      wrap.innerHTML = '<section id="themeAnims" class="tanims" data-place="animations" hidden></section><div class="tauto"><button type="button" class="btn" id="themeAuto" aria-pressed="false"></button><span class="hint" id="themeAutoAide"></span></div><span class="hint" id="themeWhy"></span>'
+      wrap.innerHTML = '<section id="themeAnims" class="tanims" data-place="animations" hidden></section><div class="tauto"><h3 id="themeTitre"></h3><span class="hint" id="themeIntro"></span><button type="button" class="btn" id="themeAuto" aria-pressed="false"></button><span class="hint" id="themeAutoAide"></span></div><span class="hint" id="themeWhy"></span>'
         + '<label class="thum" for="themeHumeur"><input type="checkbox" role="switch" id="themeHumeur" aria-describedby="themeHumeurAide"><span id="themeHumeurNom"></span></label><span class="hint" id="themeHumeurAide"></span>'
         + '<div class="tverre" id="themeVerreBox"><label class="tvl" for="themeVerre"><span id="themeVerreNom"></span><input type="range" id="themeVerre" min="0" max="100" step="1" aria-describedby="themeVerreAide themeVerreLimite"><output id="themeVerreVal" for="themeVerre"></output></label><span class="hint" id="themeVerreAide"></span><span class="hint" id="themeVerreLimite"></span></div>'
         // L'interrupteur « Fond animé derrière l'accueil » (une vraie case, rôle d'interrupteur), et son aide.
@@ -751,6 +754,8 @@ ${CADRES_ACCUEIL}{${VERRE};${FLOU}${tons}}
       auto.textContent = TEXTES.automatique;
       auto.addEventListener('click', () => choose(state.mode === 'auto' ? state.theme : 'automatique'));
       const aide = card.querySelector('#themeAutoAide'); if (aide) aide.textContent = TEXTES.autoAide;
+      const titre = card.querySelector('#themeTitre'); if (titre) titre.textContent = TEXTES.titre;
+      const intro = card.querySelector('#themeIntro'); if (intro) intro.textContent = TEXTES.intro;
       const sub = card.querySelector('p.sub'); if (sub) sub.textContent = TEXTES.sousTitre;
     }
     // À l'écran étroit, les familles se replient : tant qu'on n'en a replié ou déplié aucune, seule celle du thème

@@ -235,6 +235,20 @@ test('page des thèmes : la place du choix de l\'animation existe, nommée, et r
   assert.deepEqual(ordre, ['themeAnims', 'themeAuto', 'themeGrid']);
 });
 
+test('page des thèmes : le titre « Thèmes » et sa phrase de la maquette, entre les animations et « Automatique »', async () => {
+  const p = page({ mode: 'fixe', theme: 'glace' });
+  await attendre();
+  const titre = p.carte.querySelector('#themeTitre')!, intro = p.carte.querySelector('#themeIntro')!;
+  assert.equal(titre.tagName, 'h3'); assert.equal(titre.textContent, 'Thèmes');
+  assert.equal(intro.textContent, 'Le thème change tout : fond, cartes, textes, graphiques, tuiles allumées et couleur d\'Odin au repos.');
+  // Dans le bloc « Automatique » (le menu « Thèmes » y descend : le titre se voit en haut), avant le bouton.
+  assert.equal(titre.parent, p.carte.querySelector('.tauto'));
+  const ordre = [...p.carte.tous()].map((e) => e.id).filter((id) => ['themeAnims', 'themeTitre', 'themeIntro', 'themeAuto', 'themeGrid'].includes(id));
+  assert.deepEqual(ordre, ['themeAnims', 'themeTitre', 'themeIntro', 'themeAuto', 'themeGrid']);
+  // La phrase de la maquette qui nomme une ville n'est pas reprise : la raison reste celle d'Odin.
+  assert.ok(!intro.textContent.includes('ce serait maintenant'));
+});
+
 test('page des thèmes : au clavier, Tab mène aux cartes et Entrée choisit un thème', async () => {
   const p = page({ mode: 'fixe', theme: 'glace' });
   await attendre();
