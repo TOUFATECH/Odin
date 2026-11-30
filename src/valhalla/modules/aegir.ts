@@ -48,7 +48,8 @@ async function tags(ctx: ModCtx, file: string, probe: boolean): Promise<Track> {
  * morceau), où (l'enceinte de la box ; absent : cette machine), depuis quand (ms). Gardé en mémoire seulement, par dossier
  * d'Apollon (un Odin) : rien n'est écrit sur le disque, un redémarrage d'Odin l'oublie. Oublié à « Arrêter », et quand le
  * lecteur de cette machine s'arrête (fin de la lecture, ou tué de dehors). Une enceinte de la box n'est pas suivie : ce
- * qu'elle joue ensuite, Apollon ne le sait pas (le widget ne dit que « lancé à … »).
+ * qu'elle joue ensuite, Apollon ne le sait pas (le widget ne dit que « lancé à … ») ; « Arrêter » ne l'arrête pas, donc
+ * une lecture sur une enceinte reste dite jusqu'à la lecture suivante (sa réponse du 29/11 : « Garde la ligne »).
  */
 export interface Lance { quoi: string; sorte: 'radio' | 'liste' | 'morceau'; enceinte?: string; depuis: number }
 const lances = new Map<string, Lance & { n: number }>();
@@ -125,7 +126,11 @@ export const aegir: Module = {
       const nom = `${t.artist ? `${t.artist} — ` : ''}${t.title}`;
       return { text: `${await play(ctx, t.file, where, suivre(ctx, nom, 'morceau'))} ${nom}` };
     } },
-    { id: 'stop', label: 'Arrêter', what: 'Arrête la lecture sur cette machine', run: async (ctx) => { await ctx.run('pkill', ['-f', '^(mpv --no-video|ffplay -nodisp)']); lances.delete(ctx.dir); return { text: '⏹ Arrêté.' }; } },
+    { id: 'stop', label: 'Arrêter', what: 'Arrête la lecture sur cette machine', run: async (ctx) => { await ctx.run('pkill', ['-f', '^(mpv --no-video|ffplay -nodisp)']);
+      // Sa réponse du 29/11 : « Garde la ligne » — « Arrêter » n'arrête que le lecteur de cette machine ; une lecture lancée
+      // sur une enceinte de la box continue, donc elle reste dite (« lancé … sur <enceinte> ») jusqu'à la lecture suivante.
+      if (!lances.get(ctx.dir)?.enceinte) lances.delete(ctx.dir);
+      return { text: '⏹ Arrêté.' }; } },
     { id: 'liste', label: 'Créer une liste', what: 'Nom + recherche : les morceaux trouvés forment la liste', params: [{ key: 'nom', label: 'Nom', kind: 'text', required: true }, { key: 'q', label: 'Recherche', kind: 'text', required: true }], run: (ctx, i) => { const r = search(lib(ctx), s(i.q)); ctx.saveSettings({ playlists: { ...lists(ctx), [s(i.nom)]: r.map((t) => t.file) } }); return { text: `📜 Liste « ${s(i.nom)} » : ${r.length} morceau(x).` }; } },
     { id: 'radio', label: 'Ajouter une radio', what: 'Nom + adresse du flux', params: [{ key: 'nom', label: 'Nom', kind: 'text', required: true }, { key: 'adresse', label: 'Adresse (http…)', kind: 'text', required: true }], run: (ctx, i) => { if (!/^https?:\/\//.test(s(i.adresse))) throw new Error('adresse http(s) attendue'); ctx.saveSettings({ radios: [...radios(ctx).filter((r) => r.name !== s(i.nom)), { name: s(i.nom), url: s(i.adresse).trim() }] }); return { text: `📻 ${s(i.nom)} ajoutée.` }; } },
   ],

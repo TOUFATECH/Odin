@@ -117,7 +117,7 @@ test('Apollon : un nom venu de dehors (retour à la ligne, très long) est gard�
   assert.ok(!/[\n\r]/.test(q), 'sans retour à la ligne'); assert.ok([...q].length <= 120, `borné (${[...q].length})`); assert.match(q, /^Radio à la ligne x+$/);
 });
 
-test('Apollon : sur une enceinte de la box, son nom est gardé ; « Arrêter » l\'oublie (la box n\'est pas suivie)', async () => {
+test('Apollon : sur une enceinte de la box, son nom est gardé ; « Arrêter » (qui n\'arrête que cette machine) le garde jusqu\'à la lecture suivante', async () => {
   const recus: string[] = [];
   const box = createServer((req, res) => {
     recus.push(`${req.method} ${req.url}`);
@@ -132,8 +132,15 @@ test('Apollon : sur une enceinte de la box, son nom est gardé ; « Arrêter » 
     assert.equal((await agir(f.ctx, 'jouer', { quoi: 'Radio A', ou: 'enceinte essai' })).text, '▶ Sur Enceinte essai.');
     assert.deepEqual(recus, ['GET /api/states', 'POST /api/services/media_player/play_media']);
     assert.deepEqual(enCours(f.ctx), { quoi: 'Radio A', sorte: 'radio', enceinte: 'Enceinte essai', depuis: MAINT });
+    // Sa réponse du 29/11 : « Garde la ligne » — « Arrêter » n'arrête que le lecteur de cette machine : l'enceinte joue
+    // encore, donc ce qui y a été lancé reste dit, jusqu'à la lecture suivante.
+    assert.equal((await agir(f.ctx, 'stop')).text, '⏹ Arrêté.');
+    assert.deepEqual(enCours(f.ctx), { quoi: 'Radio A', sorte: 'radio', enceinte: 'Enceinte essai', depuis: MAINT }, 'gardé après « Arrêter »');
+    await agir(f.ctx, 'jouer', { quoi: 'Radio B' });
+    assert.equal(enCours(f.ctx)?.quoi, 'Radio B', 'la lecture suivante le remplace');
+    assert.equal(enCours(f.ctx)?.enceinte, undefined);
     await agir(f.ctx, 'stop');
-    assert.equal(enCours(f.ctx), undefined);
+    assert.equal(enCours(f.ctx), undefined, 'sur cette machine : oublié à l\'arrêt, comme avant');
   } finally { if (avant === undefined) delete process.env.HA_TOKEN; else process.env.HA_TOKEN = avant; await new Promise((r) => box.close(r)); }
 });
 
