@@ -228,7 +228,9 @@ export interface SourceWidget {
  */
 export interface AppareilVu { ids: string; piece: string; sorte: string; etat: string; unite: string; marche: string; arret: string; enLigne?: boolean; vuA?: number; liens?: readonly string[];
   /** Pour les widgets d'un appareil (maison-appareils.ts) : son identifiant et son nom, tels que l'écran de la maison les reçoit (etat.rooms), et faux s'il ne reçoit aucun ordre (un capteur). */
-  id?: string; nom?: string; commandable?: boolean }
+  id?: string; nom?: string; commandable?: boolean;
+  /** Ses réglages fins, pour un appareil relié sans box qui les annonce (le lot 49 : reglagesDe de Midgard) : des nombres, des codes, les noms donnés par l'appareil ; une valeur seulement si elle a été lue. */
+  fins?: import('../modules/appareils-reglages.ts').ReglagesVus }
 
 /** Un film ou une série de Vénus, tel qu'un widget le lit (medias-venus.ts). */
 export interface TitreVenusVu {

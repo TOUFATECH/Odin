@@ -280,7 +280,7 @@ main{padding:22px 26px 120px;min-width:0}
    au téléphone ; toute cible de 44 px (l'interrupteur garde son dessin, sa zone de toucher s'élargit d'un bord transparent). */
 dialog.pf{padding:0;width:min(760px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;background:var(--bg);color:var(--text)}
 .pf-in{padding:16px}.pf-tete{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;background:var(--bg);margin:-16px -16px 0;padding:16px 16px 10px}.pf-tete h2{flex:1;min-width:0;margin:0;font-size:20px;overflow-wrap:anywhere}.pf-fermer{flex:none;width:44px;height:44px;cursor:pointer}
-.pf .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}.pf .card.w2{grid-column:1/-1}.pf .btn{min-width:44px;min-height:44px}
+.pf .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}.pf .card.w2{grid-column:1/-1}.pf .card.dev.fins{grid-column:1/-1}.card.dev.fins{grid-column:span 2}@media (max-width:820px){.card.dev.fins{grid-column:1/-1}}.dev-fins{overflow:visible;margin:0}.dev.on .dev-fins{--ink:var(--on-ink);--text:var(--on-ink);--muted:color-mix(in srgb,var(--on-ink) 80%,transparent);--accent:var(--on-ink);--line:color-mix(in srgb,var(--on-ink) 45%,transparent);--panel:color-mix(in srgb,var(--on-ink) 22%,transparent)}.pf .btn{min-width:44px;min-height:44px}
 dialog.pf .dev .sw{box-sizing:content-box;border:7px solid transparent;border-radius:22px;background-clip:padding-box}.pf .slide{min-width:0}
 .tabs button{flex:none;max-width:min(70vw,260px);overflow:hidden;text-overflow:ellipsis;border:1px solid transparent;background:none;color:var(--muted);border-radius:999px;padding:7px 15px;white-space:nowrap;min-height:44px;font-weight:500;transition:background .2s,color .2s,border-color .2s}.tabs button[aria-selected=true]{background:var(--card2);border-color:var(--line);color:var(--text);font-weight:600}.tabs button:focus-visible{outline-offset:-2px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:14px;grid-auto-flow:dense}
@@ -402,8 +402,9 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
       head.append(el('button', { class: 'sw', role: 'switch', 'aria-checked': String(on), 'aria-label': `${d.name} : ${on ? 'éteindre' : 'allumer'}`, onclick: () => toggle(on ? 'off' : 'on') }));
       // L'intensité : le curseur des widgets (pages/widgets-maison-appareils.js), réutilisé. Odin ne la lit pas : ni pouce ni
       // nombre de départ, et une flèche n'envoie rien tant qu'aucune valeur n'est choisie ; la valeur demandée est gardée.
-      if (d.kind === 'lumière') { const W = window.OdinWidgetsMaisonAppareils; W?.poserStyle?.(); ctl.append(...(W?.commandes?.({ nom: d.name, commandes: [{ code: 'intensite', ordres: [], nombre: { min: 1, max: 100, ordre: '{n} %' } }] }, async (v) => { const r = await toggle(v); return { ok: Boolean(r) && r.ok !== false }; }, `maison:${d.id}`) ?? [])); }
+      if (d.kind === 'lumière' && !window.OdinWidgetsMaisonAppareils?.aLaCommande?.(d, 'intensite')) { const W = window.OdinWidgetsMaisonAppareils; W?.poserStyle?.(); ctl.append(...(W?.commandes?.({ nom: d.name, commandes: [{ code: 'intensite', ordres: [], nombre: { min: 1, max: 100, ordre: '{n} %' } }] }, async (v) => { const r = await toggle(v); return { ok: Boolean(r) && r.ok !== false }; }, `maison:${d.id}`) ?? [])); }
     } else if (d.kind === 'volet') ctl.append(el('button', { class: 'btn', 'aria-label': 'Monter', onclick: () => toggle('ouvre') }, icon('up')), el('button', { class: 'btn', 'aria-label': 'Arrêter', onclick: () => toggle('stop') }, icon('stop')), el('button', { class: 'btn', 'aria-label': 'Descendre', onclick: () => toggle('ferme') }, icon('down')));
+    else if (d.kind === 'clim' && window.OdinWidgetsMaisonAppareils?.aLaCommande?.(d, 'consigne')) ctl.append(el('button', { class: 'btn', onclick: () => toggle(on ? 'off' : 'on') }, on ? 'Arrêt' : 'Marche'));
     else if (d.kind === 'clim') {
       // La consigne : seulement un nombre lu dans l'état. Sans elle, aucun degré n'est écrit et « moins » et « plus » ne
       // peuvent rien envoyer (ils restent là, éteints, et le disent).
@@ -421,7 +422,12 @@ html.dans-odin .feuille,html.dans-odin .voile{display:none}html.dans-odin .bnav{
       r.addEventListener('change', () => { if (Number(r.value) > 90) toggle('deverrouille'); r.value = '0'; knob.style.left = '4px'; });
       ctl.append(on ? el('button', { class: 'btn', onclick: () => toggle('verrouille') }, icon('lock'), ' Verrouiller') : w);
     }
-    return el('div', { class: `card dev${on ? ' on' : ''}${d.kind === 'serrure' || d.kind === 'lecteur' ? ' w2' : ''}`, 'data-dev': d.id }, head, ctl);
+    // Ses réglages fins, s'il en annonce (lot 50) : intensité, couleur, blanc, effet, vitesse, consigne en anneau, mode,
+    // position ; dessinés par pages/widgets-maison-appareils.js, avec la valeur lue seulement. L'ordre passe par act() :
+    // l'accord quand le serveur le demande (ouvrir un garage, un portail, une porte), comme tout autre ordre.
+    const W = window.OdinWidgetsMaisonAppareils, fins = d.fins && W?.finsControles ? W.finsControles({ id: d.id, nom: d.name, sorte: d.kind, fins: d.fins }, async (v) => { const r = await toggle(v); return { ok: Boolean(r) && r.ok !== false, text: r?.text }; }) : [];
+    if (fins.length) W.poserStyle?.();
+    return el('div', { class: `card dev${on ? ' on' : ''}${d.kind === 'serrure' || d.kind === 'lecteur' ? ' w2' : ''}${fins.length > 1 || d.fins?.reglages?.consigne ? ' fins' : ''}`, 'data-dev': d.id }, head, ctl, ...(fins.length ? [el('div', { class: 'wma-fins dev-fins' }, ...fins)] : []));
   }
   // Le lieu d'Odin (là où il est installé) : par son nom, ou par la position de cet appareil (GPS d'un téléphone : précis ;
   // un ordinateur : souvent approximatif, Odin le dit). Seulement pour qui a tous les droits. L'état du petit formulaire

@@ -52,6 +52,17 @@
       aRanger: 'Appuie sur « Terminé », puis rouvre « Régler » pour choisir.', aucun: null,
     },
     lu: (age) => `lu ${age}`,
+    // Les réglages fins (lot 50) : seulement ceux que l'appareil annonce ; une valeur seulement si elle a été lue.
+    f: {
+      noms: { intensite: 'Intensité', couleur: 'Couleur', blanc: 'Blanc', effet: 'Effet', vitesse: 'Vitesse', preset: 'Mode', consigne: 'Consigne', mode: 'Mode', position: 'Position' },
+      de: (quoi, nom) => `${quoi} de ${nom}`, nonLue: 'non lue', sansRetour: 'sans retour', enAttente: (t) => `en attente : ${t}`, demande: (t) => `demandé : ${t}`,
+      lectureSeule: 'se lit, ne se commande pas', accord: 'demande ton accord', choisir: 'Choisir…',
+      bornes: (a, b) => `bornes non annoncées (${a} à ${b})`, mesure: (t) => `${t} mesurés`, vitesseN: (i) => `Vitesse ${i}`,
+      couleurs: { '#ff9f43': 'orange', '#ffffff': 'blanc', '#ff4fa3': 'rose', '#a78bfa': 'violet', '#4fc3ff': 'bleu', '#22c55e': 'vert', '#ffd23f': 'jaune', '#ff3b3b': 'rouge' },
+      couleurDe: (c) => `Couleur ${c}`, couleurLue: 'la couleur lue', autre: 'une autre couleur',
+      modes: { off: 'Arrêt', heat: 'Chaud', cool: 'Froid', auto: 'Auto', heat_cool: 'Auto', dry: 'Sec', fan_only: 'Ventilation' },
+      anneau: (nom) => `Consigne de ${nom}`,
+    },
   };
   TEXTES.regler.aucun = TEXTES.aucun;
   const T = TEXTES;
@@ -132,6 +143,36 @@
 .wma-plus{font-size:12px;color:var(--muted,inherit)}
 /* En mode « Modifier », les commandes ne réagissent pas ; « Choisir » (aucune commande : il ouvre « Régler ») oui. */
 .fe-edit .wma button:not([data-action=choisir]),.fe-edit .wma input{pointer-events:none}
+/* Les réglages fins (lot 50). */
+.wma-fins{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:0 -2px;padding:0 2px}
+.wma-f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wma-f-t{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:12px;color:var(--muted,inherit)}
+.wma-f-t b{font-weight:650;color:var(--ink,var(--text,inherit))}
+.wma-f-e{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wma-f-e[data-ton="attente"]{color:var(--accent,inherit);font-weight:600}
+.wma-f-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.wma-r[data-code="blanc"]::-webkit-slider-runnable-track{background:linear-gradient(90deg,#ffb15e,#fff3e0,#cfe3ff)}
+.wma-r[data-code="blanc"]::-moz-range-track{background:linear-gradient(90deg,#ffb15e,#fff3e0,#cfe3ff)}
+.wma-dot{box-sizing:border-box;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;display:grid;place-items:center}
+.wma-dot i{display:block;width:28px;height:28px;border-radius:50%;background:var(--cc);border:2px solid var(--line,currentColor)}
+.wma-dot[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--panel,var(--card2,#fff)),0 0 0 5px var(--accent,currentColor)}
+.wma-lue{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--cc);border:1px solid var(--line,currentColor);vertical-align:-1px}
+.wma-seg{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:14px;background:color-mix(in srgb,var(--ink,var(--text,currentColor)) 6%,transparent);min-width:0}
+.wma-seg button{box-sizing:border-box;flex:1 1 auto;min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:11px;background:none;color:var(--muted,inherit);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.wma-seg button[aria-pressed="true"]{background:var(--panel,var(--card2,#fff));color:var(--ink,var(--text,inherit));box-shadow:inset 0 0 0 2px var(--accent,currentColor),0 2px 8px rgba(0,0,0,.15)}
+.wma-sel{box-sizing:border-box;min-height:44px;height:44px;max-width:100%;padding:0 10px;border-radius:12px;border:1px solid var(--line,currentColor);background:color-mix(in srgb,var(--ink,var(--text,currentColor)) 6%,transparent);color:inherit;font:inherit;font-size:13px}
+.wma-sel option{color:#14171C;background:#fff}
+.wma-an{position:relative;display:grid;place-items:center;flex:none;width:min(100%,clamp(110px,46cqi,176px));aspect-ratio:1;margin:0 auto;border-radius:50%;cursor:pointer;touch-action:none;outline:none}
+.wma-an svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wma-an .p{fill:none;stroke-width:12;stroke-linecap:round}
+.wma-an .p0{stroke:color-mix(in srgb,var(--muted,currentColor) 30%,transparent)}.wma-an .p1{stroke:var(--accent,currentColor)}
+.wma-an .k{fill:var(--panel,var(--card2,#fff));stroke:var(--accent,currentColor);stroke-width:4}
+.wma-an:focus-visible{box-shadow:0 0 0 2px var(--accent,currentColor)}
+.wma-an-c{position:relative;text-align:center;pointer-events:none;max-width:70%}
+.wma-an-c b{display:block;font-size:clamp(22px,12cqi,36px);font-weight:750;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink,var(--text,inherit))}
+.wma-an-c span{display:block;margin-top:2px;font-size:11px;line-height:1.25;color:var(--muted,inherit)}
+.wma-an-r{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.fe-edit .wma select,.fe-edit .wma .wma-an{pointer-events:none}
 dialog.wma-accord{box-sizing:border-box;width:min(420px,calc(100% - 24px));padding:18px;border-radius:16px;border:1px solid var(--line,#D9DCE2);background:var(--panel,var(--card2,#FFF));color:var(--ink,var(--text,#14171C))}
 dialog.wma-accord::backdrop{background:rgba(8,12,18,.55)}
 dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}`;
@@ -221,6 +262,8 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
     const suivre = (n, cle) => { suivreFocus(n, wid, cle); return n; };
     for (const c of Array.isArray(d.commandes) ? d.commandes : []) {
       if (!c || typeof c !== 'object' || !CODES.includes(c.code)) continue;
+      // L'intensité ou la consigne que l'appareil annonce (réglages fins) : dessinée avec sa valeur lue, plus bas ; pas deux fois.
+      if ((c.code === 'intensite' || c.code === 'consigne') && aLaCommande(d, c.code)) continue;
       const o = Array.isArray(c.ordres) ? c.ordres.filter((x) => typeof x === 'string') : [];
       if (c.code === 'interrupteur' || c.code === 'marche_arret') {
         const [m, a] = c.code === 'interrupteur' ? [T.c.allumer, T.c.eteindre] : [T.c.marche, T.c.arret];
@@ -274,6 +317,202 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
         if (lib) out.push(suivre(bouton(c.code, lib[0], () => envoyer(o[0]), lib[1] ? { icone: lib[1] } : {}), c.code));
       }
     }
+    return out;
+  }
+
+  // ---------------- Les réglages fins (lot 50) : ceux que l'appareil annonce (src/valhalla/modules/appareils-reglages.ts)
+  // Rien d'inventé : un curseur, une couleur, un mode ne sont « posés » que sur la valeur LUE ; sans elle, ni pouce ni
+  // nombre, et une flèche ne part de rien (une valeur se choisit en absolu : le point touché, Début, Fin). « sans retour »
+  // (l'appareil ne relit pas ce réglage) et « en attente » (envoyé, pas encore relu) sont écrits. Une valeur part quand on
+  // lâche le curseur ; au clavier, par pas, une fois les touches lâchées (un ordre, pas un ordre par appui). Le refus du
+  // serveur (hors bornes, pas dans la liste) est écrit tel quel, et le curseur revient à la valeur lue.
+  const COULEURS = Object.keys(TEXTES.f.couleurs);
+  const ORDRE_FIN = { intensite: (v) => `${v} %`, position: (v) => `${v} %`, vitesse: (v) => `${v} %`, blanc: (v) => `${v}K`, consigne: (v) => String(v), couleur: (v) => v, effet: (v) => `effet:${v}`, preset: (v) => `mode:${v}`, mode: (v) => `mode:${v}` };
+  const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+  /** Les réglages fins servis, relus sans confiance : { r: { code: réglage }, attente, accord } (seulement les codes connus), ou null. */
+  function finsLus(d) {
+    const f = d && d.fins && typeof d.fins === 'object' ? d.fins : null, r = f && f.reglages && typeof f.reglages === 'object' ? f.reglages : null;
+    if (!r) return null;
+    const out = {};
+    for (const code of Object.keys(ORDRE_FIN).concat('mesure')) if (Object.prototype.hasOwnProperty.call(r, code) && r[code] && typeof r[code] === 'object') out[code] = r[code];
+    const attente = f.attente && typeof f.attente === 'object' ? f.attente : {}, accord = Array.isArray(f.accord) ? f.accord : [];
+    return Object.keys(out).length ? { r: out, attente, accord } : null;
+  }
+  /** Le réglage fin `code` se commande-t-il ? (la commande d'aujourd'hui du même genre s'efface alors devant lui) */
+  const aLaCommande = (d, code) => { const f = finsLus(d); return Boolean(f && f.r[code] && f.r[code].commande === true); };
+  /** Un nombre dit avec son unité (« 72 % », « 2 700 K », « 21,5 °C »). */
+  const avecUnite = (v, u) => `${nombre(v)}${u ? `\u00a0${u}` : ''}`;
+  /** La valeur demandée depuis un écran pour un réglage sans retour (gardée par appareil : la même où qu'on la touche). */
+  const DEMANDES_FINES = new Map();
+
+  /**
+   * Un curseur fin : la valeur lue posée (sinon rien), l'ordre au lâcher (au clavier : 0,5 s après la dernière touche).
+   * o : { code, min, max, pas, valeur, libelle, dire(v), envoi(v) → Promise<{ ok }> }.
+   */
+  function curseurFin(o) {
+    const r = el('input', 'wma-r'), n = el('output', 'wma-n'); r.type = 'range'; r.dataset.code = o.code;
+    r.min = String(o.min); r.max = String(o.max); r.step = String(o.pas || 1); r.setAttribute('aria-label', o.libelle); n.setAttribute('aria-hidden', 'true');
+    const montrer = () => { r.dataset.pose = '1'; const t = o.dire(Number(r.value)); r.setAttribute('aria-valuetext', t); n.textContent = t; };
+    const vierge = () => { r.removeAttribute('data-pose'); r.value = String(o.min); r.setAttribute('aria-valuetext', `${o.libelle} : ${T.f.nonLue}`); n.textContent = ''; };
+    const depart = () => { if (fin(o.valeur)) { r.value = String(o.valeur); montrer(); } else vierge(); };
+    depart();
+    let clavier = false, minuteur = 0;
+    r.addEventListener('keydown', (ev) => { if (!r.hasAttribute('data-pose') && /^(Arrow|Page)/.test(ev.key)) { ev.preventDefault(); return; } clavier = true; });
+    r.addEventListener('pointerdown', () => { clavier = false; clearTimeout(minuteur); });
+    r.addEventListener('input', montrer);
+    const partir = async () => { const v = Number(r.value), res = await o.envoi(v); if (!(res && res.ok)) depart(); };
+    r.addEventListener('change', () => { montrer(); clearTimeout(minuteur); if (clavier) minuteur = setTimeout(partir, 500); else partir(); });
+    return [r, n];
+  }
+
+  /** L'anneau du thermostat (la maquette) : glisser sur l'anneau, ou ses flèches ; l'ordre part au lâcher. */
+  function anneauFin(o) {
+    const NS = 'http://www.w3.org/2000/svg', A0 = 135, A1 = 405, R = 84, C = 100;
+    const pt = (a) => [C + R * Math.cos(a * Math.PI / 180), C + R * Math.sin(a * Math.PI / 180)];
+    const arc = (a, b) => { const [x0, y0] = pt(a), [x1, y1] = pt(b); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+    const s = (t, a) => { const n = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
+    const box = el('div', 'wma-an'), svg = s('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' }), fond = s('path', { class: 'p p0', d: arc(A0, A1) }), plein = s('path', { class: 'p p1', d: arc(A0, A0 + 0.01) }), k = s('circle', { class: 'k', r: '11', cx: '0', cy: '0' });
+    svg.append(fond, plein, k);
+    const c = el('div', 'wma-an-c'), gros = el('b'), sous = el('span', '', o.sous || '');
+    gros.setAttribute('aria-hidden', 'true'); c.append(gros, sous); box.append(svg, c);
+    box.tabIndex = 0; box.setAttribute('role', 'slider'); box.setAttribute('aria-label', o.libelle); box.dataset.code = o.code;
+    box.setAttribute('aria-valuemin', String(o.min)); box.setAttribute('aria-valuemax', String(o.max));
+    const borne = (v) => Math.min(o.max, Math.max(o.min, Math.round((Math.round((v - o.min) / o.pas) * o.pas + o.min) * 1000) / 1000));
+    let v = fin(o.valeur) ? o.valeur : undefined;
+    const dire = () => {
+      if (v === undefined) { gros.textContent = T.f.nonLue; box.removeAttribute('aria-valuenow'); box.setAttribute('aria-valuetext', T.f.nonLue); k.style.display = 'none'; plein.style.display = 'none'; box.removeAttribute('data-pose'); return; }
+      const a = A0 + (A1 - A0) * ((v - o.min) / (o.max - o.min || 1)), [x, y] = pt(a);
+      gros.textContent = `${nombre(v)}\u00a0°`; box.dataset.pose = '1';
+      box.setAttribute('aria-valuenow', String(v)); box.setAttribute('aria-valuetext', avecUnite(v, o.unite));
+      k.style.display = ''; plein.style.display = ''; k.setAttribute('cx', x.toFixed(2)); k.setAttribute('cy', y.toFixed(2)); plein.setAttribute('d', arc(A0, Math.max(A0 + 0.01, a)));
+    };
+    dire();
+    let minuteur = 0, glisse = false;
+    const partir = async () => { if (v === undefined) return; const res = await o.envoi(v); if (!(res && res.ok)) { v = fin(o.valeur) ? o.valeur : undefined; dire(); } };
+    // L'angle du doigt, de 135° (en bas à gauche) à 405° (en bas à droite) ; le creux du bas va à la borne la plus proche.
+    const angle = (ev) => {
+      const b = box.getBoundingClientRect(), x = ev.clientX - (b.left + b.width / 2), y = ev.clientY - (b.top + b.height / 2);
+      let a = Math.atan2(y, x) * 180 / Math.PI; if (a < 0) a += 360; if (a < 90) a += 360;
+      return Math.min(A1, Math.max(A0, a));
+    };
+    const viser = (ev) => { v = borne(o.min + (o.max - o.min) * (angle(ev) - A0) / (A1 - A0)); dire(); };
+    box.addEventListener('pointerdown', (ev) => { if (box.closest && box.closest('.fe-edit')) return; glisse = true; clearTimeout(minuteur); try { box.setPointerCapture(ev.pointerId); } catch { /* rien */ } viser(ev); ev.preventDefault(); box.focus({ preventScroll: true }); });
+    box.addEventListener('pointermove', (ev) => { if (glisse) viser(ev); });
+    box.addEventListener('pointerup', () => { if (!glisse) return; glisse = false; partir(); });
+    box.addEventListener('pointercancel', () => { glisse = false; v = fin(o.valeur) ? o.valeur : undefined; dire(); });
+    box.addEventListener('keydown', (ev) => {
+      const pas = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[ev.key];
+      if (pas !== undefined) { ev.preventDefault(); if (v === undefined) return; v = borne(v + pas * o.pas); }
+      else if (ev.key === 'Home') { ev.preventDefault(); v = o.min; } else if (ev.key === 'End') { ev.preventDefault(); v = o.max; } else return;
+      dire(); clearTimeout(minuteur); minuteur = setTimeout(partir, 600);
+    });
+    return box;
+  }
+
+  /**
+   * Les lignes des réglages fins d'un appareil, pour un widget ou une carte de l'écran de la maison. d : { id, nom, sorte,
+   * fins } ; envoyer(valeur) → Promise<{ ok, text }> (la route d'aujourd'hui, avec l'accord quand le serveur le demande) ;
+   * suivre(noeud, cle) : garder le focus quand la page se redessine. Rend [] sans réglage fin.
+   */
+  function finsControles(d, envoyer, suivre = (n) => n) {
+    const f = finsLus(d); if (!f) return [];
+    const nom = texte(d.nom) || nomDeSorte(texte(d.sorte)), out = [], id = texte(d.id);
+    const envoi = (code) => async (v) => { const res = await envoyer(ORDRE_FIN[code](v)); return res || { ok: false }; };
+    const ligne = (code, r, etat) => {
+      const g = el('div', 'wma-f'), t = el('div', 'wma-f-t'), e = el('span', 'wma-f-e'); g.dataset.fin = code;
+      t.append(el('b', '', T.f.noms[code] || code));
+      const a = f.attente[code], mots = [];
+      if (etat) mots.push(etat);
+      if (r.lu !== true && r.commande === true) mots.push(T.f.sansRetour);
+      if (r.commande !== true) mots.push(T.f.lectureSeule);
+      if (f.accord.includes(code) && r.commande === true) mots.push(T.f.accord);
+      if (r.bornesParDefaut === true && fin(r.min) && fin(r.max)) mots.push(T.f.bornes(avecUnite(r.min, texte(r.unite)), avecUnite(r.max, texte(r.unite))));
+      if (a && (fin(a.voulu) || typeof a.voulu === 'string')) { e.dataset.ton = 'attente'; mots.unshift(T.f.enAttente(fin(a.voulu) ? avecUnite(a.voulu, code === 'blanc' ? 'K' : code === 'consigne' ? texte(r.unite) : '%') : texte(a.voulu))); }
+      e.textContent = mots.join(' · '); e.title = e.textContent; t.append(e); g.append(t);
+      return g;
+    };
+    const prefixer = (g, mot) => { const e = g.querySelector('.wma-f-e'); e.textContent = [mot, e.textContent].filter(Boolean).join(' · '); e.title = e.textContent; };
+    const motMode = (x) => { const k = texte(x).trim().toLowerCase(); return Object.prototype.hasOwnProperty.call(T.f.modes, k) ? T.f.modes[k] : Object.prototype.hasOwnProperty.call(T.etats, k) ? T.etats[k] : texte(x); };
+    // Un choix dans une liste donnée par l'appareil : quatre au plus en boutons, sinon une liste déroulante.
+    const choixListe = (code, r, mot = (x) => texte(x)) => {
+      const liste = (Array.isArray(r.liste) ? r.liste : []).filter((x) => typeof x === 'string'), lue = typeof r.valeur === 'string' ? r.valeur.toLowerCase() : undefined;
+      const g = ligne(code, r, lue !== undefined ? mot(r.valeur) : T.f.nonLue);
+      if (r.commande !== true || !liste.length) return g;
+      if (liste.length <= 4) {
+        const seg = el('div', 'wma-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', T.f.de(T.f.noms[code], nom));
+        for (const x of liste) { const b = el('button', '', mot(x)); b.type = 'button'; b.dataset.code = code; b.setAttribute('aria-pressed', String(lue === x.toLowerCase())); b.addEventListener('click', () => envoi(code)(x)); seg.append(suivre(b, `fin:${code}:${x}`)); }
+        g.append(seg);
+      } else {
+        const sel = el('select', 'wma-sel'); sel.dataset.code = code; sel.setAttribute('aria-label', T.f.de(T.f.noms[code], nom));
+        if (lue === undefined || !liste.some((x) => x.toLowerCase() === lue)) { const o0 = el('option', '', T.f.choisir); o0.value = ''; o0.disabled = true; o0.selected = true; sel.append(o0); }
+        for (const x of liste) { const op = el('option', '', mot(x)); op.value = x; if (lue === x.toLowerCase()) op.selected = true; sel.append(op); }
+        sel.addEventListener('change', async () => { const res = await envoi(code)(sel.value); if (!(res && res.ok)) { const x = [...sel.options].find((y) => y.value && y.value.toLowerCase() === lue); if (x) x.selected = true; else sel.selectedIndex = 0; } });
+        g.append(suivre(sel, `fin:${code}`));
+      }
+      return g;
+    };
+    const pourcent = (code) => {
+      const r = f.r[code]; if (!r) return;
+      const lue = fin(r.valeur) ? r.valeur : undefined, cleD = `${id}:${code}`, demandee = lue === undefined && r.lu !== true ? DEMANDES_FINES.get(cleD) : undefined;
+      const g = ligne(code, r, lue === undefined ? (fin(demandee) ? T.f.demande(avecUnite(demandee, '%')) : T.f.nonLue) : '');
+      if (r.commande === true) {
+        const pas = fin(r.pas) && r.pas > 0 ? r.pas : 1;
+        // Une vitesse à peu de crans (la maquette : 1, 2, 3) : un bouton par cran ; il envoie le pourcentage de ce cran.
+        if (code === 'vitesse' && pas > 1 && Math.round(100 / pas) <= 5) {
+          const n = Math.round(100 / pas), seg = el('div', 'wma-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', T.f.de(T.f.noms.vitesse, nom));
+          for (let i = 1; i <= n; i++) { const p = Math.floor(i * 100 / n), b = el('button', '', String(i)); b.type = 'button'; b.dataset.code = code; b.setAttribute('aria-label', T.f.vitesseN(i)); b.setAttribute('aria-pressed', String(lue !== undefined && Math.abs(lue - i * 100 / n) <= 2)); b.addEventListener('click', () => envoi(code)(p)); seg.append(suivre(b, `fin:${code}:${i}`)); }
+          if (lue !== undefined) prefixer(g, avecUnite(lue, '%'));
+          g.append(seg);
+        } else {
+          const l = el('div', 'wma-f-l'), [cur, sortie] = curseurFin({ code, min: code === 'intensite' ? 1 : 0, max: 100, pas, valeur: lue ?? demandee, libelle: T.f.de(T.f.noms[code], nom), dire: (v) => avecUnite(v, '%'),
+            envoi: async (v) => { const res = await envoi(code)(v); if (res.ok && r.lu !== true) DEMANDES_FINES.set(cleD, v); return res; } });
+          l.append(suivre(cur, `fin:${code}`), sortie); g.append(l);
+        }
+      } else if (lue !== undefined) prefixer(g, avecUnite(lue, '%'));
+      out.push(g);
+    };
+    pourcent('intensite');
+    if (f.r.couleur) {
+      const r = f.r.couleur, lue = typeof r.valeur === 'string' && /^#[0-9a-f]{6}$/i.test(r.valeur) ? r.valeur.toLowerCase() : undefined;
+      const g = ligne('couleur', r, lue === undefined ? T.f.nonLue : ''), proche = (a, b) => [1, 3, 5].every((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= 24);
+      if (lue !== undefined) { const p = el('span', 'wma-lue'); p.style.setProperty('--cc', lue); p.title = T.f.couleurLue; p.setAttribute('aria-hidden', 'true'); g.firstChild.insertBefore(p, g.querySelector('.wma-f-e')); }
+      if (r.commande === true) {
+        const l = el('div', 'wma-f-l'); l.setAttribute('role', 'group'); l.setAttribute('aria-label', T.f.de(T.f.noms.couleur, nom));
+        for (const cc of COULEURS) {
+          const b = el('button', 'wma-dot'), i = el('i'); b.type = 'button'; b.dataset.code = 'couleur'; b.style.setProperty('--cc', cc); i.setAttribute('aria-hidden', 'true'); b.append(i);
+          const dit = T.f.couleurDe(T.f.couleurs[cc]); b.setAttribute('aria-label', dit); b.title = dit; b.setAttribute('aria-pressed', String(lue !== undefined && proche(lue, cc)));
+          b.addEventListener('click', () => envoi('couleur')(cc)); l.append(suivre(b, `fin:couleur:${cc}`));
+        }
+        g.append(l);
+      }
+      out.push(g);
+    }
+    if (f.r.blanc) {
+      const r = f.r.blanc, lue = fin(r.valeur) ? r.valeur : undefined, g = ligne('blanc', r, lue === undefined ? T.f.nonLue : '');
+      if (r.commande === true && fin(r.min) && fin(r.max) && r.max > r.min) {
+        const l = el('div', 'wma-f-l'), [cur, sortie] = curseurFin({ code: 'blanc', min: r.min, max: r.max, pas: 50, valeur: lue, libelle: T.f.de(T.f.noms.blanc, nom), dire: (v) => avecUnite(v, 'K'), envoi: envoi('blanc') });
+        l.append(suivre(cur, 'fin:blanc'), sortie); g.append(l);
+      } else if (lue !== undefined) prefixer(g, avecUnite(lue, 'K'));
+      out.push(g);
+    }
+    if (f.r.effet) out.push(choixListe('effet', f.r.effet));
+    pourcent('vitesse');
+    if (f.r.preset) out.push(choixListe('preset', f.r.preset));
+    const m = f.r.mesure, mesure = m && fin(m.valeur) ? T.f.mesure(avecUnite(m.valeur, texte(m.unite))) : '';
+    if (f.r.consigne) {
+      const r = f.r.consigne, lue = fin(r.valeur) ? r.valeur : undefined, g = ligne('consigne', r, lue === undefined ? T.f.nonLue : '');
+      const mode = f.r.mode && typeof f.r.mode.valeur === 'string' ? motMode(f.r.mode.valeur) : '', sous = [mode, mesure].filter(Boolean).join(' · ');
+      if (r.commande === true && fin(r.min) && fin(r.max) && r.max > r.min) {
+        const pas = fin(r.pas) && r.pas > 0 ? r.pas : 1, an = anneauFin({ code: 'consigne', min: r.min, max: r.max, pas, unite: texte(r.unite), valeur: lue, libelle: T.f.anneau(nom), sous, envoi: envoi('consigne') });
+        const vers = (k) => () => envoi('consigne')(Math.round((lue + k * pas) * 1000) / 1000);
+        const moins = bouton('consigne', lue === undefined ? `${T.c.moins} · ${T.c.sansConsigne}` : T.c.moins, vers(-1), { icone: 'moins', pas: -1, off: lue === undefined || lue - pas < r.min - 1e-9 });
+        const plus = bouton('consigne', lue === undefined ? `${T.c.plus} · ${T.c.sansConsigne}` : T.c.plus, vers(1), { icone: 'plus', pas: 1, off: lue === undefined || lue + pas > r.max + 1e-9 });
+        const rang = el('div', 'wma-an-r'); rang.append(suivre(moins, 'fin:consigne:-1'), suivre(an, 'fin:consigne'), suivre(plus, 'fin:consigne:1')); g.append(rang);
+      } else prefixer(g, [lue !== undefined ? avecUnite(lue, texte(r.unite)) : '', sous].filter(Boolean).join(' · '));
+      out.push(g);
+    } else if (mesure) { const g = el('div', 'wma-f'), t = el('div', 'wma-f-t'); t.append(el('span', 'wma-f-e', mesure)); g.append(t); out.push(g); }
+    if (f.r.mode) out.push(choixListe('mode', f.r.mode, motMode));
+    pourcent('position');
     return out;
   }
 
@@ -378,6 +617,9 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
     };
     const cmd = el('div', 'wma-cmd'); cmd.append(...commandes(d, envoyer, wid));
     box.append(l1); if (cmd.childNodes.length) box.append(cmd);
+    // Ses réglages fins, s'il en annonce (lot 50) : sous ses commandes, dans une zone qui défile si la carte est petite.
+    const fins = finsControles(d, envoyer, (n, cle) => { suivreFocus(n, wid, cle); return n; });
+    if (fins.length) { const z = el('div', 'wma-fins'); z.append(...fins); box.append(z); }
     rendreFocus(box, wid);
     return box;
   }
@@ -482,7 +724,8 @@ dialog.wma-accord p{margin:0 0 14px;overflow-wrap:anywhere}dialog.wma-accord div
   // comme le widget (sans pouce ni nombre de départ), sans la recopier.
   // `champChoix` : le champ du choix de ce que le widget montre, pour « Régler » (fenetre.js).
   // `genrePose`, `choixDePose` : la pose depuis le tiroir (fenetre.js), qui prend d'office l'unique appareil du genre.
-  window.OdinWidgetsMaisonAppareils = { TEXTES, CODES, CSS, nombre, garderFrais, fraisDe, commandes, poserStyle, champChoix, genrePose, choixDePose };
+  // `finsControles`, `aLaCommande` : les réglages fins (lot 50), aussi pour l'écran de la maison et la fenêtre d'une pièce.
+  window.OdinWidgetsMaisonAppareils = { TEXTES, CODES, CSS, nombre, garderFrais, fraisDe, commandes, poserStyle, champChoix, genrePose, choixDePose, finsControles, aLaCommande };
   // La déclaration (lue par pages/widgets-rendu.js). L'appli lue : Midgard (celle de la maison), dont la famille range
   // ces widgets dans le tiroir (la maquette : « Maison »). Un appareil, une lumière, un capteur y sont : à la pose,
   // l'unique appareil du genre est pris d'office ; plusieurs : « Régler » s'ouvre sur le choix ; aucun : rien n'est posé

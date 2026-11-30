@@ -19,7 +19,7 @@ import { PROPRIETAIRE } from '../snotra/partout.ts';
 import { DEFAULT_LIMITS } from '../eir/collect.ts';
 import { lireDernier } from '../durinn/suivi.ts';
 import { posteDe } from '../postes.ts';
-import { homeDevices, homePeople, homeScenes, sceneRisk } from '../modules/midgard.ts';
+import { homeDevices, homePeople, homeScenes, reglagesDe, sceneRisk } from '../modules/midgard.ts';
 import { cameraNames } from '../modules/himinbjorg.ts';
 import { isIP } from 'node:net';
 import { NETWORK, isPaused, state as etatAriane, throughput } from '../ran.ts';
@@ -147,7 +147,9 @@ export function sourceOdin(v: Valhalla, maintenant: () => number = Date.now): So
         const tasmota = /^tasmota_([0-9a-f]+)_/i.exec(s(d.id))?.[1], liens = [d.stateTopic, ...(Array.isArray(d.stateTopics) ? d.stateTopics : [])].map(s).filter(Boolean).map((x) => `sujet:${x}`).concat(tasmota ? [`tasmota:${tasmota.toLowerCase()}`] : []);
         return { ids: cles, piece: s(d.room), sorte: s(d.kind), etat: s(d.state), unite: s(d.unit), marche: s(d.on), arret: s(d.off), ...(typeof d.online === 'boolean' ? { enLigne: d.online } : {}), ...(Number.isFinite(vu) ? { vuA: vu } : {}), ...(liens.length ? { liens } : {}),
           // (les widgets d'un appareil : son identifiant et son nom, comme etat.rooms ; reçoit-il des ordres ?)
-          id: s(d.id), nom: s(d.name), commandable: Boolean(d.commandTopic) };
+          id: s(d.id), nom: s(d.name), commandable: Boolean(d.commandTopic),
+          // (ses réglages fins, s'il en annonce : seulement les valeurs lues, avec leur heure ; ni sujet ni rien du relais)
+          ...((f) => (f ? { fins: f } : {}))(reglagesDe({ id: s(d.id) }, maintenant())) };
       }) })).catch(() => undefined)
       : Promise.resolve(undefined))),
     // Les scènes de Midgard : le nom, le nombre d'étapes, et si elle ouvre la maison, jugé sur la scène que la route

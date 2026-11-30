@@ -98,6 +98,48 @@ async function commandesDe(a: AppareilVu, l: Lecteur): Promise<CommandeServie[]>
   return out;
 }
 
+/**
+ * Les réglages fins d'un appareil relié sans box (lot 49), servis à la page : ceux que l'appareil annonce et rien d'autre.
+ * Une valeur n'y est que si elle a été lue (avec son heure) ; `lu` faux : « sans retour » ; `attente` : envoyé, pas encore
+ * relu. Un réglage qui ouvre la maison (la position d'un garage, d'un portail, d'une porte : la règle de Midgard,
+ * sensitive, essayée avec une valeur qui ouvre) : pour le propriétaire, il est dans `accord` (le serveur redemande
+ * l'accord à chaque fois) ; à une tablette, il ne se commande pas (sa valeur lue reste dite). Rien pour un appareil hors
+ * ligne ou muet depuis 24 h (la valeur ne serait pas sûre, la commande mentirait).
+ */
+const ESSAI_FIN: Readonly<Record<string, string>> = { intensite: '50 %', couleur: '#ff0000', blanc: '3000K', effet: 'effet:x', position: '50 %', vitesse: '50 %', preset: 'mode:x', consigne: '20', mode: 'mode:x' };
+const CODES_FINS = ['intensite', 'couleur', 'blanc', 'effet', 'position', 'vitesse', 'preset', 'consigne', 'mode', 'mesure'] as const;
+const fini = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+async function finsDe(a: AppareilVu, l: Lecteur): Promise<Record<string, unknown> | undefined> {
+  if (!a.fins || !a.id) return undefined;
+  const { sensitive } = await import('../modules/midgard.ts');
+  return finsServis(a.fins, a.id, l.qui === 'proprietaire', sensitive);
+}
+/**
+ * Le dessin servi des réglages fins (le même pour les widgets et pour l'écran de la maison, maison-api.ts) : seulement les
+ * codes connus, ni sujet ni heure de demande ni classe. `proprietaire` : celui qui a tous les droits (sa session, une
+ * tablette « complet ») ; un réglage qui ouvre la maison (`risque`, la règle de Midgard `sensitive`, essayée avec une
+ * valeur qui ouvre) y porte `accord` ; pour les autres, il ne se commande pas (sa valeur lue reste dite).
+ */
+export function finsServis(f: AppareilVu['fins'], id: string, proprietaire: boolean, risque: (appareil: string, valeur: string) => unknown): Record<string, unknown> | undefined {
+  if (!f || !f.reglages || typeof f.reglages !== 'object' || !id) return undefined;
+  const reglages: Record<string, Record<string, unknown>> = {}, accord: string[] = [];
+  for (const code of CODES_FINS) {
+    const r = (f.reglages as Record<string, Record<string, unknown> | undefined>)[code]; if (!r || typeof r !== 'object') continue;
+    let commande = r.commande === true;
+    if (commande && Object.hasOwn(ESSAI_FIN, code) && risque(id, ESSAI_FIN[code])) { if (proprietaire) accord.push(code); else commande = false; }
+    const v = r.valeur, liste = Array.isArray(r.liste) ? r.liste.filter((x): x is string => typeof x === 'string').slice(0, 60) : undefined;
+    reglages[code] = {
+      ...((fini(v) || typeof v === 'string') ? { valeur: v, ...(fini(r.vuA) ? { vuA: r.vuA } : {}) } : {}), lu: r.lu === true, commande,
+      ...(fini(r.min) ? { min: r.min } : {}), ...(fini(r.max) ? { max: r.max } : {}), ...(fini(r.pas) && r.pas > 0 ? { pas: r.pas } : {}),
+      ...(typeof r.unite === 'string' ? { unite: r.unite } : {}), ...(liste ? { liste } : {}), ...(r.bornesParDefaut === true ? { bornesParDefaut: true } : {}),
+    };
+  }
+  const attente: Record<string, { voulu: number | string }> = {};
+  for (const [code, x] of Object.entries(f.attente ?? {})) if (Object.hasOwn(reglages, code) && x && (fini(x.voulu) || typeof x.voulu === 'string')) attente[code] = { voulu: x.voulu };
+  if (!Object.keys(reglages).length) return undefined;
+  return { reglages, ...(Object.keys(attente).length ? { attente } : {}), ...(accord.length ? { accord } : {}) };
+}
+
 /** Un appareil choisi : son nom, sa pièce, son état vrai, et ses commandes. */
 const unAppareil = (garder: (a: AppareilVu) => boolean) => lecture(async (liste, t, w, l, r) => avecLesChoix(await unAppareilLu(garder, liste, t, w, l, r), l, () => choixAppareils(liste, garder)));
 async function unAppareilLu(garder: (a: AppareilVu) => boolean, liste: readonly AppareilVu[], t: number, w: Widget, l: Lecteur, { frais, enMarche, nombre }: Regles): Promise<EtatWidget> {
@@ -117,7 +159,9 @@ async function unAppareilLu(garder: (a: AppareilVu) => boolean, liste: readonly 
     // La consigne d'une clim, seulement si son état est un nombre lu (comme la carte d'aujourd'hui) ; la valeur d'un capteur.
     ...(n !== undefined && a.sorte === 'clim' ? { consigne: n } : {}), ...(n !== undefined && a.sorte !== 'clim' ? { valeur: n } : {}),
     ...(typeof a.vuA === 'number' ? {} : { ageInconnu: true }),
-    commandes: await commandesDe(a, l) } };
+    commandes: await commandesDe(a, l),
+    // Ses réglages fins (intensité, couleur, blanc, effet, vitesse, consigne, mode, position), s'il en annonce.
+    ...(await (async () => { const fins = sait ? await finsDe(a, l) : undefined; return fins ? { fins } : {}; })()) } };
 }
 
 /** Les pièces : chacune (dans l'ordre où l'écran de la maison les reçoit), ses appareils, ce qui y est allumé, ses lumières. */
