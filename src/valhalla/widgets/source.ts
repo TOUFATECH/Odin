@@ -27,6 +27,8 @@ import { appareilsReseauBranches, reseauEntierLu } from './reseau.ts';
 import { paroleOf } from '../parole.ts';
 import { aEcouter, enCours } from '../modules/aegir.ts';
 import { conversationsBranchees } from './medias.ts';
+import { lectureVenusGardee } from './medias-venus.ts';
+import { magasinVenus } from '../venus/base.ts';
 import { lectureReleves } from './maison-courbes.ts';
 
 const s = (v: unknown) => String(v ?? '');
@@ -39,6 +41,7 @@ export function sourceOdin(v: Valhalla, maintenant: () => number = Date.now): So
   let appareilsMaison: ReturnType<NonNullable<SourceWidget['appareilsMaison']>> | undefined;
   let presence: ReturnType<NonNullable<SourceWidget['presence']>> | undefined;
   let releves: ReturnType<NonNullable<SourceWidget['relevesMaison']>> | undefined;
+  let venusLu: { lu: ReturnType<NonNullable<SourceWidget['venus']>> } | undefined;
   // Une appli désactivée (Applis) n'est pas là pour un widget.
   const appli = (id: string) => { const m = v.module(id); return m && m.id === id && v.estActive(m.id) ? m : undefined; };
   return {
@@ -174,6 +177,9 @@ export function sourceOdin(v: Valhalla, maintenant: () => number = Date.now): So
     apollon: () => { if (!appli('aegir')) return undefined; const c = v.ctx('aegir'), joue = enCours(c); return { ...aEcouter(c), ...(joue ? { joue } : {}) }; },
     // Ses conversations récentes : par le branchement posé dans allModules (medias.ts).
     conversationsRecentes: () => conversationsBranchees()?.(),
+    // Vénus, si elle est là et activée : sa bibliothèque vue par le profil du propriétaire, lue une fois par page (les trois
+    // widgets de Vénus la partagent), et gardée tant que rien n'a bougé dans Vénus (medias-venus.ts, lectureVenusGardee), seulement pour lui (medias-venus.ts le vérifie avant). Rien n'est écrit, rien n'est lancé.
+    venus: () => (venusLu ??= { lu: appli('freyja') ? (() => { const c = v.ctx('freyja'); return lectureVenusGardee(magasinVenus(c.home, c.dir), maintenant()); })() : undefined }).lu,
     // Qui est à la maison (maison-presence.ts), une fois par page : les personnes de la box si Midgard est là et activée
     // (le nom et l'état, rien d'autre), les dernières positions des membres si Hestia est activée, et le lieu d'Odin.
     presence: () => (presence ??= (async () => {

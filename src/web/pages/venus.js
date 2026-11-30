@@ -94,6 +94,14 @@
     ecransUrl() { return '/venus/ecrans'; },
     /** L'interface plein écran de Venus (servie par Odin). */
     appliUrl() { return '/venus/app/#/'; },
+    /**
+     * (lot 52, sa réponse du 30/11 : « Ouvre la fiche du film ») Le titre que le widget de l'accueil demande d'ouvrir
+     * (`OdinOpenWant.titre`) : un identifiant de Vénus, « film:… » ou « serie:… » (bibliotheque.ts, slug), sinon rien.
+     * Pur. Avant d'ouvrir sa fiche, la vue demande à Vénus si elle le connaît (titreUrl seulement si oui).
+     */
+    titreVoulu(want) { const t = want && want.titre; return typeof t === 'string' && /^(?:film|serie):[A-Za-z0-9_.-]{1,190}$/.test(t) && !/\.\./.test(t) ? t : null; },
+    /** L'interface de Venus ouverte sur la fiche de ce titre (« #/titre/<id> », comme sa page le fait). Pur. */
+    titreUrl(id) { const t = this.titreVoulu({ titre: id }); return t ? `/venus/app/#/titre/${encodeURIComponent(t)}` : this.appliUrl(); },
     /** Y aller en REMPLAÇANT l'entrée de l'historique : « retour » ramène avant Vénus, pas sur cette page qui renverrait dans Venus. */
     allerAppli(loc) { loc.replace(this.appliUrl()); },
     /**
@@ -485,6 +493,7 @@
     if (logique.versAppli(want, window.location.search)) {
       if (!document.getElementById('v-venus')) { logique.allerAppli(window.location); return true; }
       if (ctx.quiet && !document.querySelector('#v-app.on')) return true;
+      VV.titre = logique.titreVoulu(want);
       ouvrirVue();
       return true;
     }
@@ -525,7 +534,7 @@
   // Un cadre de la même adresse sur /venus/app/ (sa page, ses scripts, son clavier, Échap compris, restent dedans ; le
   // lecteur peut passer en plein écran). Retiré en quittant la vue : tout ce qu'il faisait tourner s'arrête avec lui.
   // Rien à son chargement, sauf écouter la page.
-  const VV = { cadre: null, ouverte: false, precedente: 'home', proprio: false };
+  const VV = { cadre: null, ouverte: false, precedente: 'home', proprio: false, titre: null, verif: false };
   const MOTS_VUE = { titre: 'Vénus', attente: "Vénus s'ouvre ici pour le propriétaire d'Odin." };
   function ouvrirVue() {
     try {
@@ -542,11 +551,26 @@
       if (!VV.ouverte) s.replaceChildren();
       return;
     }
-    if (VV.cadre) return; // déjà posé : jamais deux chargements
+    if (VV.cadre || VV.verif) return; // déjà posé (ou en train) : jamais deux chargements
+    // Un titre demandé par l'accueil : sa fiche, seulement si Vénus le connaît (pour ce profil) ; sinon Vénus, sans
+    // rien dire du titre. Une seule fois : le titre est oublié dès qu'il est lu.
+    const id = VV.titre; VV.titre = null;
+    if (id) {
+      VV.verif = true;
+      fetch(`/venus/api/titre/${encodeURIComponent(id)}`, { headers: { 'x-odin': '1' }, credentials: 'same-origin' })
+        .then((r) => r.ok, () => false)
+        .then((ok) => { VV.verif = false; poserCadre(s, ok ? logique.titreUrl(id) : logique.appliUrl()); });
+      return;
+    }
+    poserCadre(s, logique.appliUrl());
+  }
+  function poserCadre(s, src) {
+    // Entre-temps, la vue a pu être quittée (ou la session n'être pas la sienne) : rien.
+    if (VV.cadre || !s.isConnected || !logique.vue.poser(VV.ouverte ? 'venus' : '', VV.proprio)) return;
     if (!document.getElementById('vvCss')) document.head.append(el('style', { id: 'vvCss' }, '#v-venus .vv-cadre{flex:1;display:block;width:100%;min-height:0;border:0;background:#120e0d}#v-venus .vv-attente{margin:0;padding:22px 28px;color:var(--muted)}'
       // Venus n'a pas de mascotte : celle d'Odin ne se promène pas par-dessus son interface.
       + 'body:has(#v-venus.on) #buddyRoam{visibility:hidden!important;pointer-events:none!important}'));
-    VV.cadre = el('iframe', { class: 'vv-cadre', title: MOTS_VUE.titre, src: logique.appliUrl(), allow: 'fullscreen; picture-in-picture; autoplay', allowfullscreen: true, referrerpolicy: 'no-referrer' });
+    VV.cadre = el('iframe', { class: 'vv-cadre', title: MOTS_VUE.titre, src, allow: 'fullscreen; picture-in-picture; autoplay', allowfullscreen: true, referrerpolicy: 'no-referrer' });
     s.replaceChildren(VV.cadre);
   }
   if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {

@@ -15,7 +15,8 @@ import type { View } from '../types.ts';
 export type Famille = 'infos' | 'odin' | 'maison' | 'aujourdhui' | 'veille' | 'listes' | 'applis' | 'automatisations' | 'sante' | 'stockage'
   // les appareils du réseau, lus dans le registre d'Odin, et le débit lu par Ariane (reseau.ts)
   | 'reseau'
-  // ses radios et ses listes d'Apollon, ce qu'il a lancé ; ses conversations récentes (medias.ts)
+  // ses radios et ses listes d'Apollon, ce qu'il a lancé ; ses conversations récentes (medias.ts) ; Vénus : ses nouveautés
+  // (films et séries), ce qu'il regarde, ses lecteurs vidéo (medias-venus.ts)
   | 'medias';
 /**
  * Qui peut recevoir un widget de cette sorte, au plus (constat M12, trois niveaux) :
@@ -196,6 +197,14 @@ export interface SourceWidget {
    */
   conversationsRecentes?(): ReadonlyArray<{ peer: string; titre: string; at: number }> | undefined;
   /**
+   * La bibliothèque de Vénus vue par le profil du propriétaire (src/valhalla/venus/app/appli.ts, catalogue : la même que sa
+   * page), lue par medias-venus.ts (lectureVenus) : pour chaque film ou série, sa sorte, son titre, son année, quand son
+   * fichier est arrivé (ms), quand il l'a regardé pour la dernière fois (ms, 0 : jamais), son affiche (une adresse d'Odin,
+   * jamais une adresse extérieure), où il en est. Ni chemin de fichier, ni historique. Rien (undefined) : Vénus n'est pas
+   * là. Absente : pas lue. Lue seulement pour le propriétaire (medias-venus.ts).
+   */
+  venus?(): VenusVue | undefined;
+  /**
    * Ce qu'il faut pour dire qui est à la maison (maison-presence.ts) : les personnes de la box (Midgard, homePeople : le
    * nom et l'état seulement ; absent : pas de box ; `boxMuette` : la box est réglée mais sa lecture a échoué), la dernière position de chaque membre qui
    * partage la sienne (Hestia, familyNow), et le lieu d'Odin avec la façon dont il a été réglé (lieuRegle). Rien de cela
@@ -220,6 +229,27 @@ export interface SourceWidget {
 export interface AppareilVu { ids: string; piece: string; sorte: string; etat: string; unite: string; marche: string; arret: string; enLigne?: boolean; vuA?: number; liens?: readonly string[];
   /** Pour les widgets d'un appareil (maison-appareils.ts) : son identifiant et son nom, tels que l'écran de la maison les reçoit (etat.rooms), et faux s'il ne reçoit aucun ordre (un capteur). */
   id?: string; nom?: string; commandable?: boolean }
+
+/** Un film ou une série de Vénus, tel qu'un widget le lit (medias-venus.ts). */
+export interface TitreVenusVu {
+  sorte: 'film' | 'serie';
+  /** Son identifiant dans Vénus (« film:… », « serie:… »), pour ouvrir sa fiche ; absent s'il n'a pas la forme attendue. */
+  id?: string;
+  titre: string;
+  annee?: number;
+  /** L'arrivée de son fichier dans Vénus (ms) ; d'une série, celle de son épisode le plus récent. */
+  arrive: number;
+  /** La dernière fois qu'il l'a regardé (ms) ; 0 : jamais. */
+  regarde: number;
+  /** Son affiche : une adresse d'Odin (/venus/…), jamais une adresse extérieure. */
+  affiche?: string;
+  /** Vénus le dit commencé et pas fini (la même règle que sa page). */
+  enCours: boolean;
+  /** La prochaine chose à lire : l'épisode d'une série, où il en est (s) et sa durée (s), quand Vénus la connaît. */
+  suite?: { saison?: number; episode?: number; position: number; duree?: number };
+}
+/** La bibliothèque de Vénus pour un widget. */
+export interface VenusVue { titres: readonly TitreVenusVu[] }
 
 /** Une suite de relevés d'une mesure : [instant (ms), valeur]. */
 export type Releves = ReadonlyArray<readonly [number, number]>;

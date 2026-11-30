@@ -72,6 +72,8 @@
         smartctl_ancien: ['L\'outil qui lit la santé des disques (smartctl) est trop ancien.', (o) => o.ouvrir],
         smartctl_muet: ['L\'outil qui lit la santé des disques (smartctl) ne répond pas.', (o) => o.ouvrir],
         pas_encore_lu: ['Odin ne sait pas encore lire cela.', ''],
+        // « Lecteurs vidéo » (lot 52) : qui regarde quoi sur quel écran passe par la box ou le serveur Vénus à part.
+        ecrans_pas_lus: ['Odin ne voit pas encore ce qui passe sur tes écrans.', ''],
         '*': ['Odin ne sait pas encore lire cela.', ''],
       },
       // Sa réponse 2 b : le titre et la tuile grisée restent, puis une seule de ces deux lignes. Jamais de bouton.
