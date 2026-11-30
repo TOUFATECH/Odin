@@ -797,9 +797,15 @@
     {
       "id": "maquette-accueil",
       "nom": "La maquette validée de l'Accueil et de l'écran de la maison",
-      "etat": "en cours",
+      "etat": "fait",
       "famille": "Odin",
-      "resume": "76 livraisons enregistrées sur 80 ; le plan n'est pas fini. Reste le lot 45b, en cours : la grille de widgets sur l'écran de la maison, ses cartes d'aujourd'hui devenues des widgets avec toutes leurs commandes (seul le modèle de cette grille existe aujourd'hui, côté serveur). Les 3 autres ne seront pas construites : la page « Énergie » et créer une scène depuis l'écran de la maison (écartées par tes réponses du 25/11), et une vérification déjà couverte par une autre. Le reste est décrit rubrique par rubrique. Hors de ce plan : les widgets dans d'autres langues que le français et les essais sur de vrais appareils."
+      "resume": "Le plan est fini : 77 livraisons enregistrées sur 80, la dernière étant la grille de widgets sur l'écran de la maison. Les 3 autres ne seront pas construites : la page « Énergie » et créer une scène depuis l'écran de la maison (écartées par tes réponses du 25/11), et une vérification déjà couverte par une autre. Le reste est décrit rubrique par rubrique. Hors de ce plan : les widgets dans d'autres langues que le français et les essais sur de vrais appareils.",
+      "fichiers": [
+        "src/web/maison.js",
+        "src/valhalla/modules/gladsheim.ts",
+        "src/web/maison-api.ts"
+      ],
+      "commit": "ebd8d690"
     },
     {
       "id": "automatisations-cercles",
@@ -1338,16 +1344,17 @@
     },
     {
       "id": "maison-ecran-suite",
-      "nom": "Écran de la maison : le verre, la fenêtre d'une pièce, les scènes, les automatisations",
+      "nom": "Écran de la maison : la grille de widgets, le verre, la fenêtre d'une pièce, les scènes, les automatisations",
       "etat": "fait",
       "famille": "Odin",
-      "resume": "Le curseur « Transparence du verre » et le fond animé (réglés sur chaque appareil). « Régler » à côté des onglets ouvre la fenêtre d'une pièce, avec ses vrais appareils et leurs commandes. La carte « Scènes » dit ce que fait une scène, étape par étape, et la lance (une scène qui ouvre la maison redemande ton accord ; une tablette ne la lance pas). L'entrée « Automatisations », pour toi seul, avec leurs interrupteurs. Le modèle d'une grille de widgets existe côté serveur ; la grille elle-même (lot 45b) est en cours.",
+      "resume": "Le curseur « Transparence du verre » et le fond animé (réglés sur chaque appareil). « Régler » à côté des onglets ouvre la fenêtre d'une pièce, avec ses vrais appareils et leurs commandes. La carte « Scènes » dit ce que fait une scène, étape par étape, et la lance (une scène qui ouvre la maison redemande ton accord ; une tablette ne la lance pas). L'entrée « Automatisations », pour toi seul, avec leurs interrupteurs. Ses cartes sont rangées dans la même grille de widgets que l'accueil (12 colonnes, 4 au téléphone), chacune avec les mêmes commandes et les mêmes accords ; la météo et l'heure n'y sont qu'une fois, un Odin neuf n'a que l'heure.",
       "fichiers": [
         "src/web/maison.js",
         "src/web/maison-api.ts",
-        "src/valhalla/modules/midgard.ts"
+        "src/valhalla/modules/midgard.ts",
+        "src/valhalla/modules/gladsheim.ts"
       ],
-      "commit": "9abb1cf8"
+      "commit": "ebd8d690"
     },
     {
       "id": "maison-reglages-fins",
@@ -1566,7 +1573,7 @@
       "nom": "Des widgets posés par la parole ; le nouvel accueil",
       "etat": "à venir",
       "famille": "Parler",
-      "resume": "« Mets la météo en haut à gauche », « agrandis-le », « remets comme avant ». Le nouvel accueil est là (76 livraisons sur 80, plus haut) ; reste à poser et ranger les widgets par la parole."
+      "resume": "« Mets la météo en haut à gauche », « agrandis-le », « remets comme avant ». Le nouvel accueil est là (le plan de la maquette est fini, plus haut) ; reste à poser et ranger les widgets par la parole."
     },
     {
       "id": "ssh",

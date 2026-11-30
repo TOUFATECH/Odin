@@ -303,7 +303,7 @@ Réponses **en direct**, mot à mot (Anthropic, compatibles OpenAI, Codex). Les 
 
 Le premier écran s'appelle **Accueil** partout. Le menu suit l'ordre de la maquette validée : Accueil, Home Assistant, Applis, Discussion, Cerveau, Thèmes (raccourci vers Réglages → Apparence), Maison (le réseau), « Plus », Réglages. **Home Assistant** ouvre l'écran de la maison (Hestia) dans la page d'Odin (adresse `/#maison`), le menu d'Odin à côté ; toi seul vois cette entrée, et seulement quand Hestia est là. Les tablettes murales ne changent pas.
 
-La maquette validée de l'accueil et de l'écran de la maison : **76 livraisons enregistrées sur 80** (voir [l'état](etat.json)) ; le plan n'est pas fini. Reste une livraison, **en cours** : la grille de widgets sur l'écran de la maison (ses cartes d'aujourd'hui deviennent des widgets, avec toutes leurs commandes). Les trois autres ne seront pas construites : la page « Énergie » (ses widgets suffisent) et « créer ou modifier une scène depuis l'écran de la maison » (cela se fait dans Odin), d'après tes réponses du 25/11, et une vérification qu'une autre livraison couvrait déjà.
+La maquette validée de l'accueil et de l'écran de la maison est construite : **son plan est fini, 77 livraisons enregistrées sur 80** (voir [l'état](etat.json)). Les trois autres ne seront pas construites : la page « Énergie » (ses widgets suffisent) et « créer ou modifier une scène depuis l'écran de la maison » (cela se fait dans Odin), d'après tes réponses du 25/11, et une vérification qu'une autre livraison couvrait déjà.
 
 **Ce que tu vois** :
 
@@ -376,7 +376,9 @@ Ce que tu ouvres par l'entrée **Home Assistant** du menu (ou sur une tablette a
 - **Les automatisations** (toi seul) : l'entrée « Automatisations » montre tes automatisations de Talos et leur interrupteur. Une tablette, un membre et la clé d'accès ne voient ni l'entrée ni la page.
 - **Les commandes fines** : sur ses cartes et dans la fenêtre d'une pièce, les appareils reliés sans box gagnent leurs commandes (voir « La maison : réglages fins », plus bas).
 
-**En cours** : la grille de widgets sur cet écran (ses cartes deviennent des widgets, avec toutes leurs commandes ; aujourd'hui, seul le modèle de cette grille existe côté serveur). **Pas encore là** : la date et les mots de cet écran dans la langue d'Odin ; la grande météo sur cet écran ; quand cet écran est ouvert dans Odin, la barre du bas d'Odin reste visible en plein écran.
+- **La grille de widgets** : ses cartes sont rangées dans la même grille que l'accueil (12 colonnes, 4 au téléphone), d'après un écran de départ calculé sur ce que chacun reçoit déjà, rien de plus. Chaque carte garde exactement ses commandes et ses accords ; une tablette ne commande rien de plus. Les pages de l'accueil marquées « Écran de la maison » passent dans la même grille. La météo et l'heure n'y sont qu'une fois (ta réponse du 30/11 : « Une seule fois ») ; un Odin neuf n'a que l'heure (« L'heure seule »). Au téléphone, la petite carte d'un appareil prend toute la largeur (« Pleine largeur au téléphone ») et son interrupteur se touche sur 44 px. Les onglets de pièces et la recherche filtrent comme avant.
+
+**Pas encore là** : la date et les mots de cet écran dans la langue d'Odin ; la grande météo sur cet écran ; quand cet écran est ouvert dans Odin, la barre du bas d'Odin reste visible en plein écran.
 
 ### La maison : réglages fins, et ouvrir demande toujours ton accord
 
