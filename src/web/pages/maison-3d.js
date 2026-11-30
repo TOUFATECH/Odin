@@ -9,7 +9,11 @@
 //     chaque image ne change que la caméra). Une image n'est dessinée que quand quelque chose change : rien ne bouge
 //     seul ; « moins d'animations » (l'appareil) : la caméra saute au lieu de glisser ; page cachée : plus rien n'est
 //     dessiné, et le relevé des appareils s'arrête.
-//   - Plan vide : la page le dit (l'outil pour dessiner sa maison, « Aménager », vient au lot suivant).
+//   - Plan vide : la page le dit ; le propriétaire a « Dessiner ma maison ».
+//   - « Aménager » (lot 56), au propriétaire SEUL (un membre ne voit pas le bouton ; le serveur refuse de toute façon) :
+//     vue du dessus, pièces, murs, sols, style, meubles et objets appareils reliés à ses vrais appareils, étages ;
+//     « Annuler » et « Refaire » ; « Enregistrer » envoie le plan entier (POST /api/widgets/donnees?plan=maison),
+//     vérifié par le serveur, qui n'écrase jamais un plan changé ailleurs. Rien n'est commandé d'ici.
 //   - Tout est créé élément par élément ; un nom tapé par lui est toujours posé comme du texte (jamais du HTML).
 //     Tous les mots sont dans MOTS.
 // Où elle s'ouvre (en attendant son entrée dans les menus, lot 57) : un lien sur la page de Hestia.
@@ -28,7 +32,7 @@
     rdc: 'Rez-de-chaussée', rdcCourt: 'RDC', etage: (n) => `Étage ${n}`,
     zoomer: 'Zoomer', dezoomer: 'Dézoomer', tourner: 'Tourner', incliner: 'Incliner', vueBouton: 'Façade ou intérieur', nuit: 'Nuit', recentrer: 'Recentrer',
     fermer: 'Fermer', toute: 'Toute la maison', appareils: (n) => (n === 1 ? '1 appareil' : `${n} appareils`), aucunAppareil: 'Aucun appareil posé dans cette pièce.',
-    vide: 'Aucune pièce dessinée.', videSuite: 'Le dessin des pièces viendra avec « Aménager ».',
+    vide: 'Aucune pièce dessinée.', videSuite: 'Dessine-la avec « Dessiner ma maison ».',
     charge: 'Chargement du plan…', refuse: 'Le plan de la maison est réservé au propriétaire et aux membres de la maison.',
     eteinte: 'Hestia est désactivée : le plan n\'est pas lu.', illisible: 'Le plan gardé ne se lit pas. Il n\'a pas été touché.',
     panne: 'Odin ne répond pas.', reessayer: 'Réessayer', sansGl: 'Ce navigateur ne sait pas dessiner en 3D : les pièces restent dans la liste.',
@@ -37,6 +41,55 @@
     piece: 'Pièce', dans: (n) => `Dans : ${n}`,
     allume: 'Allumé', eteint: 'Éteint', verrouillee: 'Verrouillée', ouverte: 'Ouverte', muet: 'Sans nouvelles', retire: 'Appareil retiré',
     lienTitre: 'Maison 3D', lienTexte: 'Ta maison en 3D : touche-la pour la visiter.', lienBouton: 'Visiter la maison 3D',
+    // Aménager (lot 56) : les mots de la maquette du 17/11, et ceux qu'il faut en plus (enregistrer, annuler, refuser).
+    amenager: 'Aménager', dessinerMaison: 'Dessiner ma maison', amenagerTitre: 'Aménager la maison',
+    amenagerAide: 'Choisis l\'étage, dessine les pièces, nomme-les, pose meubles et appareils.',
+    etage1: 'Étage', ajouterEtage: 'Ajouter un étage', retirerEtage: 'Retirer cet étage', outils: 'Outils',
+    outilChoisir: 'Choisir / déplacer', outilPiece: 'Dessiner une pièce', domotique: 'Domotique', meubles: 'Meubles',
+    choisirIci: 'Choisir sur cet étage', rien: '—',
+    pasPoses: 'Tes appareils pas encore posés', tousPoses: 'Tous tes appareils sont posés.', aucunAppareilOdin: 'Odin ne connaît encore aucun appareil à poser.',
+    appareilsCharge: 'Lecture de tes appareils…', appareilsIllisibles: 'La liste de tes appareils n\'a pas pu être lue.', etAutres: (n) => `et ${n} de plus (choisis-les sur un objet posé)`,
+    nom: 'Nom', sol: 'Sol', sansMurs: 'Sans murs (extérieur)', murs: 'Murs, fenêtres et portes', murInterieur: (n) => `${n} (intérieur)`,
+    cotes: { s: 'Mur de devant', n: 'Mur du fond', o: 'Mur gauche', e: 'Mur droit' },
+    typesMur: { auto: 'Automatique', plein: 'Plein', fenetre: 'Fenêtres', baie: 'Baie vitrée', porte_fenetre: 'Porte-fenêtre', porte: 'Porte d\'entrée', ouvert: 'Ouvert (sans mur)' },
+    sols: { parquet: 'Parquet', parquet_clair: 'Parquet clair', carrelage: 'Carrelage', moquette: 'Moquette', faience: 'Faïence', pelouse: 'Pelouse', beton: 'Béton' },
+    tireCoin: 'Tire le coin pour agrandir la pièce (ou ses flèches au clavier).', agrandir: 'Agrandir la pièce', aucunePiece: 'aucune pièce',
+    supprimer: 'Supprimer', style: 'Style de la maison', mursCouleur: 'Murs', huisseries: 'Huisseries, dalles et toit', toitChoix: 'Toit',
+    toits: { plat: 'Toit plat', vegetal: 'Toit végétal', aucun: 'Sans toit' },
+    couleursMur: { '#f2ede4': 'Blanc cassé', '#ffffff': 'Blanc', '#e6d3b3': 'Sable', '#d9a066': 'Ocre', '#b9bec6': 'Béton', '#a8744f': 'Bois', '#3a3f4a': 'Anthracite' },
+    couleursHuis: { '#1c1f26': 'Noir', '#4a505c': 'Gris', '#7a5236': 'Bois foncé', '#f5f5f5': 'Blanc', '#2d4a3e': 'Vert' },
+    aideSelection: 'Touche une pièce ou un objet pour le régler. Choisis un objet ci-dessus puis touche le plan pour le poser.',
+    aidePoser: (n) => `Touche le plan pour poser : ${n}. Au clavier, sur le plan : Entrée le pose au milieu.`,
+    aidePiece: 'Glisse sur le plan pour dessiner la pièce, ou touche-le pour poser une pièce de 4 × 3 m. Au clavier, sur le plan : Entrée.',
+    aideClavierPlan: 'Au clavier, sur le plan : les flèches déplacent ce qui est choisi de 10 cm (1 m avec Maj), Suppr le retire, Ctrl+Z annule.',
+    appareilOdin: 'Appareil d\'Odin', aucun: 'Aucun', groupePasPoses: 'Pas encore posés', groupePoses: 'Déjà reliés à un autre objet (un appareil ne se relie qu\'une fois)', retireOption: 'Appareil retiré',
+    longueur: 'Longueur (m)', posX: 'Position x (m)', posY: 'Position y (m)', largeur: 'Largeur (m)', profondeur: 'Profondeur (m)',
+    annuler: 'Annuler', refaire: 'Refaire', enregistrer: 'Enregistrer', enregistrement: 'Enregistrement…', enregistre: 'Enregistré.', nonEnregistre: 'Changements pas encore enregistrés.',
+    quitterSans: 'Quitter sans enregistrer', voir3d: 'Voir en 3D', confirmerQuitter: 'Quitter sans enregistrer ? Tes changements seront perdus.', continuer: 'Continuer l\'aménagement',
+    conflit: 'Le plan a été changé ailleurs pendant que tu l\'aménageais. Rien n\'a été écrasé.', recharger: 'Reprendre le plan enregistré',
+    confirmerRecharger: 'Reprendre le plan enregistré ? Tes changements d\'ici seront perdus.',
+    pasEnregistre: 'Le plan n\'a pas été enregistré : ', incertain: 'Odin n\'a pas répondu : l\'enregistrement n\'est pas sûr. Réessaie.',
+    raisons: {
+      trop_grand: 'le plan est trop grand.', trop_de_pieces: 'il a plus de 200 pièces.', trop_d_objets: 'il a plus de 2000 objets.',
+      hors_bornes: 'une pièce ou un objet sort des limites du plan.', nom: 'un nom porte un signe refusé.', nom_trop_long: 'un nom dépasse 40 caractères.',
+      niveau: 'une pièce ou un objet est sur un étage qui n\'existe plus.', appareil: 'un objet porte un appareil qu\'il ne peut pas porter.',
+      appareil_inconnu: 'un objet est relié à un appareil qu\'Odin ne connaît pas.', genre: 'un objet est relié à un appareil d\'un autre genre.',
+      appareils_illisibles: 'la liste de tes appareils n\'a pas pu être lue pour vérifier un lien.', eteinte: 'Hestia est désactivée.',
+      refuse: 'seul le propriétaire aménage la maison.', disque: 'le disque a refusé l\'écriture ; l\'ancien plan est intact.',
+      appareil_double: 'un appareil est relié à deux objets : un appareil ne se relie qu\'une fois.',
+      session: 'ta session a pris fin. Reconnecte-toi dans un autre onglet, puis enregistre : tes changements restent ici.',
+      autre: 'une valeur n\'a pas la bonne forme.',
+    },
+    pieceCreee: 'Pièce créée : donne-lui un nom dans le panneau.', limitePieces: 'Le plan a déjà 200 pièces.', limiteObjets: 'Le plan a déjà 2000 objets.', limiteEtages: 'La maison a déjà 8 étages.',
+    etageAjoute: (n) => `${n} ajouté : dessine ses pièces.`,
+    questionEtage: (p, o) => `Cet étage porte ${p === 1 ? '1 pièce' : `${p} pièces`} et ${o === 1 ? '1 objet' : `${o} objets`}. Que faire d'eux ?`,
+    // Supprimer une pièce (sa réponse du 30/11 : « Ils partent avec elle ») ; recommencer un plan illisible (« Recommencer »).
+    questionPiece: (n) => (n === 0 ? 'Supprimer cette pièce ? Rien n\'est posé dedans.' : `Supprimer cette pièce ? ${n === 1 ? '1 objet posé dedans part' : `${n} objets posés dedans partent`} avec elle. « Annuler » rend tout.`),
+    garderPiece: 'Garder la pièce',
+    recommencer: 'Recommencer un plan', garderIllisible: 'Garder le plan tel quel',
+    confirmerRecommencer: 'Repartir d\'un plan vide ? Le plan illisible reste gardé à côté, rien n\'est effacé.',
+    deplacerVers: (n) => `Les mettre : ${n}`, retirerAussi: 'Les retirer aussi', garderEtage: 'Garder l\'étage',
+    signesRefuses: 'Les signes < et > ne vont pas dans un nom.', planVue: (n) => `Plan vu du dessus : ${n}.`,
     sortes: {
       canape: 'Canapé', table_basse: 'Table basse', meuble_tele: 'Meuble télé', lit: 'Lit', armoire: 'Armoire', bureau: 'Bureau', chaise: 'Chaise',
       plan_travail: 'Plan de travail', frigo: 'Frigo', table: 'Table à manger', baignoire: 'Baignoire', lavabo: 'Lavabo', plante: 'Plante', arbre: 'Arbre',
@@ -91,6 +144,11 @@
     tourner: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5', incliner: 'M4 18h16M6 18l6-12 6 12', couches: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
     lune: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z', recentrer: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', fermer: 'M6 6l12 12M18 6L6 18', retour: 'M15 5l-7 7 7 7',
     maison: 'M3 11l9-8 9 8v10H3zM9 21v-6h6v6',
+    annuler: 'M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3', refaire: 'M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3', crayon: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+    deplacer: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3', carre: 'M4 4h16v16H4z',
+    plus: 'M12 5v14M5 12h14', moins: 'M5 12h14', poubelle: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+    disquette: 'M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7',
+    meuble: 'M4 10h16v6H4zM6 16v3M18 16v3M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3',
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const reduit = () => { try { return W.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true; } catch { return false; } };
@@ -347,6 +405,7 @@
 .m3-panel,.m3-ctl{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.2));color:var(--ink)}
 .m3.nuit .m3-panel,.m3.nuit .m3-ctl{background:rgba(14,20,44,.86);color:#eef2ff;border-color:rgba(255,255,255,.16);--ink:#eef2ff;--muted:#aab4d4;--panel2:rgba(255,255,255,.08);--line:rgba(255,255,255,.18)}
 .m3-panel{position:absolute;top:16px;right:16px;width:300px;max-height:calc(100% - 32px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px;border-radius:16px;box-sizing:border-box;z-index:2}
+.m3-panel>*{flex-shrink:0}
 .m3-hd{display:flex;gap:10px;align-items:flex-start}
 .m3-hd>div{flex:1;min-width:0}
 .m3-hd b{font-size:16px;display:block;overflow-wrap:anywhere}
@@ -384,6 +443,34 @@ dialog.m3-fen .m3{height:100%;min-height:0}
 .m3-lien>div{flex:1 1 220px;min-width:0}
 .m3-lien b{display:block;font-size:15px}
 .m3-lien .m3-bt{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent);font-weight:600}
+.m3-poignee{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border:0;padding:0;background:transparent;z-index:2;cursor:nwse-resize;touch-action:none;display:grid;place-items:center;border-radius:50%}
+.m3-poignee::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.m3-poignee:focus-visible{outline:3px solid var(--accent);outline-offset:0}
+.m3-edit .m3-scene{cursor:default;user-select:none;-webkit-user-select:none}
+.m3-outils{display:flex;flex-direction:column;gap:6px}
+.m3-outils button,.m3-pal{min-height:44px;min-width:0;border:1px solid var(--line);background:var(--panel2);border-radius:12px;color:var(--ink);display:flex;align-items:center;gap:8px;padding:0 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:start}
+.m3-outils button[aria-pressed=true],.m3-pal[aria-pressed=true]{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent}
+.m3-outils svg,.m3-pal svg{width:18px;height:18px;flex:none}
+.m3-pals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.m3-pal span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.m3-carte{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel2)}
+.m3-carte>b{overflow-wrap:anywhere}
+.m3-question{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.m3-champ{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);min-width:0}
+.m3-champ input,.m3-champ select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;padding:0 10px;box-sizing:border-box;width:100%;min-width:0}
+.m3-case{display:flex;gap:10px;align-items:center;min-height:44px;font-size:13.5px;cursor:pointer}
+.m3-case input{width:22px;height:22px;margin:0}
+.m3-deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.m3-nuances{display:flex;flex-wrap:wrap;gap:6px}
+.m3-nuances button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.m3-nuances button[aria-pressed=true]{box-shadow:0 0 0 3px var(--accent)}
+.m3-actions{display:flex;flex-wrap:wrap;gap:6px}
+.m3-actions .m3-bt{flex:1 1 auto}
+.m3 .m3-prim{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent);font-weight:600}
+.m3-bt:disabled,.m3-rb:disabled{opacity:.45;cursor:default}
+.m3-bt svg{vertical-align:-4px;margin-inline-end:6px}
+.m3-statut{font-size:12.5px;color:var(--muted);margin:0;min-height:1.2em}
+.m3-statut[data-ton=alerte]{color:var(--bad,#d6455d);font-weight:600}
 @media (pointer:coarse){.m3-clavier{display:none}}
 @media (prefers-reduced-motion:reduce){.m3 *{transition:none!important;animation:none!important}}
 `;
@@ -401,8 +488,12 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     const racine = el('div', { class: 'm3' }), zone = el('div', { class: 'm3-scene', tabindex: '0', role: 'application', 'aria-label': MOTS.titre });
     const toile = el('canvas'), dessus = el('canvas', { 'aria-hidden': 'true' }), bulle = el('div', { class: 'm3-bulle', hidden: true, 'aria-hidden': 'true' });
     const panneau = el('div', { class: 'm3-panel' }), ctl = el('div', { class: 'm3-ctl', role: 'toolbar', 'aria-label': MOTS.vue, hidden: true });
-    zone.append(toile, dessus); racine.append(zone, bulle, panneau, ctl); host.replaceChildren(racine);
+    // Aménager (lot 56) : la poignée qui agrandit la pièce choisie (44 px, au doigt et au clavier).
+    const poignee = el('button', { type: 'button', class: 'm3-poignee', 'data-cle': 'poignee', 'aria-label': MOTS.agrandir, title: MOTS.agrandir, hidden: true });
+    zone.append(toile, dessus); racine.append(zone, poignee, bulle, panneau, ctl); host.replaceChildren(racine);
     const ctx2 = dessus.getContext('2d');
+    /** L'aménagement en cours (la page seule le tient jusqu'à « Enregistrer ») ; voir plus bas. */
+    const E = { actif: false, plan: null, base: '', rev: 0, pile: [], refaire: [], sel: null, outil: 'choisir', poser: null, niveau: 0, appareils: null, envoi: false, statut: null, question: null, cam: { s: 34, ox: 0, oy: 0 }, brouillon: null, cle: '', cleT: 0, saisie: false };
 
     // ---- la caméra
     const telephone = () => { try { return W.matchMedia?.('(max-width:700px)').matches === true; } catch { return false; } };
@@ -425,7 +516,9 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     // ---- le dessin, seulement quand quelque chose change
     const demander = () => { if (detruit || image || document.hidden) return; image = requestAnimationFrame(dessiner); };
     function dessiner() {
-      image = 0; if (detruit || !scene) return;
+      image = 0; if (detruit) return;
+      if (E.actif) { dessinerPlan(); return; }
+      if (!scene) return;
       const dpr = Math.min(2, W.devicePixelRatio || 1), w = Math.max(1, Math.round(zone.clientWidth * dpr)), h = Math.max(1, Math.round(zone.clientHeight * dpr));
       for (const c of [toile, dessus]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       const cam = camera(w, h); derniereMvp = cam.mvp; derniereInv = M.inverse(cam.mvp);
@@ -515,11 +608,13 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     // ---- les gestes
     const doigts = new Map(); let geste = null;
     zone.addEventListener('pointerdown', (e) => {
+      if (E.actif) { basPlan(e); return; }
       if (!scene || e.button > 0) return; zone.setPointerCapture?.(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]); cancelAnimationFrame(anim); anim = 0;
       if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { pince: Math.hypot(a[0] - b[0], a[1] - b[1]), zm0: V.zm }; return; }
       geste = { x: e.clientX, y: e.clientY, rz0: V.rz, tl0: V.tl, bouge: false, type: e.pointerType };
     });
     zone.addEventListener('pointermove', (e) => {
+      if (E.actif) { bougePlan(e); return; }
       if (doigts.has(e.pointerId)) doigts.set(e.pointerId, [e.clientX, e.clientY]);
       if (geste?.pince && doigts.size >= 2) { const [a, b] = [...doigts.values()]; V.zm = clamp(geste.zm0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / geste.pince, 0.3, 4); demander(); return; }
       if (geste && doigts.size === 1) {
@@ -530,6 +625,7 @@ dialog.m3-fen .m3{height:100%;min-height:0}
       if (e.pointerType === 'mouse' && !doigts.size) montrerBulle(viser(e.clientX, e.clientY), e.clientX, e.clientY);
     });
     const fin = (e) => {
+      if (E.actif) { finPlan(e); return; }
       const g = geste; doigts.delete(e.pointerId); if (g?.pince) { if (doigts.size < 2) geste = null; return; } geste = null;
       if (!g || g.bouge || e.type === 'pointercancel') return;
       const c = viser(e.clientX, e.clientY);
@@ -538,9 +634,12 @@ dialog.m3-fen .m3{height:100%;min-height:0}
       else montrerBulle(null);
     };
     zone.addEventListener('pointerup', fin); zone.addEventListener('pointercancel', fin);
-    zone.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !doigts.size) montrerBulle(null); });
-    zone.addEventListener('wheel', (e) => { if (!scene) return; e.preventDefault(); V.zm = clamp(V.zm * (e.deltaY < 0 ? 1.1 : 0.9), 0.3, 4); demander(); }, { passive: false });
+    zone.addEventListener('pointerleave', (e) => { if (!E.actif && e.pointerType === 'mouse' && !doigts.size) montrerBulle(null); });
+    zone.addEventListener('wheel', (e) => {
+      if (E.actif) { e.preventDefault(); const r = zone.getBoundingClientRect(); zoomPlan(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top); return; }
+      if (!scene) return; e.preventDefault(); V.zm = clamp(V.zm * (e.deltaY < 0 ? 1.1 : 0.9), 0.3, 4); demander(); }, { passive: false });
     zone.addEventListener('keydown', (e) => {
+      if (E.actif) { touchePlan(e); return; }
       if (!scene) return; const k = e.key; let fait = true;
       if (k === 'ArrowLeft') V.rz -= 15; else if (k === 'ArrowRight') V.rz += 15;
       else if (k === 'ArrowUp') V.tl = clamp(V.tl + 5, 20, 75); else if (k === 'ArrowDown') V.tl = clamp(V.tl - 5, 20, 75);
@@ -561,6 +660,7 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     }
     function barre() { garderFocus(barre0); }
     function barre0() {
+      if (E.actif) { barrePlan(); return; }
       ctl.replaceChildren(
         bouton(MOTS.zoomer, 'zin', () => aller({ zm: clamp(V.zm * 1.25, 0.3, 4) })),
         bouton(MOTS.dezoomer, 'zout', () => aller({ zm: clamp(V.zm / 1.25, 0.3, 4) })),
@@ -587,6 +687,7 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     function remplir0(message) {
       const hd = (titre, sous, avant) => el('div', { class: 'm3-hd' }, avant ?? null, el('div', {}, el('b', { dir: 'auto' }, titre), sous ? el('small', {}, sous) : null), ferme());
       const poser = (...n) => panneau.replaceChildren(...n.flat().filter(Boolean));
+      if (E.actif) { panneauPlan(); barre(); return; }
       if (message) { poser(hd(MOTS.titre, null), message); barre(); return; }
       const plan = donnees.plan, niveaux = scene?.niveaux ?? Math.max(1, plan.niveaux | 0);
       if (V.focus) {
@@ -604,10 +705,558 @@ dialog.m3-fen .m3{height:100%;min-height:0}
         el('h3', {}, MOTS.etages), seg('etage', [[null, MOTS.tous], ...etages.map((l) => [l, nomEtage(l, true)])], V.etage, choisirEtage),
         el('h3', {}, MOTS.pieces),
         ...etages.map((l) => { const ps = plan.pieces.filter((p) => p.niveau === l); return ps.length ? el('div', { class: 'm3-puces', role: 'group', 'aria-label': nomEtage(l) }, ps.map((p) => el('button', { type: 'button', dir: 'auto', 'data-cle': `piece:${p.id}`, onclick: () => focaliser(p.id) }, nomPiece(p)))) : null; }),
-        note());
+        note(), boutonAmenager(MOTS.amenager));
       barre();
     }
     const note = () => (donnees?.qui === 'proprietaire' && donnees.appareilsLus === false && donnees.plan.objets.some((ob) => ob.appareil) ? el('p', { class: 'm3-mut' }, MOTS.sansEtats) : null);
+    /** « Aménager » : au propriétaire seul (un membre ne voit même pas le bouton ; le serveur refuse de toute façon). */
+    const boutonAmenager = (mot) => (donnees?.qui === 'proprietaire' && donnees.plan ? el('button', { type: 'button', class: 'm3-bt m3-prim', 'data-cle': 'amenager', onclick: () => entrerPlan() }, icone(ICONES.crayon), mot) : null);
+
+    // ================================================================ Aménager (lot 56)
+    // La maquette du 17/11 : vue du dessus, l'étage choisi (celui du dessous en transparence), la grille d'un mètre ;
+    // dessiner, déplacer, agrandir, nommer, retirer une pièce ; ses murs, son sol ; le style de la maison ; poser,
+    // tourner, retirer un meuble ou un objet appareil, le relier à un vrai appareil (de son genre) ; ajouter et retirer
+    // un étage. Tout reste dans la page jusqu'à « Enregistrer », qui envoie le plan entier ; le serveur le vérifie en
+    // entier (au propriétaire seul) et refuse d'écraser un plan changé ailleurs. Aimanté sur 10 cm.
+    // Le nom d'un objet relié n'est JAMAIS rempli avec celui de l'appareil (un membre lit le plan).
+    const LIM = { pieces: 200, objets: 2000, niveaux: 8, etendue: 500, pieceMin: 0.5, nom: 40, longueurMin: 0.1, longueurMax: 50, pile: 40 };
+    const SORTES_APPAREIL = Object.keys(HAUT_PASTILLE), SORTES_MEUBLE = Object.keys(MEUBLES), AVEC_TOUR = new Set([...SORTES_MEUBLE, 'tele', 'clim', 'ruban']);
+    const snap = (v) => Math.round(v * 10) / 10;
+    const borne = (v, a, b) => snap(clamp(v, a, b));
+    const modifie = () => E.actif && JSON.stringify(E.plan) !== E.base;
+    const nbNiveaux = () => Math.max(1, E.plan.niveaux | 0);
+    const nouvelId = (p) => { const pris = new Set([...E.plan.pieces, ...E.plan.objets].map((x) => x.id)); let id; do { id = p + Math.random().toString(36).slice(2, 10); } while (pris.has(id) || id.length < 3); return id; };
+    const choisi = () => (E.sel ? (E.sel.sorte === 'piece' ? E.plan.pieces : E.plan.objets).find((x) => x.id === E.sel.id) : undefined);
+    /** Largeur et profondeur d'un objet (m), tourné ou non. */
+    function dims(o) {
+      const m = MEUBLES[o.sorte]; let w = 0.5, d = 0.5;
+      if (m) [w, d] = m; else if (o.sorte === 'tele') [w, d] = [1.8, 0.12]; else if (o.sorte === 'clim') [w, d] = [1.2, 0.3]; else if (o.sorte === 'enceinte') [w, d] = [0.4, 0.4];
+      else if (o.sorte === 'ruban') [w, d] = [Number(o.longueur) > 0 ? Number(o.longueur) : 3, 0.06];
+      return o.tourne && AVEC_TOUR.has(o.sorte) ? [d, w] : [w, d];
+    }
+    const pieceDeObjet = (o, plan = E.plan) => { const x = o.x + 0.1, y = o.y + 0.1; for (let i = plan.pieces.length - 1; i >= 0; i--) { const r = plan.pieces[i]; if (r.niveau === o.niveau && x >= r.x && x <= r.x + r.largeur && y >= r.y && y <= r.y + r.profondeur) return r; } return undefined; };
+    const voisinDe = (r, s) => { const [nx, ny] = COTES[s], cx = r.x + r.largeur / 2 + nx * (r.largeur / 2 + 0.1), cy = r.y + r.profondeur / 2 + ny * (r.profondeur / 2 + 0.1); return E.plan.pieces.find((o) => o !== r && o.niveau === r.niveau && cx > o.x && cx < o.x + o.largeur && cy > o.y && cy < o.y + o.profondeur); };
+    const murExterieur = (r, s) => { const v = voisinDe(r, s); return !v || Boolean(v.ouverte); };
+    /** Un nom tapé : sans < > ni caractère de contrôle ou invisible, au plus 40 caractères. */
+    const NOM_REFUSE = /[<>\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/g;
+    const nettoyerNom = (t) => [...String(t).replace(NOM_REFUSE, '')].slice(0, LIM.nom).join('');
+
+    // ---- l'historique : « Annuler » et « Refaire » dans la session d'aménagement
+    /** Garde l'état d'avant un geste. Une suite de gestes de même clé (les flèches, une frappe) ne compte qu'une fois. */
+    function noter(cle) {
+      const t = Date.now(); E.statut = null; // « Enregistré. » ou un refus ne restent pas après un nouveau geste
+      if (cle && cle === E.cle && t - E.cleT < 1500) { E.cleT = t; return; }
+      E.cle = cle || ''; E.cleT = t;
+      E.pile.push(JSON.stringify(E.plan)); if (E.pile.length > LIM.pile) E.pile.shift();
+      E.refaire = [];
+    }
+    const finCle = () => { E.cle = ''; };
+    function retablir(depuis, vers) {
+      if (!depuis.length) return;
+      vers.push(JSON.stringify(E.plan)); E.plan = JSON.parse(depuis.pop()); finCle();
+      if (E.sel && !choisi()) E.sel = null;
+      if (E.niveau >= nbNiveaux()) E.niveau = nbNiveaux() - 1;
+      E.question = null; E.statut = null; apres();
+    }
+    const annuler = () => retablir(E.pile, E.refaire), refaire = () => retablir(E.refaire, E.pile);
+    /** Après un geste : le panneau, la barre et l'image. */
+    function apres() { remplir(); demander(); }
+
+    // ---- la vue du dessus : un mètre = E.cam.s pixels ; l'origine du plan en (ox, oy)
+    const versPlan = (cx, cy) => { const r = zone.getBoundingClientRect(); return [(cx - r.left - E.cam.ox) / E.cam.s, (cy - r.top - E.cam.oy) / E.cam.s]; };
+    const versEcran = (x, y) => [x * E.cam.s + E.cam.ox, y * E.cam.s + E.cam.oy];
+    const largeurUtile = () => Math.max(120, zone.clientWidth - largeurPanneau());
+    const centreVue = () => { const r = zone.getBoundingClientRect(); return versPlan(r.left + largeurUtile() / 2, r.top + zone.clientHeight / 2); };
+    function cadrer() {
+      const choses = [...E.plan.pieces.filter((p) => p.niveau === E.niveau), ...E.plan.objets.filter((o) => o.niveau === E.niveau).map((o) => { const [w, d] = dims(o); return { x: o.x, y: o.y, largeur: w, profondeur: d }; })];
+      let x0 = 0, y0 = 0, x1 = 8, y1 = 6;
+      if (choses.length) { x0 = Math.min(...choses.map((c) => c.x)); y0 = Math.min(...choses.map((c) => c.y)); x1 = Math.max(...choses.map((c) => c.x + c.largeur)); y1 = Math.max(...choses.map((c) => c.y + c.profondeur)); }
+      if (x1 - x0 < 8) { const c = (x0 + x1) / 2; x0 = Math.max(0, c - 4); x1 = x0 + 8; }
+      if (y1 - y0 < 6) { const c = (y0 + y1) / 2; y0 = Math.max(0, c - 3); y1 = y0 + 6; }
+      const W0 = largeurUtile(), H0 = Math.max(120, zone.clientHeight);
+      E.cam.s = clamp(Math.min(W0 / ((x1 - x0) * 1.15), H0 / ((y1 - y0) * 1.15)), 1, 240);
+      E.cam.ox = W0 / 2 - (x0 + x1) / 2 * E.cam.s; E.cam.oy = H0 / 2 - (y0 + y1) / 2 * E.cam.s;
+      demander();
+    }
+    function zoomPlan(k, px, py) {
+      const s = clamp(E.cam.s * k, 1, 240), x = (px - E.cam.ox) / E.cam.s, y = (py - E.cam.oy) / E.cam.s;
+      E.cam.s = s; E.cam.ox = px - x * s; E.cam.oy = py - y * s; demander();
+    }
+    const zoomCentre = (k) => zoomPlan(k, largeurUtile() / 2, zone.clientHeight / 2);
+
+    // ---- le dessin de la vue du dessus (une image seulement quand quelque chose change)
+    const glyphes = {};
+    const glyphe = (s) => (typeof Path2D === 'function' && GLYPHES[s] ? (glyphes[s] ??= new Path2D(GLYPHES[s])) : null);
+    function dessinerPlan() {
+      const dpr = Math.min(2, W.devicePixelRatio || 1), w = Math.max(1, Math.round(zone.clientWidth * dpr)), h = Math.max(1, Math.round(zone.clientHeight * dpr));
+      if (dessus.width !== w || dessus.height !== h) { dessus.width = w; dessus.height = h; }
+      const t0 = performance.now(), c = ctx2, s = E.cam.s, W0 = w / dpr, H0 = h / dpr;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cs = getComputedStyle(racine), police = cs.fontFamily || 'system-ui', encre = cs.getPropertyValue('--ink').trim() || '#111', fond = cs.getPropertyValue('--panel').trim() || '#fff', trait = cs.getPropertyValue('--line').trim() || '#999', accent = cs.getPropertyValue('--accent').trim() || '#e3ac3f';
+      const X = (x) => x * s + E.cam.ox, Y = (y) => y * s + E.cam.oy;
+      // La grille d'un mètre (de cinq ou vingt-cinq quand on est loin), dans le plan (0 à 500 m).
+      const pas = s >= 10 ? 1 : s >= 2.5 ? 5 : 25;
+      const xa = clamp(Math.floor(-E.cam.ox / s / pas) * pas, 0, LIM.etendue), xb = clamp(Math.ceil((W0 - E.cam.ox) / s / pas) * pas, 0, LIM.etendue);
+      const ya = clamp(Math.floor(-E.cam.oy / s / pas) * pas, 0, LIM.etendue), yb = clamp(Math.ceil((H0 - E.cam.oy) / s / pas) * pas, 0, LIM.etendue);
+      c.save(); c.strokeStyle = trait; c.lineWidth = 1; c.globalAlpha = 0.45; c.beginPath();
+      for (let x = xa; x <= xb; x += pas) { c.moveTo(Math.round(X(x)) + 0.5, Y(ya)); c.lineTo(Math.round(X(x)) + 0.5, Y(yb)); }
+      for (let y = ya; y <= yb; y += pas) { c.moveTo(X(xa), Math.round(Y(y)) + 0.5); c.lineTo(X(xb), Math.round(Y(y)) + 0.5); }
+      c.stroke(); c.globalAlpha = 1; c.lineWidth = 2; c.strokeRect(X(0), Y(0), LIM.etendue * s, LIM.etendue * s); c.restore();
+      // L'étage du dessous, en transparence (comme la maquette).
+      c.save(); c.globalAlpha = 0.28; c.setLineDash([5, 4]); c.strokeStyle = encre;
+      for (const r of E.plan.pieces) if (r.niveau === E.niveau - 1) { c.fillStyle = SOLS[r.sol] ?? SOLS.beton; c.fillRect(X(r.x), Y(r.y), r.largeur * s, r.profondeur * s); c.strokeRect(X(r.x), Y(r.y), r.largeur * s, r.profondeur * s); }
+      c.restore();
+      // Les pièces de l'étage.
+      c.font = `600 12px ${police}`; c.textBaseline = 'top';
+      for (const r of E.plan.pieces) {
+        if (r.niveau !== E.niveau) continue;
+        const x = X(r.x), y = Y(r.y), lw = r.largeur * s, lh = r.profondeur * s, choisie = E.sel?.sorte === 'piece' && E.sel.id === r.id;
+        c.fillStyle = SOLS[r.sol] ?? SOLS.beton; c.fillRect(x, y, lw, lh);
+        c.save(); if (r.ouverte) c.setLineDash([6, 4]); c.strokeStyle = choisie ? accent : 'rgba(0,0,0,.45)'; c.lineWidth = choisie ? 3 : 1.5; c.strokeRect(x, y, lw, lh); c.restore();
+        if (lw > 34 && lh > 20) {
+          const t = nomPiece(r), rtl = sens(t) === 'rtl';
+          c.save(); c.beginPath(); c.rect(x + 2, y + 2, lw - 4, lh - 4); c.clip(); c.direction = rtl ? 'rtl' : 'ltr'; c.textAlign = 'start';
+          c.fillStyle = 'rgba(255,255,255,.78)'; const tw = Math.min(lw - 12, c.measureText(t).width + 10); c.fillRect(rtl ? x + lw - 6 - tw : x + 6, y + 5, tw, 18);
+          c.fillStyle = '#1f2430'; c.fillText(t, rtl ? x + lw - 11 : x + 11, y + 8, lw - 22); c.restore();
+        }
+      }
+      // Les objets de l'étage : les meubles en boîtes vues du dessus, les appareils en pastilles (bord plein : relié ; pointillé : pas relié).
+      const pastilles = [];
+      for (const o of E.plan.objets) {
+        if (o.niveau !== E.niveau) continue;
+        const [ow, od] = dims(o), x = X(o.x), y = Y(o.y), choisi1 = E.sel?.sorte === 'objet' && E.sel.id === o.id, m = MEUBLES[o.sorte];
+        if (m) {
+          c.fillStyle = m[3];
+          if (o.sorte === 'arbre' || o.sorte === 'plante') { c.beginPath(); c.ellipse(x + ow * s / 2, y + od * s / 2, Math.max(2, ow * s / 2), Math.max(2, od * s / 2), 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = choisi1 ? accent : 'rgba(0,0,0,.35)'; c.lineWidth = choisi1 ? 3 : 1; c.stroke(); }
+          else { c.fillRect(x, y, Math.max(2, ow * s), Math.max(2, od * s)); c.strokeStyle = choisi1 ? accent : 'rgba(0,0,0,.35)'; c.lineWidth = choisi1 ? 3 : 1; c.strokeRect(x, y, Math.max(2, ow * s), Math.max(2, od * s)); }
+          continue;
+        }
+        if (!estAppareil(o)) continue;
+        if (o.sorte === 'tele' || o.sorte === 'clim' || o.sorte === 'enceinte' || o.sorte === 'ruban') { c.fillStyle = o.sorte === 'clim' ? '#f1f5f9' : o.sorte === 'ruban' ? '#ff9f43' : '#1f2430'; c.fillRect(x, y, Math.max(2, ow * s), Math.max(2, od * s)); }
+        pastilles.push([o, x + ow * s / 2, y + od * s / 2, choisi1]);
+      }
+      for (const [o, px, py, ch] of pastilles) {
+        c.beginPath(); c.arc(px, py, 13, 0, Math.PI * 2); c.fillStyle = fond; c.fill();
+        // Bord plein : relié à un appareil qu'Odin connaît ; pointillé : pas relié, ou appareil retiré.
+        const connu = o.appareil && (!Array.isArray(E.appareils) || E.appareils.some((a) => a.id === o.appareil));
+        c.lineWidth = ch ? 3 : 1.5; c.strokeStyle = ch ? accent : trait; if (!connu) c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
+        const g = glyphe(o.sorte); if (g) { c.save(); c.translate(px - 8, py - 8); c.scale(16 / 24, 16 / 24); c.strokeStyle = encre; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(g); c.restore(); }
+      }
+      // La pièce qu'on dessine.
+      if (E.brouillon) { const b = E.brouillon; c.save(); c.setLineDash([6, 4]); c.strokeStyle = accent; c.lineWidth = 2; c.fillStyle = 'rgba(127,127,127,.18)'; c.fillRect(X(b.x), Y(b.y), b.largeur * s, b.profondeur * s); c.strokeRect(X(b.x), Y(b.y), b.largeur * s, b.profondeur * s); c.restore(); }
+      placerPoignee();
+      W.OdinMaison3D.mesure = { ms: performance.now() - t0, amenager: true, pieces: E.plan.pieces.length, objets: E.plan.objets.length, vue: { ...E.cam } };
+    }
+    function placerPoignee() {
+      const p = E.sel?.sorte === 'piece' ? choisi() : undefined;
+      if (!E.actif || !p || p.niveau !== E.niveau) { poignee.hidden = true; return; }
+      const [x, y] = versEcran(p.x + p.largeur, p.y + p.profondeur);
+      poignee.hidden = !(x >= 0 && y >= 0 && x <= zone.clientWidth && y <= zone.clientHeight);
+      poignee.style.left = `${zone.offsetLeft + x}px`; poignee.style.top = `${zone.offsetTop + y}px`;
+    }
+
+    // ---- ce qui est sous le doigt : un objet (sa pastille, ou son dessus, au moins 44 px), sinon une pièce
+    function viserPlan(cx, cy) {
+      const r = zone.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, s = E.cam.s;
+      for (let i = E.plan.objets.length - 1; i >= 0; i--) {
+        const o = E.plan.objets[i]; if (o.niveau !== E.niveau) continue;
+        const [w, d] = dims(o), [x, y] = versEcran(o.x, o.y), mx = x + w * s / 2, my = y + d * s / 2;
+        if (estAppareil(o) && Math.hypot(px - mx, py - my) <= 22) return { sorte: 'objet', id: o.id };
+        const hw = Math.max(22, w * s / 2), hd = Math.max(22, d * s / 2);
+        if (MEUBLES[o.sorte] && Math.abs(px - mx) <= hw && Math.abs(py - my) <= hd) return { sorte: 'objet', id: o.id };
+      }
+      const [x, y] = versPlan(cx, cy);
+      for (let i = E.plan.pieces.length - 1; i >= 0; i--) { const p = E.plan.pieces[i]; if (p.niveau === E.niveau && x >= p.x && x <= p.x + p.largeur && y >= p.y && y <= p.y + p.profondeur) return { sorte: 'piece', id: p.id }; }
+      return null;
+    }
+
+    // ---- les gestes sur le plan
+    let gp = null; const doigtsPlan = new Map();
+    /** Ce qu'un déplacement emporte : la pièce et les objets posés dedans (comme la maquette), ou l'objet seul. */
+    function emporte(c) {
+      if (c.sorte === 'piece') { const p = E.plan.pieces.find((x) => x.id === c.id); return { p, x0: p.x, y0: p.y, objets: E.plan.objets.filter((o) => pieceDeObjet(o) === p).map((o) => [o, o.x, o.y]) }; }
+      const o = E.plan.objets.find((x) => x.id === c.id); return { o, x0: o.x, y0: o.y };
+    }
+    function deplacer(m, dx, dy) {
+      if (m.p) {
+        const nx = borne(m.x0 + dx, 0, LIM.etendue - m.p.largeur), ny = borne(m.y0 + dy, 0, LIM.etendue - m.p.profondeur), ddx = nx - m.x0, ddy = ny - m.y0;
+        m.p.x = nx; m.p.y = ny; for (const [o, ox, oy] of m.objets) { o.x = borne(ox + ddx, 0, LIM.etendue); o.y = borne(oy + ddy, 0, LIM.etendue); }
+      } else { m.o.x = borne(m.x0 + dx, 0, LIM.etendue); m.o.y = borne(m.y0 + dy, 0, LIM.etendue); }
+    }
+    function basPlan(e) {
+      if (e.button > 0) return; e.preventDefault(); zone.focus({ preventScroll: true }); // ni sélection de texte en glissant, et le clavier suit le doigt
+      zone.setPointerCapture?.(e.pointerId); doigtsPlan.set(e.pointerId, [e.clientX, e.clientY]);
+      if (doigtsPlan.size === 2) {
+        // Deux doigts : zoomer et glisser la vue ; un geste commencé est défait.
+        if (gp?.m && gp.bouge && E.pile.length) { E.plan = JSON.parse(E.pile.pop()); finCle(); }
+        E.brouillon = null; const [a, b] = [...doigtsPlan.values()];
+        gp = { pince: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s0: E.cam.s, ox0: E.cam.ox, oy0: E.cam.oy, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; demander(); return;
+      }
+      if (doigtsPlan.size > 2) return;
+      const [x, y] = versPlan(e.clientX, e.clientY);
+      gp = { cx: e.clientX, cy: e.clientY, x, y, bouge: false };
+      if (E.poser) { gp.type = 'poser'; return; }
+      if (E.outil === 'piece') { gp.type = 'brouillon'; return; }
+      const c = viserPlan(e.clientX, e.clientY);
+      if (c) { gp.type = 'deplacer'; gp.cible = c; if (E.sel?.id !== c.id) { E.sel = c; E.question = null; demander(); } return; }
+      gp.type = 'vue'; gp.ox0 = E.cam.ox; gp.oy0 = E.cam.oy;
+    }
+    function bougePlan(e) {
+      if (doigtsPlan.has(e.pointerId)) doigtsPlan.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!gp) return;
+      if (gp.pince) {
+        if (doigtsPlan.size < 2) return; const [a, b] = [...doigtsPlan.values()], r = zone.getBoundingClientRect();
+        const k = Math.hypot(a[0] - b[0], a[1] - b[1]) / gp.pince, s = clamp(gp.s0 * k, 1, 240), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const px = gp.mx - r.left, py = gp.my - r.top, wx = (px - gp.ox0) / gp.s0, wy = (py - gp.oy0) / gp.s0;
+        E.cam.s = s; E.cam.ox = mx - r.left - wx * s; E.cam.oy = my - r.top - wy * s; demander(); return;
+      }
+      if (!gp.bouge && Math.hypot(e.clientX - gp.cx, e.clientY - gp.cy) > 5) {
+        gp.bouge = true;
+        if (gp.type === 'deplacer') { noter(); gp.m = emporte(gp.cible); }
+      }
+      if (!gp.bouge) return;
+      const [x, y] = versPlan(e.clientX, e.clientY);
+      if (gp.type === 'deplacer') { deplacer(gp.m, x - gp.x, y - gp.y); demander(); }
+      else if (gp.type === 'brouillon') { const x0 = borne(Math.min(x, gp.x), 0, LIM.etendue), y0 = borne(Math.min(y, gp.y), 0, LIM.etendue); E.brouillon = { x: x0, y: y0, largeur: borne(Math.max(x, gp.x), 0, LIM.etendue) - x0, profondeur: borne(Math.max(y, gp.y), 0, LIM.etendue) - y0 }; demander(); }
+      else if (gp.type === 'vue') { E.cam.ox = gp.ox0 + e.clientX - gp.cx; E.cam.oy = gp.oy0 + e.clientY - gp.cy; demander(); }
+    }
+    function finPlan(e) {
+      doigtsPlan.delete(e.pointerId);
+      const g = gp; if (!g) return;
+      if (g.pince) { if (doigtsPlan.size === 0) gp = null; return; }
+      gp = null; if (e.type === 'pointercancel') { E.brouillon = null; demander(); return; }
+      const [x, y] = versPlan(e.clientX, e.clientY);
+      if (g.type === 'poser' && !g.bouge) { poserObjet(E.poser, x, y); return; }
+      if (g.type === 'brouillon') {
+        const b = E.brouillon; E.brouillon = null;
+        if (g.bouge && b && b.largeur >= LIM.pieceMin && b.profondeur >= LIM.pieceMin) ajouterPiece(b.x, b.y, b.largeur, b.profondeur);
+        else if (!g.bouge) ajouterPiece(x - 2, y - 1.5, 4, 3);
+        else demander();
+        return;
+      }
+      if (g.type === 'deplacer') { finCle(); apres(); return; }
+      if (g.type === 'vue' && !g.bouge && E.sel) { E.sel = null; apres(); }
+    }
+    // La poignée : tirer (doigt, souris) ou ses flèches (clavier) agrandit la pièce de 10 cm (1 m avec Maj).
+    let gpo = null;
+    function agrandir(p, w, d) { p.largeur = borne(w, LIM.pieceMin, LIM.etendue - p.x); p.profondeur = borne(d, LIM.pieceMin, LIM.etendue - p.y); }
+    poignee.addEventListener('pointerdown', (e) => { const p = choisi(); if (!p || e.button > 0) return; e.stopPropagation(); e.preventDefault(); poignee.setPointerCapture?.(e.pointerId); const [x, y] = versPlan(e.clientX, e.clientY); gpo = { p, x, y, w0: p.largeur, d0: p.profondeur, bouge: false }; });
+    poignee.addEventListener('pointermove', (e) => { if (!gpo) return; if (!gpo.bouge) { gpo.bouge = true; noter(); } const [x, y] = versPlan(e.clientX, e.clientY); agrandir(gpo.p, gpo.w0 + x - gpo.x, gpo.d0 + y - gpo.y); demander(); });
+    const finPoignee = () => { if (!gpo) return; const b = gpo.bouge; gpo = null; if (b) { finCle(); apres(); } };
+    poignee.addEventListener('pointerup', finPoignee); poignee.addEventListener('pointercancel', finPoignee);
+    poignee.addEventListener('keydown', (e) => {
+      const p = choisi(), pas = e.shiftKey ? 1 : 0.1, k = e.key; if (!p) return;
+      const d = { ArrowRight: [pas, 0], ArrowLeft: [-pas, 0], ArrowDown: [0, pas], ArrowUp: [0, -pas] }[k]; if (!d) return;
+      e.preventDefault(); noter(`agrandir:${p.id}`); agrandir(p, p.largeur + d[0], p.profondeur + d[1]); majChamps(); demander();
+    });
+    // Le clavier sur le plan.
+    function touchePlan(e) {
+      const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) refaire(); else annuler(); return; }
+      if (ctrl && (k === 'y' || k === 'Y')) { e.preventDefault(); refaire(); return; }
+      if (ctrl || e.altKey) return;
+      const pas = e.shiftKey ? 1 : 0.1, d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[k];
+      if (d) {
+        e.preventDefault(); const o = choisi();
+        if (o) { noter(`fleches:${o.id}`); deplacer(emporte(E.sel), d[0] * pas, d[1] * pas); majChamps(); demander(); }
+        else { E.cam.ox -= d[0] * E.cam.s * (e.shiftKey ? 5 : 1); E.cam.oy -= d[1] * E.cam.s * (e.shiftKey ? 5 : 1); demander(); }
+        return;
+      }
+      if (k === '+' || k === '=') { e.preventDefault(); zoomCentre(1.2); return; }
+      if (k === '-' || k === '_') { e.preventDefault(); zoomCentre(1 / 1.2); return; }
+      if (k === 'Enter' || k === ' ') {
+        const [x, y] = centreVue();
+        if (E.poser) { e.preventDefault(); poserObjet(E.poser, x, y); }
+        else if (E.outil === 'piece') { e.preventDefault(); ajouterPiece(x - 2, y - 1.5, 4, 3); }
+        return;
+      }
+      if ((k === 'Delete' || k === 'Backspace') && E.sel) { e.preventDefault(); retirer(); }
+    }
+
+    // ---- les gestes sur le plan, un à un
+    function ajouterPiece(x, y, w, d) {
+      if (E.plan.pieces.length >= LIM.pieces) { E.statut = { texte: MOTS.limitePieces, ton: 'alerte' }; remplir(); return; }
+      noter(); w = borne(w, LIM.pieceMin, LIM.etendue); d = borne(d, LIM.pieceMin, LIM.etendue);
+      const p = { id: nouvelId('p'), nom: '', niveau: E.niveau, x: borne(x, 0, LIM.etendue - w), y: borne(y, 0, LIM.etendue - d), largeur: w, profondeur: d, sol: 'parquet', ouverte: false, murs: {} };
+      E.plan.pieces.push(p); E.sel = { sorte: 'piece', id: p.id }; E.outil = 'choisir'; E.statut = { texte: MOTS.pieceCreee }; apres();
+    }
+    function poserObjet(sorte, x, y, appareil) {
+      if (E.plan.objets.length >= LIM.objets) { E.statut = { texte: MOTS.limiteObjets, ton: 'alerte' }; remplir(); return; }
+      noter(); const o = { id: nouvelId('o'), sorte, nom: '', niveau: E.niveau, x: 0, y: 0, tourne: false };
+      if (sorte === 'ruban') o.longueur = 3;
+      const [w, d] = dims(o); o.x = borne(x - w / 2, 0, LIM.etendue); o.y = borne(y - d / 2, 0, LIM.etendue);
+      if (appareil) o.appareil = appareil; // le nom reste vide : jamais celui de l'appareil
+      E.plan.objets.push(o); E.sel = { sorte: 'objet', id: o.id }; E.poser = null; E.statut = null; apres();
+    }
+    function retirer() {
+      const o = choisi(); if (!o) return;
+      if (E.sel.sorte === 'piece') {
+        // Une pièce : on demande d'abord, en disant combien d'objets partent avec elle (sa réponse du 30/11).
+        E.question = { sorte: 'piece', id: o.id, n: E.plan.objets.filter((x) => pieceDeObjet(x) === o).length }; remplir();
+        setTimeout(() => panneau.querySelector('[data-cle="q:garder"]')?.focus(), 0); return;
+      }
+      noter(); E.plan.objets = E.plan.objets.filter((x) => x !== o);
+      E.sel = null; apres(); zone.focus();
+    }
+    /** Supprime la pièce et tout ce qui est posé dedans, en un seul pas (« Annuler » rend tout). */
+    function retirerPiece(id) {
+      const p = E.plan.pieces.find((x) => x.id === id); E.question = null; if (!p) { remplir(); return; }
+      const dedans = new Set(E.plan.objets.filter((x) => pieceDeObjet(x) === p));
+      noter(); E.plan.pieces = E.plan.pieces.filter((x) => x !== p); E.plan.objets = E.plan.objets.filter((x) => !dedans.has(x));
+      E.sel = null; apres(); zone.focus();
+    }
+    function changer(f, cle) { noter(cle); f(); if (!cle) finCle(); apres(); }
+    function ajouterEtage() {
+      if (nbNiveaux() >= LIM.niveaux) { E.statut = { texte: MOTS.limiteEtages, ton: 'alerte' }; remplir(); return; }
+      noter(); E.plan.niveaux = nbNiveaux() + 1; E.niveau = E.plan.niveaux - 1; E.sel = null; E.statut = { texte: MOTS.etageAjoute(nomEtage(E.niveau)) }; apres(); cadrer();
+    }
+    /** Retirer l'étage `l` ; ses pièces et objets vont à l'étage `vers` (renuméroté), ou partent avec lui (`vers` absent). */
+    function retirerEtage(l, garder) {
+      noter();
+      const nv = (n) => (n > l ? n - 1 : n === l ? Math.max(0, l - 1) : n);
+      if (!garder) { E.plan.pieces = E.plan.pieces.filter((p) => p.niveau !== l); E.plan.objets = E.plan.objets.filter((o) => o.niveau !== l); }
+      for (const x of [...E.plan.pieces, ...E.plan.objets]) x.niveau = nv(x.niveau);
+      E.plan.niveaux = nbNiveaux() - 1; E.niveau = clamp(Math.max(0, l - 1), 0, E.plan.niveaux - 1); E.sel = null; E.question = null; apres(); cadrer();
+    }
+    function demanderRetirerEtage() {
+      const l = E.niveau, p = E.plan.pieces.filter((x) => x.niveau === l).length, o = E.plan.objets.filter((x) => x.niveau === l).length;
+      if (!p && !o) { retirerEtage(l, false); return; }
+      E.question = { sorte: 'etage', l, p, o }; remplir(); setTimeout(() => panneau.querySelector('[data-cle="q:garder"]')?.focus(), 0);
+    }
+
+    // ---- entrer, enregistrer, quitter
+    async function chargerAppareils() {
+      E.appareils = null;
+      let r = null; try { const rep = await fetch('/api/widgets/donnees?plan=maison&liste=appareils', { headers: { accept: 'application/json' }, cache: 'no-store' }); r = rep.ok ? await rep.json().catch(() => null) : null; } catch { r = null; }
+      if (!E.actif || detruit) return;
+      E.appareils = r && r.lus === true && Array.isArray(r.appareils) ? r.appareils.filter((a) => a && typeof a.id === 'string' && Array.isArray(a.sortes)) : { panne: true };
+      remplir();
+    }
+    function entrerPlan() {
+      if (!donnees?.plan || donnees.qui !== 'proprietaire' || E.actif) return;
+      E.actif = true; E.plan = JSON.parse(JSON.stringify(donnees.plan)); E.base = JSON.stringify(E.plan); E.rev = Number(donnees.plan.rev) || 0;
+      Object.assign(E, { pile: [], refaire: [], sel: null, outil: 'choisir', poser: null, niveau: clamp(V.etage ?? 0, 0, nbNiveaux() - 1), envoi: false, statut: null, question: null, brouillon: null, cle: '', carteVue: '' });
+      cancelAnimationFrame(anim); anim = 0; bulle.hidden = true; V.pointe = null; etatVide(null);
+      toile.hidden = true; racine.classList.add('m3-edit'); racine.classList.remove('nuit');
+      zone.setAttribute('aria-label', MOTS.planVue(nomEtage(E.niveau)));
+      W.addEventListener('beforeunload', avantDepart);
+      panneau.scrollTop = 0; remplir(); cadrer(); void chargerAppareils();
+      setTimeout(() => zone.focus(), 0);
+    }
+    function sortirPlan() {
+      E.actif = false; E.plan = null; E.pile = []; E.refaire = []; E.sel = null; E.question = null; gp = null; gpo = null;
+      W.removeEventListener('beforeunload', avantDepart);
+      poignee.hidden = true; toile.hidden = false; racine.classList.remove('m3-edit'); panneau.scrollTop = 0;
+      ctx2.setTransform(1, 0, 0, 1, 0, 0); ctx2.clearRect(0, 0, dessus.width, dessus.height);
+      void charger(true).then(() => { if (!detruit) { const b = panneau.querySelector('[data-cle="amenager"]'); (b || zone).focus(); } });
+    }
+    const avantDepart = (e) => { if (modifie()) { e.preventDefault(); e.returnValue = ''; } };
+    function quitter() { if (modifie()) { E.question = { sorte: 'quitter' }; remplir(); setTimeout(() => panneau.querySelector('[data-cle="q:continuer"]')?.focus(), 0); } else sortirPlan(); }
+    /** La seule écriture de la page : le plan entier, à sa route (le serveur vérifie tout, au propriétaire seul). */
+    async function envoyerPlan(plan, rev) {
+      const rep = await fetch('/api/widgets/donnees?plan=maison', { method: 'POST', headers: { 'content-type': 'application/json', 'x-odin': '1', accept: 'application/json' }, cache: 'no-store', body: JSON.stringify({ plan, rev }) });
+      return { statut: rep.status, r: await rep.json().catch(() => null) };
+    }
+    /**
+     * Plan gardé illisible (sa réponse du 30/11 : « Recommencer ») : au propriétaire seul, après confirmation, un plan
+     * vide est écrit par le même chemin ; le serveur garde l'illisible à côté (rien n'est effacé).
+     */
+    function illisible(r) {
+      const texte = el('p', { role: 'status' }, MOTS.illisible);
+      if (r?.qui !== 'proprietaire') return texte;
+      const zoneQ = el('div', { class: 'm3-actions' });
+      const statutR = el('p', { class: 'm3-statut', role: 'status', 'aria-live': 'polite' });
+      const bouton0 = () => el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'recommencer', onclick: demanderR }, MOTS.recommencer);
+      async function recommencer(e) {
+        e.currentTarget.disabled = true; statutR.removeAttribute('data-ton'); statutR.textContent = MOTS.enregistrement; let x = null;
+        try { x = await envoyerPlan({ v: 1, niveaux: 1, style: {}, pieces: [], objets: [] }, 0); } catch { x = null; }
+        if (detruit) return;
+        if (x?.r?.ok === true) { await charger(true); setTimeout(() => panneau.querySelector('[data-cle="amenager"]')?.focus(), 0); return; }
+        statutR.setAttribute('data-ton', 'alerte');
+        statutR.textContent = !x ? MOTS.incertain : x.r?.erreur === 'conflit' ? MOTS.conflit : MOTS.pasEnregistre + (MOTS.raisons[x.r?.erreur] ?? (x.statut === 401 ? MOTS.raisons.session : MOTS.raisons.autre));
+        zoneQ.replaceChildren(bouton0());
+      }
+      function demanderR() {
+        zoneQ.replaceChildren(el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.recommencer }, el('b', {}, MOTS.confirmerRecommencer), el('div', { class: 'm3-actions' },
+          el('button', { type: 'button', class: 'm3-bt m3-prim', 'data-cle': 'q:garder', onclick: () => { zoneQ.replaceChildren(bouton0()); zoneQ.querySelector('button')?.focus(); } }, MOTS.garderIllisible),
+          el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'q:recommencer', onclick: recommencer }, MOTS.recommencer))));
+        setTimeout(() => zoneQ.querySelector('[data-cle="q:garder"]')?.focus(), 0);
+      }
+      zoneQ.append(bouton0());
+      return el('div', {}, texte, zoneQ, statutR);
+    }
+    async function enregistrer() {
+      if (E.envoi || !E.actif) return;
+      E.envoi = true; E.question = null; E.statut = { texte: MOTS.enregistrement }; remplir();
+      const envoye = JSON.stringify(E.plan);
+      let statut = 0, r = null;
+      try {
+        ({ statut, r } = await envoyerPlan(E.plan, E.rev));
+      } catch { r = null; }
+      E.envoi = false; if (!E.actif || detruit) return;
+      if (r && r.ok === true && Number.isSafeInteger(r.rev)) {
+        E.rev = r.rev; E.base = envoye; E.statut = { texte: MOTS.enregistre };
+        if (donnees) donnees.plan = { ...JSON.parse(envoye), rev: r.rev };
+      } else if (r && r.erreur === 'conflit') {
+        E.question = { sorte: 'conflit' }; E.statut = null;
+      } else if (r && typeof r.erreur === 'string') {
+        E.statut = { texte: MOTS.pasEnregistre + (MOTS.raisons[r.erreur] ?? MOTS.raisons.autre), ton: 'alerte' };
+        const m = /^(pieces|objets)\.(\d+)/.exec(String(r.chemin ?? '')), x = m ? E.plan[m[1]][Number(m[2])] : undefined;
+        if (x) { E.sel = { sorte: m[1] === 'pieces' ? 'piece' : 'objet', id: x.id }; E.niveau = clamp(x.niveau | 0, 0, nbNiveaux() - 1); }
+      } else E.statut = { texte: statut === 401 ? MOTS.pasEnregistre + MOTS.raisons.session : statut ? MOTS.pasEnregistre + MOTS.raisons.autre : MOTS.incertain, ton: 'alerte' };
+      apres();
+    }
+    /** Échap pendant l'aménagement : fermer la question, sinon lâcher l'outil, sinon le choix, sinon quitter (en demandant). */
+    function echap() {
+      if (!E.actif) return false;
+      if (E.question) { E.question = null; remplir(); zone.focus(); }
+      else if (E.poser || E.outil !== 'choisir' || E.brouillon) { E.poser = null; E.outil = 'choisir'; E.brouillon = null; apres(); }
+      else if (E.sel) { E.sel = null; apres(); }
+      else quitter();
+      return true;
+    }
+
+    // ---- la barre et le panneau de l'aménagement
+    function barrePlan() {
+      const b = (nom, ic, quoi, off) => { const n = bouton(nom, ic, quoi); if (off) n.disabled = true; return n; };
+      ctl.replaceChildren(
+        b(MOTS.annuler, 'annuler', annuler, !E.pile.length), b(MOTS.refaire, 'refaire', refaire, !E.refaire.length),
+        b(MOTS.zoomer, 'zin', () => zoomCentre(1.25)), b(MOTS.dezoomer, 'zout', () => zoomCentre(1 / 1.25)), b(MOTS.recentrer, 'recentrer', cadrer));
+      ctl.hidden = false;
+    }
+    const champ = (label, n) => el('label', { class: 'm3-champ' }, el('span', {}, label), n);
+    function nombre(cle, label, val, min, max, f) {
+      const n = el('input', { type: 'number', inputmode: 'decimal', step: '0.1', min: String(min), max: String(max), value: String(val), 'data-cle': cle });
+      n.addEventListener('change', () => { const v = Number(n.value); if (!Number.isFinite(v)) { n.value = String(val); return; } changer(() => f(v)); });
+      return champ(label, n);
+    }
+    function liste(cle, label, options, val, f) {
+      const s = el('select', { 'data-cle': cle }, options.map(([v, t, g]) => (g ? el('optgroup', { label: g }, v.map(([v2, t2, off]) => el('option', { value: v2, selected: v2 === val ? true : null, disabled: off ? true : null }, t2))) : el('option', { value: v, selected: v === val ? true : null }, t))));
+      s.addEventListener('change', () => changer(() => f(s.value)));
+      return champ(label, s);
+    }
+    function nomChamp(o, defaut) {
+      const n = el('input', { type: 'text', value: o.nom, placeholder: defaut, dir: 'auto', autocomplete: 'off', spellcheck: 'false', 'data-cle': `nom:${o.id}` });
+      const aide = el('small', { class: 'm3-mut', hidden: true }, MOTS.signesRefuses);
+      n.addEventListener('focus', () => { E.saisie = false; });
+      n.addEventListener('input', () => {
+        const propre = nettoyerNom(n.value); aide.hidden = !/[<>]/.test(n.value);
+        if (propre !== n.value) n.value = propre;
+        if (propre === o.nom) return;
+        if (!E.saisie) { noter(); E.saisie = true; }
+        o.nom = propre; demander(); majStatut(); barrePlan();
+      });
+      n.addEventListener('change', () => { const t = n.value.normalize('NFC').trim(); if (t !== o.nom) { o.nom = t; } n.value = o.nom; E.saisie = false; finCle(); demander(); majStatut(); });
+      return [champ(MOTS.nom, n), aide];
+    }
+    let statutEl = null;
+    /** Après une flèche : seulement les nombres du panneau (le panneau entier n'est pas refait à chaque touche). */
+    function majChamps() {
+      const o = choisi(); if (!o) return;
+      for (const k of ['x', 'y', 'largeur', 'profondeur']) { const n = panneau.querySelector(`input[data-cle="${k}"]`); if (n && typeof o[k] === 'number') n.value = String(o[k]); }
+      majStatut(); barrePlan();
+    }
+    function majStatut() {
+      if (!statutEl) return;
+      const s = E.statut ?? (modifie() ? { texte: MOTS.nonEnregistre } : null);
+      statutEl.textContent = s?.texte ?? ''; if (s?.ton) statutEl.setAttribute('data-ton', s.ton); else statutEl.removeAttribute('data-ton');
+      const m = modifie(), enr = panneau.querySelector('[data-cle="enregistrer"]'), q = panneau.querySelector('[data-cle="quitter"]');
+      if (enr) enr.disabled = E.envoi || !m; if (q) q.textContent = m ? MOTS.quitterSans : MOTS.voir3d;
+    }
+    function panneauPlan() {
+      const nv = nbNiveaux(), plan = E.plan, sel = choisi();
+      const tete = el('div', { class: 'm3-hd' }, el('div', {}, el('b', {}, MOTS.amenagerTitre), el('small', {}, MOTS.amenagerAide)));
+      statutEl = el('p', { class: 'm3-statut', role: 'status', 'aria-live': 'polite' });
+      const actions = el('div', { class: 'm3-actions' },
+        el('button', { type: 'button', class: 'm3-bt m3-prim', 'data-cle': 'enregistrer', disabled: E.envoi || !modifie() ? true : null, onclick: () => enregistrer() }, icone(ICONES.disquette), E.envoi ? MOTS.enregistrement : MOTS.enregistrer),
+        el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'quitter', onclick: () => quitter() }, modifie() ? MOTS.quitterSans : MOTS.voir3d));
+      // Une question en attente (quitter, retirer un étage, plan changé ailleurs).
+      let question = null; const q = E.question;
+      const qb = (cle, mot, f, prim) => el('button', { type: 'button', class: `m3-bt${prim ? ' m3-prim' : ''}`, 'data-cle': `q:${cle}`, onclick: f }, mot);
+      if (q?.sorte === 'quitter') question = el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.quitterSans }, el('b', {}, MOTS.confirmerQuitter), el('div', { class: 'm3-actions' }, qb('continuer', MOTS.continuer, () => { E.question = null; remplir(); zone.focus(); }, true), qb('quitter', MOTS.quitterSans, () => sortirPlan())));
+      else if (q?.sorte === 'conflit') question = el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.recharger }, el('b', {}, MOTS.conflit), el('div', { class: 'm3-actions' }, qb('continuer', MOTS.continuer, () => { E.question = null; remplir(); }, true), qb('recharger', MOTS.recharger, () => { E.question = { sorte: 'recharger' }; remplir(); setTimeout(() => panneau.querySelector('[data-cle="q:continuer"]')?.focus(), 0); })));
+      else if (q?.sorte === 'recharger') question = el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.recharger }, el('b', {}, MOTS.confirmerRecharger), el('div', { class: 'm3-actions' }, qb('continuer', MOTS.continuer, () => { E.question = null; remplir(); }, true), qb('recharger', MOTS.recharger, () => sortirPlan())));
+      else if (q?.sorte === 'piece') question = el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.supprimer }, el('b', {}, MOTS.questionPiece(q.n)), el('div', { class: 'm3-actions' }, qb('garder', MOTS.garderPiece, () => { E.question = null; remplir(); zone.focus(); }, true), qb('supprimer', MOTS.supprimer, () => retirerPiece(q.id))));
+      else if (q?.sorte === 'etage') {
+        const vers = q.l > 0 ? nomEtage(q.l - 1) : nomEtage(1);
+        question = el('div', { class: 'm3-carte m3-question', role: 'alertdialog', 'aria-label': MOTS.retirerEtage }, el('b', {}, MOTS.questionEtage(q.p, q.o)), el('div', { class: 'm3-actions' },
+          qb('garder', MOTS.garderEtage, () => { E.question = null; remplir(); }, true), qb('deplacer', MOTS.deplacerVers(vers), () => retirerEtage(q.l, true)), qb('retirer', MOTS.retirerAussi, () => retirerEtage(q.l, false))));
+      }
+      // L'étage.
+      const etages = Array.from({ length: nv }, (_, l) => l);
+      const etage = [el('h3', {}, MOTS.etage1), el('div', { class: 'm3-seg', role: 'group', 'aria-label': MOTS.etage1 }, etages.map((l) => el('button', { type: 'button', 'data-cle': `niv:${l}`, 'aria-pressed': String(E.niveau === l), onclick: () => { E.niveau = l; E.sel = null; E.question = null; zone.setAttribute('aria-label', MOTS.planVue(nomEtage(l))); apres(); cadrer(); } }, nomEtage(l, true)))),
+        el('div', { class: 'm3-actions' }, el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'ajouter-etage', disabled: nv >= LIM.niveaux ? true : null, onclick: ajouterEtage }, icone(ICONES.plus), MOTS.etage1),
+          nv > 1 ? el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'retirer-etage', onclick: demanderRetirerEtage }, icone(ICONES.moins), MOTS.retirerEtage) : null)];
+      // Les outils et ce qu'on pose.
+      const outil = (cle, mot, ic, actif, f) => el('button', { type: 'button', 'data-cle': `outil:${cle}`, 'aria-pressed': String(actif), onclick: f }, icone(ICONES[ic]), el('span', {}, mot));
+      const outils = el('div', { class: 'm3-outils', role: 'group', 'aria-label': MOTS.outils },
+        outil('choisir', MOTS.outilChoisir, 'deplacer', E.outil === 'choisir' && !E.poser, () => { E.outil = 'choisir'; E.poser = null; apres(); }),
+        outil('piece', MOTS.outilPiece, 'carre', E.outil === 'piece', () => { E.outil = E.outil === 'piece' ? 'choisir' : 'piece'; E.poser = null; E.sel = null; apres(); }));
+      const pal = (sortes) => el('div', { class: 'm3-pals' }, sortes.map((s) => el('button', { type: 'button', class: 'm3-pal', 'data-cle': `pal:${s}`, 'aria-pressed': String(E.poser === s), title: MOTS.sortes[s], onclick: () => { E.poser = E.poser === s ? null : s; E.outil = 'choisir'; apres(); } }, icone(GLYPHES[s] ?? ICONES.meuble), el('span', {}, MOTS.sortes[s]))));
+      const aide = el('p', { class: 'm3-mut' }, E.poser ? MOTS.aidePoser(MOTS.sortes[E.poser]) : E.outil === 'piece' ? MOTS.aidePiece : MOTS.aideSelection);
+      // Choisir au clavier : les pièces et objets de cet étage.
+      const ici = [...plan.pieces.filter((p) => p.niveau === E.niveau).map((p) => [`piece:${p.id}`, `${MOTS.piece} · ${nomPiece(p)}`]), ...plan.objets.filter((o) => o.niveau === E.niveau).map((o) => [`objet:${o.id}`, nomObjet(o)])];
+      let choix = null;
+      if (ici.length) {
+        const cur = E.sel ? `${E.sel.sorte}:${E.sel.id}` : '';
+        const s = el('select', { 'data-cle': 'choisir-ici' }, [['', MOTS.rien], ...ici].map(([v, t]) => el('option', { value: v, dir: 'auto', selected: v === cur ? true : null }, t)));
+        s.addEventListener('change', () => { const v = s.value, i = v.indexOf(':'); E.sel = v ? { sorte: v.slice(0, i), id: v.slice(i + 1) } : null; E.question = null; apres(); });
+        choix = champ(MOTS.choisirIci, s);
+      }
+      // Tes appareils pas encore posés (d'abord, comme la fiche du lot le demande).
+      const lies = new Set(plan.objets.map((o) => o.appareil).filter(Boolean));
+      let pasPoses;
+      if (E.appareils === null) pasPoses = el('p', { class: 'm3-mut', role: 'status' }, MOTS.appareilsCharge);
+      else if (!Array.isArray(E.appareils)) pasPoses = el('p', { class: 'm3-mut' }, MOTS.appareilsIllisibles);
+      else {
+        const libres = E.appareils.filter((a) => !lies.has(a.id)), montre = libres.slice(0, 24);
+        pasPoses = !E.appareils.length ? el('p', { class: 'm3-mut' }, MOTS.aucunAppareilOdin) : !libres.length ? el('p', { class: 'm3-mut' }, MOTS.tousPoses)
+          : el('div', {}, el('div', { class: 'm3-pals' }, montre.map((a) => el('button', { type: 'button', class: 'm3-pal', 'data-cle': `libre:${a.id}`, title: a.nom, onclick: () => { const [x, y] = centreVue(); poserObjet(a.sortes[0], x, y, a.id); } }, icone(GLYPHES[a.sortes[0]]), el('span', { dir: 'auto' }, a.nom)))),
+            libres.length > montre.length ? el('p', { class: 'm3-mut' }, MOTS.etAutres(libres.length - montre.length)) : null);
+      }
+      // Ce qui est choisi, ou le style de la maison.
+      let carte;
+      if (sel && E.sel.sorte === 'piece') {
+        const p = sel;
+        carte = el('div', { class: 'm3-carte' }, el('b', { dir: 'auto' }, `${MOTS.piece} · ${nomEtage(p.niveau)}`), ...nomChamp(p, MOTS.piece),
+          liste('sol', MOTS.sol, Object.entries(MOTS.sols), p.sol, (v) => { p.sol = v; }),
+          el('label', { class: 'm3-case' }, el('input', { type: 'checkbox', 'data-cle': 'ouverte', checked: p.ouverte ? true : null, onchange: (e) => changer(() => { p.ouverte = e.target.checked; }) }), MOTS.sansMurs),
+          p.ouverte ? null : [el('h3', {}, MOTS.murs), ...['s', 'n', 'o', 'e'].map((c) => liste(`mur:${c}`, murExterieur(p, c) ? MOTS.cotes[c] : MOTS.murInterieur(MOTS.cotes[c]), Object.entries(MOTS.typesMur), p.murs?.[c] ?? 'auto', (v) => { if (v === 'auto') delete p.murs[c]; else p.murs[c] = v; }))],
+          el('div', { class: 'm3-deux' }, nombre('x', MOTS.posX, p.x, 0, LIM.etendue, (v) => { deplacer(emporte(E.sel), v - p.x, 0); }), nombre('y', MOTS.posY, p.y, 0, LIM.etendue, (v) => { deplacer(emporte(E.sel), 0, v - p.y); }),
+            nombre('largeur', MOTS.largeur, p.largeur, LIM.pieceMin, LIM.etendue, (v) => agrandir(p, v, p.profondeur)), nombre('profondeur', MOTS.profondeur, p.profondeur, LIM.pieceMin, LIM.etendue, (v) => agrandir(p, p.largeur, v))),
+          el('p', { class: 'm3-mut' }, MOTS.tireCoin),
+          el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'supprimer', onclick: retirer }, icone(ICONES.poubelle), MOTS.supprimer));
+      } else if (sel) {
+        const o = sel, r = pieceDeObjet(o), app = estAppareil(o);
+        let lien = null;
+        if (app && Array.isArray(E.appareils)) {
+          const ok = E.appareils.filter((a) => a.sortes.includes(o.sorte)), libres = ok.filter((a) => !lies.has(a.id) || a.id === o.appareil), poses = ok.filter((a) => lies.has(a.id) && a.id !== o.appareil);
+          const opts = [['', MOTS.aucun]];
+          if (o.appareil && !ok.some((a) => a.id === o.appareil)) opts.push([o.appareil, MOTS.retireOption]);
+          if (libres.length) opts.push([libres.map((a) => [a.id, a.nom]), '', MOTS.groupePasPoses]);
+          if (poses.length) opts.push([poses.map((a) => [a.id, a.nom, true]), '', MOTS.groupePoses]); // grisés : le serveur refuse un appareil relié deux fois
+          lien = liste('appareil', MOTS.appareilOdin, opts, o.appareil ?? '', (v) => { if (v) o.appareil = v; else delete o.appareil; });
+        } else if (app) lien = el('p', { class: 'm3-mut' }, E.appareils === null ? MOTS.appareilsCharge : MOTS.appareilsIllisibles);
+        carte = el('div', { class: 'm3-carte' }, el('b', {}, MOTS.sortes[o.sorte] ?? ''), ...nomChamp(o, MOTS.sortes[o.sorte] ?? ''),
+          el('small', { class: 'm3-mut', dir: 'auto' }, MOTS.dans(r ? nomPiece(r) : MOTS.aucunePiece)), lien,
+          o.sorte === 'ruban' ? nombre('longueur', MOTS.longueur, o.longueur ?? 3, LIM.longueurMin, LIM.longueurMax, (v) => { o.longueur = borne(v, LIM.longueurMin, LIM.longueurMax); }) : null,
+          el('div', { class: 'm3-deux' }, nombre('x', MOTS.posX, o.x, 0, LIM.etendue, (v) => { o.x = borne(v, 0, LIM.etendue); }), nombre('y', MOTS.posY, o.y, 0, LIM.etendue, (v) => { o.y = borne(v, 0, LIM.etendue); })),
+          el('div', { class: 'm3-actions' }, AVEC_TOUR.has(o.sorte) ? el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'tourner', onclick: () => changer(() => { o.tourne = !o.tourne; }) }, icone(ICONES.tourner), MOTS.tourner) : null,
+            el('button', { type: 'button', class: 'm3-bt', 'data-cle': 'supprimer', onclick: retirer }, icone(ICONES.poubelle), MOTS.supprimer)));
+      } else {
+        const st = plan.style, nuances = (cle, couleurs, val, f) => el('div', { class: 'm3-nuances', role: 'group' }, Object.entries(couleurs).map(([c, n]) => el('button', { type: 'button', 'data-cle': `${cle}:${c}`, 'aria-label': n, title: n, 'aria-pressed': String(val === c), style: `background:${c}`, onclick: () => changer(() => f(c)) })));
+        carte = el('div', { class: 'm3-carte' }, el('b', {}, MOTS.style), el('span', { class: 'm3-mut' }, MOTS.mursCouleur), nuances('mur', MOTS.couleursMur, st.mur, (c) => { st.mur = c; }),
+          el('span', { class: 'm3-mut' }, MOTS.huisseries), nuances('huis', MOTS.couleursHuis, st.huisserie, (c) => { st.huisserie = c; }),
+          liste('toit', MOTS.toitChoix, Object.entries(MOTS.toits), st.toit, (v) => { st.toit = v; }));
+      }
+      panneau.replaceChildren(...[tete, actions, statutEl, question, ...etage, el('h3', {}, MOTS.outils), outils, aide, el('small', { class: 'm3-mut m3-clavier' }, MOTS.aideClavierPlan), choix,
+        el('h3', {}, MOTS.pasPoses), pasPoses, el('h3', {}, MOTS.domotique), pal(SORTES_APPAREIL), el('h3', {}, MOTS.meubles), pal(SORTES_MEUBLE), carte].flat().filter(Boolean));
+      // Ce qui vient d'être choisi : sa carte (en bas du panneau, comme la maquette) est amenée sous les yeux.
+      majStatut(); placerPoignee();
+      const vu = sel ? `${E.sel.sorte}:${E.sel.id}` : '';
+      if (vu && vu !== E.carteVue) setTimeout(() => { if (carte.isConnected) carte.scrollIntoView?.({ block: 'nearest' }); }, 0);
+      E.carteVue = vu;
+    }
 
     function reconstruire() {
       if (!donnees || donnees.etat !== 'ok') return;
@@ -624,17 +1273,20 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     function etatVide(phrases) { racine.querySelector('.m3-vide')?.remove(); if (phrases) racine.insertBefore(el('div', { class: 'm3-vide', role: 'status' }, el('div', {}, phrases.map((p, i) => el('p', {}, i ? p : el('b', {}, p))))), panneau); }
 
     async function charger(premier) {
-      if (enCours || detruit) return; enCours = true;
+      if (enCours || detruit || E.actif) return; enCours = true; // pendant l'aménagement, rien ne change le plan sous ses doigts
       let r = null, statut = 0;
       try { const rep = await fetch('/api/widgets/donnees?plan=maison', { headers: { accept: 'application/json' }, cache: 'no-store' }); statut = rep.status; r = await rep.json().catch(() => null); } catch { r = null; }
       enCours = false; if (detruit) return;
+      // Un relevé parti avant « Aménager » et revenu pendant : il ne touche ni au plan dessiné, ni à la vue (relecture du lot 56).
+      if (E.actif) return;
       if (!r || typeof r !== 'object') { if (premier || !donnees) { donnees = null; sansScene(); etatVide(null); remplir(el('div', {}, el('p', { role: 'alert' }, MOTS.panne), el('button', { type: 'button', class: 'm3-bt', onclick: () => charger(true) }, MOTS.reessayer))); } return; }
       if (statut === 401 || statut === 403 || r.etat === 'refuse') { donnees = null; sansScene(); etatVide(null); remplir(el('p', { role: 'alert' }, MOTS.refuse)); return; }
-      if (r.etat === 'eteinte' || r.etat === 'illisible') { donnees = null; sansScene(); etatVide(null); remplir(el('p', { role: 'status' }, MOTS[r.etat])); return; }
+      if (r.etat === 'eteinte') { donnees = null; sansScene(); etatVide(null); remplir(el('p', { role: 'status' }, MOTS.eteinte)); return; }
+      if (r.etat === 'illisible') { donnees = null; sansScene(); etatVide(null); remplir(illisible(r)); return; }
       if ((r.etat !== 'ok' && r.etat !== 'vide') || !r.plan || !Array.isArray(r.plan.pieces) || !Array.isArray(r.plan.objets)) { donnees = null; sansScene(); etatVide(null); remplir(el('p', { role: 'alert' }, MOTS.panne)); return; }
       const avant = donnees ? JSON.stringify([donnees.plan, donnees.appareils]) : '';
       donnees = r; if (!donnees.appareils || typeof donnees.appareils !== 'object') donnees.appareils = {};
-      if (r.etat === 'vide') { sansScene(); etatVide([MOTS.vide, ...(r.qui === 'proprietaire' ? [MOTS.videSuite] : [])]); remplir(el('p', { class: 'm3-mut' }, MOTS.vide)); return; }
+      if (r.etat === 'vide') { sansScene(); etatVide([MOTS.vide, ...(r.qui === 'proprietaire' ? [MOTS.videSuite] : [])]); remplir(el('div', { class: 'm3-actions' }, el('p', { class: 'm3-mut' }, MOTS.vide), boutonAmenager(MOTS.dessinerMaison))); return; }
       // Le moteur de dessin est essayé à la première lecture qui donne un plan (même un relevé, après une panne ou un plan
       // vide) ; sans lui, la phrase reste à chaque relevé.
       if (!glEssaye) { glEssaye = true; gl = moteur(toile); }
@@ -653,7 +1305,12 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     void charger(true).then(relire);
     return {
       racine,
-      detruire() { detruit = true; cancelAnimationFrame(image); cancelAnimationFrame(anim); clearInterval(minuterie); document.removeEventListener('visibilitychange', visibilite); taille?.disconnect(); gl?.liberer(); gl = null; },
+      detruire() { detruit = true; cancelAnimationFrame(image); cancelAnimationFrame(anim); clearInterval(minuterie); document.removeEventListener('visibilitychange', visibilite); W.removeEventListener('beforeunload', avantDepart); taille?.disconnect(); gl?.liberer(); gl = null; },
+      /** Échap pendant l'aménagement : la page s'en occupe (rien n'est perdu sans le demander). */
+      echap,
+      /** La fenêtre va se fermer : pendant l'aménagement, on demande d'abord (true : ne pas fermer). */
+      retenir() { if (!E.actif) return false; quitter(); return true; },
+      amenage: () => E.actif,
     };
   }
 
@@ -669,6 +1326,9 @@ dialog.m3-fen .m3{height:100%;min-height:0}
       const b = depuis && depuis.isConnected ? depuis : document.querySelector('.m3-lien .m3-bt');
       b?.focus?.();
     });
+    // Pendant l'aménagement, Échap ne ferme pas la fenêtre : la page décide (et demande avant de perdre des changements).
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vue?.amenage?.()) { e.preventDefault(); e.stopPropagation(); vue.echap(); } }, true);
+    d.addEventListener('cancel', (e) => { if (vue?.retenir?.()) e.preventDefault(); });
     document.body.append(d); d.showModal();
     vue = monter(d, { fermer });
     setTimeout(() => d.querySelector('.m3-scene')?.focus(), 0);

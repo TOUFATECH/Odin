@@ -6,6 +6,8 @@
 //     (donneeWidget), dans l'un des cinq états : au propriétaire (sa session), et à un membre connecté.
 //   - la même route, avec « ?plan=maison », rend le plan de la maison 3D à la page qui le visite (lot 55,
 //     maison3d/visite.ts) : au propriétaire, et à un membre qui a le droit sur Hestia, sans les appareils.
+//   - « Aménager » (lot 56) : POST sur la même route, « ?plan=maison », écrit le plan entier, et « ?plan=maison&liste=
+//     appareils » rend les appareils qu'on peut y relier : au propriétaire SEUL, par sa session (maison3d/amenager.ts).
 // Un membre (validé le 26/11, sa question 15, réponse b) : la garde des membres (sso/garde.ts) laisse passer cette
 // seule route de /api/widgets/. Il reçoit la donnée d'un widget s'il a le droit sur chaque appli lue ; un widget qui lit
 // une appli de la vie privée lui reste fermé, sauf si le propriétaire le lui a ouvert, à lui, pour cette appli
@@ -20,7 +22,8 @@ import { membreDe } from '../valhalla/sso/garde.ts';
 import { applisLues, donneeWidget, droitDeVoir, sorteDe, type EtatWidget, type Lecteur, type SourceWidget } from '../valhalla/widgets/index.ts';
 import { ouverturesDe } from '../valhalla/widgets/ouvertures.ts';
 import { sourceOdin } from '../valhalla/widgets/source.ts';
-import { lirePlan } from '../valhalla/maison3d/plan.ts';
+import { BORNES, ecrirePlan, lirePlan } from '../valhalla/maison3d/plan.ts';
+import { appareilsProposes, enregistrerPour } from '../valhalla/maison3d/amenager.ts';
 import { visitePour, type SourceVisite } from '../valhalla/maison3d/visite.ts';
 
 type Valhalla = NonNullable<ReturnType<typeof valhallaOf>>;
@@ -114,6 +117,33 @@ function sourceVisite(v: Valhalla): SourceVisite {
   };
 }
 
+/** Le corps d'une écriture du plan : au plus le double de la taille d'un plan (BORNES.octets), le reste n'est pas lu. */
+export const CORPS_PLAN_MAX = BORNES.octets * 2;
+const CODES_ECRITURE: Record<string, number> = { refuse: 403, eteinte: 409, conflit: 409, requete: 400, appareils_illisibles: 503, disque: 500 };
+
+/**
+ * Aménager la maison 3D (maquette validée, lot 56) : POST /api/widgets/donnees?plan=maison, { plan, rev }. Le propriétaire
+ * SEUL, par sa session (sa réponse du 30/11) : un membre est refusé ici avant toute lecture (et la garde des membres ne
+ * laisse passer que GET sur cette route) ; la clé d'accès est refusée par cle-acces.ts (tout POST hors de sa liste), une
+ * tablette n'arrive jamais ici (server.ts). L'en-tête x-odin est exigé (contre les requêtes d'un autre site). Le corps
+ * est borné ; le plan est vérifié en entier, les liens nouveaux vers des appareils aussi (maison3d/amenager.ts), puis
+ * écrit avec le contrôle de version : un conflit est dit, rien n'est écrasé.
+ */
+async function ecrireMaison(req: IncomingMessage, res: ServerResponse, url: URL, proprio: boolean): Promise<void> {
+  if (url.searchParams.get('plan') !== 'maison') return json(res, 404, { ok: false, error: 'introuvable' });
+  if (!proprio) return json(res, 403, { ok: false, erreur: 'refuse', error: 'réservé au propriétaire' });
+  if (req.headers['x-odin'] !== '1') return json(res, 403, { ok: false, error: 'en-tête x-odin manquant' });
+  if (!/^application\/json\s*(;|$)/i.test(String(req.headers['content-type'] ?? ''))) return json(res, 415, { ok: false, erreur: 'requete', error: 'JSON attendu' });
+  if (Number(req.headers['content-length'] ?? 0) > CORPS_PLAN_MAX) return json(res, 413, { ok: false, erreur: 'trop_grand', chemin: '' });
+  const parts: Buffer[] = []; let n = 0;
+  for await (const c of req) { n += (c as Buffer).length; if (n > CORPS_PLAN_MAX) return json(res, 413, { ok: false, erreur: 'trop_grand', chemin: '' }); parts.push(c as Buffer); }
+  let corps: unknown; try { corps = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return json(res, 400, { ok: false, erreur: 'requete' }); }
+  const v = valhallaOf(); if (!v) return json(res, 503, { ok: false, error: 'Les applis d\'Odin ne sont pas démarrées.' });
+  const vu = sourceVisite(v);
+  const r = await enregistrerPour('proprietaire', corps, { ...vu, ecrire: (plan, rev) => { const g = v.ctx('gladsheim'); return ecrirePlan(g.home, g.dir, plan, rev); } });
+  json(res, r.ok ? 200 : CODES_ECRITURE[r.erreur] ?? 400, r);
+}
+
 /**
  * Rend true si la requête était pour /api/widgets/. Sur l'accueil, par une session (ni la clé d'API, ni une clé de
  * tablette : server.ts le décide) : celle du propriétaire, ou celle d'un membre (retrouvée ici dans Persona, par son
@@ -125,6 +155,7 @@ export async function widgetsRoute(req: IncomingMessage, res: ServerResponse, ur
   const proprio = d.proprietaire(), m = proprio ? undefined : membreDe(String(req.headers.cookie ?? ''));
   if (!proprio && !m) { json(res, 401, { ok: false, error: 'connexion requise' }); return true; }
   if (url.pathname !== '/api/widgets/donnees') { json(res, 404, { ok: false, error: 'introuvable' }); return true; }
+  if (req.method === 'POST' && url.searchParams.has('plan')) { await ecrireMaison(req, res, url, proprio); return true; }
   if (req.method !== 'GET') { json(res, 405, { ok: false, error: 'méthode refusée' }); return true; }
   const v = valhallaOf(); if (!v) { json(res, 503, { ok: false, error: 'Les applis d\'Odin ne sont pas démarrées.' }); return true; }
   const l: Lecteur | undefined = m ? lecteurMembre(v, m) : { qui: 'proprietaire', ecran: 'accueil' };
@@ -134,6 +165,16 @@ export async function widgetsRoute(req: IncomingMessage, res: ServerResponse, ur
   // le plan brut ; l'état des appareils reliés, au propriétaire seul. Un membre doit avoir le droit sur Hestia (lecteurMembre).
   if (url.searchParams.has('plan')) {
     if (url.searchParams.get('plan') !== 'maison') { json(res, 404, { ok: false, error: 'introuvable' }); return true; }
+    // Aménager (lot 56) : les appareils qu'on peut relier à un objet, au propriétaire seul (rien n'est lu pour un autre).
+    if (url.searchParams.has('liste')) {
+      if (url.searchParams.get('liste') !== 'appareils') { json(res, 404, { ok: false, error: 'introuvable' }); return true; }
+      if (l.qui !== 'proprietaire' || m) { json(res, 403, { ok: false, error: 'réservé au propriétaire' }); return true; }
+      // Hestia désactivée : rien n'est lu, comme pour le plan (relecture du lot 56).
+      const sv = sourceVisite(v); let active = false; try { active = sv.active(); } catch { active = false; }
+      if (!active) { json(res, 409, { ok: false, erreur: 'eteinte' }); return true; }
+      const a = await appareilsProposes(l.qui, sv);
+      json(res, a ? 200 : 403, a ? { ok: true, ...a } : { ok: false, error: 'réservé au propriétaire' }); return true;
+    }
     const vu = await visitePour(l.qui, sourceVisite(v));
     json(res, vu.etat === 'refuse' ? 403 : 200, { ok: vu.etat !== 'refuse', qui: l.qui, ...vu });
     return true;

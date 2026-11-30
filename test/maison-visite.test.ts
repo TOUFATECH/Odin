@@ -151,9 +151,9 @@ test('la route : le propriétaire reçoit son plan ; un membre de Hestia le plan
     const r = await v.json(ROUTE, undefined, h);
     assert.equal(r.status, 401, JSON.stringify(h)); assert.ok(!JSON.stringify(r.body).includes('Pièce un'));
   }
-  // Une autre valeur : introuvable ; une écriture : refusée.
+  // Une autre valeur : introuvable ; une écriture sans version : refusée (l'écriture est au lot 56, maison-amenager.test.ts).
   assert.equal((await v.json('/api/widgets/donnees?plan=autre')).status, 404);
-  assert.equal((await v.json(ROUTE, { plan: PLAN })).status, 405);
+  assert.equal((await v.json(ROUTE, { plan: PLAN })).status, 400);
 });
 
 test('la route (relecture) : paramètres doublés, casse, encodage ; ce que la route servait avant ne change pas', async () => {
@@ -227,7 +227,9 @@ test('la page : façade avec toit, intérieur sans toit et murs coupables, un é
 test('la page : aucun HTML collé, aucune bibliothèque, aucune écriture ; les mots et les gestes de la maquette', () => {
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/.test(SRC), 'élément par élément');
   assert.ok(!/<script|import\(|https?:\/\//.test(SRC.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')), 'aucune bibliothèque, aucune adresse extérieure');
-  assert.ok(!/method:\s*'(POST|PUT|DELETE|PATCH)'|\/api\/valhalla\/act|\/api\/maison\//.test(SRC), 'visiter seulement : rien ne s\'écrit, rien ne se commande');
+  // Visiter ne commande rien ; la seule écriture est celle d'« Aménager » (lot 56) : le plan entier, à sa route.
+  assert.ok(!/method:\s*'(PUT|DELETE|PATCH)'|\/api\/valhalla\/act|\/api\/maison\//.test(SRC), 'rien ne se commande');
+  assert.equal([...SRC.matchAll(/method:\s*'POST'/g)].length, 1);
   assert.match(SRC, /\/api\/widgets\/donnees\?plan=maison/);
   for (const m of ['Façade', 'Intérieur', 'Étages', 'Pièces', 'Rez-de-chaussée', 'Zoomer', 'Dézoomer', 'Tourner', 'Nuit', 'Recentrer', 'Toute la maison', 'Glisse pour tourner, molette ou pincement pour zoomer. Touche la maison pour entrer dans une pièce.']) assert.ok(SRC.includes(m), m);
   assert.match(SRC, /prefers-reduced-motion/); assert.match(SRC, /document\.hidden/); assert.match(SRC, /visibilitychange/);
