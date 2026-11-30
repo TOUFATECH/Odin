@@ -4,6 +4,8 @@
 //     leur sorte permet à qui regarde (lot 23 : droitDeVoir) ;
 //   - la route /api/widgets/donnees rend la donnée des widgets de la fenêtre, par « la donnée d'un widget »
 //     (donneeWidget), dans l'un des cinq états : au propriétaire (sa session), et à un membre connecté.
+//   - la même route, avec « ?plan=maison », rend le plan de la maison 3D à la page qui le visite (lot 55,
+//     maison3d/visite.ts) : au propriétaire, et à un membre qui a le droit sur Hestia, sans les appareils.
 // Un membre (validé le 26/11, sa question 15, réponse b) : la garde des membres (sso/garde.ts) laisse passer cette
 // seule route de /api/widgets/. Il reçoit la donnée d'un widget s'il a le droit sur chaque appli lue ; un widget qui lit
 // une appli de la vie privée lui reste fermé, sauf si le propriétaire le lui a ouvert, à lui, pour cette appli
@@ -18,6 +20,8 @@ import { membreDe } from '../valhalla/sso/garde.ts';
 import { applisLues, donneeWidget, droitDeVoir, sorteDe, type EtatWidget, type Lecteur, type SourceWidget } from '../valhalla/widgets/index.ts';
 import { ouverturesDe } from '../valhalla/widgets/ouvertures.ts';
 import { sourceOdin } from '../valhalla/widgets/source.ts';
+import { lirePlan } from '../valhalla/maison3d/plan.ts';
+import { visitePour, type SourceVisite } from '../valhalla/maison3d/visite.ts';
 
 type Valhalla = NonNullable<ReturnType<typeof valhallaOf>>;
 const json = (res: ServerResponse, code: number, b: unknown) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(b)); };
@@ -101,6 +105,15 @@ export function lecteurMembre(v: Valhalla, m: NonNullable<ReturnType<typeof memb
   return { qui: 'membre', ecran: 'accueil', peutLire: (appli) => aDroit(m.ctx, m.p, appli), ouverts: new Set(ouverturesDe(v.ctx('gladsheim'), m.p.id)) };
 }
 
+/** Où la visite de la maison 3D lit : le plan dans le dossier de Hestia, les appareils comme les widgets les lisent. */
+function sourceVisite(v: Valhalla): SourceVisite {
+  return {
+    active: () => Boolean(v.module('gladsheim')) && v.estActive('gladsheim'),
+    lire: () => { const g = v.ctx('gladsheim'); return lirePlan(g.home, g.dir); },
+    appareils: async () => { const a = await sourceOdin(v).appareilsMaison?.(); return a ? { appareils: a.appareils } : undefined; },
+  };
+}
+
 /**
  * Rend true si la requête était pour /api/widgets/. Sur l'accueil, par une session (ni la clé d'API, ni une clé de
  * tablette : server.ts le décide) : celle du propriétaire, ou celle d'un membre (retrouvée ici dans Persona, par son
@@ -116,6 +129,15 @@ export async function widgetsRoute(req: IncomingMessage, res: ServerResponse, ur
   const v = valhallaOf(); if (!v) { json(res, 503, { ok: false, error: 'Les applis d\'Odin ne sont pas démarrées.' }); return true; }
   const l: Lecteur | undefined = m ? lecteurMembre(v, m) : { qui: 'proprietaire', ecran: 'accueil' };
   if (!l) { json(res, 403, { ok: false, error: 'réservé' }); return true; }
+  // La maison 3D (maquette validée, lot 55) : son plan, pour la page qui le visite. Le droit est demandé avant toute
+  // lecture (droitSurPlan : le propriétaire et les membres ; sa réponse du 30/11), et ce qui part est planPour(…), jamais
+  // le plan brut ; l'état des appareils reliés, au propriétaire seul. Un membre doit avoir le droit sur Hestia (lecteurMembre).
+  if (url.searchParams.has('plan')) {
+    if (url.searchParams.get('plan') !== 'maison') { json(res, 404, { ok: false, error: 'introuvable' }); return true; }
+    const vu = await visitePour(l.qui, sourceVisite(v));
+    json(res, vu.etat === 'refuse' ? 403 : 200, { ok: vu.etat !== 'refuse', qui: l.qui, ...vu });
+    return true;
+  }
   const page = (url.searchParams.get('page') ?? '').slice(0, 40), src = sourceOdin(v);
   // Un membre ne reçoit pas les widgets de l'accueil du propriétaire (lot 26) : ils ne sont pas dans sa fenêtre, rien
   // n'en est dit ici non plus (ni leur identifiant, ni leur page).
