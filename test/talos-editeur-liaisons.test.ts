@@ -382,6 +382,8 @@ for (const largeur of [390, 1280]) for (const theme of ['light', 'dark'] as cons
       // Ouverte, la bulle des données pointe sur elle.
       await page.evaluate(() => document.querySelector('#drCanvas .dr-node.dr-filtre .dr-bulle').click());
       await page.waitForSelector('#drPassage', { timeout: 5000 }); await page.waitForTimeout(100);
+      // (la bulle s'ouvre avec une petite animation de 0,14 s : on mesure une fois finie, quelle que soit la vitesse de la machine)
+      await page.evaluate(() => Promise.all(document.querySelector('#drPassage')!.getAnimations().map((a: { finished: Promise<unknown> }) => a.finished.catch(() => undefined))));
       const vise = await page.evaluate(() => { const b = document.querySelector('#drCanvas .dr-node.dr-filtre .dr-bulle').getBoundingClientRect(), d = document.querySelector('#drPassage'), c = document.querySelector('#drCanvas').getBoundingClientRect(), r = d.getBoundingClientRect(); return { centre: b.left + b.width / 2 - c.left, pointe: r.left - c.left + Number.parseFloat(d.style.getPropertyValue('--dr-pointe') || 'NaN') }; });
       assert.ok(Math.abs(vise.centre - vise.pointe) < 2, `la pointe vise la bulle du filtre : ${JSON.stringify(vise)}`);
       await page.keyboard.press('Escape'); await page.waitForTimeout(100);

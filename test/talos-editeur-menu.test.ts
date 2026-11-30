@@ -462,7 +462,9 @@ test('page : un nom et une note piégés restent du texte (aucune balise créée
   await p.bouton('Modifier la note', menu()!)!.emettre('click'); await attendre();
   assert.equal(fenNote()!.querySelector('textarea')!.textContent, '<script>alert(2)</script><b>note</b>');
   for (const t of ['IMG', 'SCRIPT']) assert.equal(racine.querySelectorAll(t.toLowerCase()).length, 0, `aucun ${t}`);
-  assert.equal(racine.querySelectorAll('svg').length, 1, 'un seul SVG : celui des fils du schéma');
+  // (hors de la barre du bas, dont les cinq icônes sont écrites par le code, jamais par un nom ou une note)
+  assert.equal(racine.querySelectorAll('svg').filter((s) => !s.closest('.dr-bas')).length, 1, 'un seul SVG : celui des fils du schéma');
+  assert.deepEqual(racine.querySelectorAll('.dr-bas svg').map((s) => s.className), ['dr-ic', 'dr-ic', 'dr-ic', 'dr-ic', 'dr-ic'], 'les icônes de la barre du bas');
   assert.deepEqual(racine.tous().flatMap((x) => Object.keys(x.attrs).filter((k) => /^on/i.test(k))), [], 'aucun attribut « on… » posé');
   assert.ok(racine.tous().every((x) => !x.html), 'aucun innerHTML écrit');
 });

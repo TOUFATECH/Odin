@@ -455,10 +455,50 @@
     wf.nodes.push(n);
     return { ok: true, name };
   }
+  /** Les bornes du zoom (molette, + et −, pincer) ; le pas d'un cran de molette ou d'un appui sur + ou −. */
+  const ZOOM_MIN = 0.4, ZOOM_MAX = 1.6, ZOOM_PAS = 1.1;
+  const borneZoom = (k) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(k) || 1));
   /** Le zoom (molette, + et −) : `facteur` autour du point [mx, my] de la fenêtre, borné entre 0,4 et 1,6. */
   function zoomer(v, facteur, mx, my) {
-    const k = Math.min(1.6, Math.max(0.4, v.k * facteur));
+    const k = borneZoom(v.k * facteur);
     return { x: mx - (mx - v.x) * (k / v.k), y: my - (my - v.y) * (k / v.k), k };
+  }
+  /**
+   * La molette sur le schéma : `e` porte deltaX, deltaY, deltaMode, ctrlKey (ou metaKey), shiftKey. Avec Ctrl : un cran
+   * de zoom (le pas de + et −) autour du point [mx, my], borné. Sans : le schéma glisse (il monte quand on roule vers
+   * le bas) ; Maj le fait glisser de côté ; une ligne (deltaMode 1) compte 16 px, une page la hauteur `h`. Seul
+   * l'écran bouge : rien d'enregistré.
+   */
+  function molette(v, e, mx, my, h = 0) {
+    const dy0 = Number(e?.deltaY) || 0, dx0 = Number(e?.deltaX) || 0;
+    if (e?.ctrlKey || e?.metaKey) return dy0 ? zoomer(v, dy0 < 0 ? ZOOM_PAS : 0.9, mx, my) : { ...v };
+    const u = e?.deltaMode === 1 ? 16 : e?.deltaMode === 2 ? (h > 0 ? h : 400) : 1;
+    let dx = dx0 * u, dy = dy0 * u;
+    if (e?.shiftKey && !dx) { dx = dy; dy = 0; }
+    return { x: v.x - dx, y: v.y - dy, k: v.k };
+  }
+  /**
+   * Pincer (deux doigts) : la vue `v0` du début du geste, l'écart `d0` et le milieu `m0` des deux doigts au début, puis
+   * maintenant (`d`, `m`). Le point du schéma qui était sous le milieu des doigts y reste (on peut aussi faire glisser
+   * à deux doigts) ; le zoom reste borné. Seul l'écran bouge : rien d'enregistré.
+   */
+  function pincer(v0, d0, m0, d, m) {
+    const k = borneZoom(v0.k * (d0 > 0 ? d / d0 : 1)), px = (m0[0] - v0.x) / v0.k, py = (m0[1] - v0.y) / v0.k;
+    return { x: m[0] - px * k, y: m[1] - py * k, k };
+  }
+  /**
+   * « Cadrer » (et l'ouverture) : tout le schéma visible dans une fenêtre de `w` × `h` px, dont les `bas` px du bas sont
+   * couverts par la barre flottante (aucun bloc n'est posé dessous). Le même calcul qu'à l'ouverture, au plus 1,1, au
+   * moins 0,4 (au-delà, on fait glisser le schéma). Sans bloc : la vue de départ. Les places dessinées (écart vertical
+   * agrandi) ; un bloc fait au plus HAUT_TESTE de haut.
+   */
+  function cadrage(nodes, w, h, bas = 0) {
+    if (!nodes?.length || !(w > 0) || !(h > 0)) return { x: 40, y: 40, k: 1 };
+    const hu = Math.max(1, h - Math.max(0, bas));
+    const xs = nodes.map((n) => n.position?.[0] ?? 0), ys = nodes.map((n) => yDessin(n.position?.[1] ?? 0));
+    const x0 = Math.min(...xs) - 30, x1 = Math.max(...xs) + NODE_W + 30, y0 = Math.min(...ys) - 30, y1 = Math.max(...ys) + HAUT_TESTE + 20;
+    const k = Math.min(1.1, Math.max(ZOOM_MIN, Math.min(w / (x1 - x0), hu / (y1 - y0))));
+    return { x: (w - (x1 - x0) * k) / 2 - x0 * k, y: (hu - (y1 - y0) * k) / 2 - y0 * k, k };
   }
   /** Annuler / refaire : les 100 derniers gestes de l'éditeur au plus (dans la page seulement). */
   const MAX_HISTOIRE = 100;
@@ -827,7 +867,15 @@
 .dr-ps-e{padding:8px 10px;border-radius:10px;border:1px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--panel))}
 .dr-ps-recu>*+*{margin-top:6px}.dr-ps-recu summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:13.5px}.dr-ps-recu summary:focus-visible{outline:2px solid var(--accent);border-radius:8px}
 .dr-port .dr-pl .dr-pn{margin-left:4px;padding:0 4px;border-radius:6px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-weight:700}
-#v-flows .dr-bar .btn.dr-hist{min-height:44px;min-width:44px}.dr-bar .btn.dr-hist[disabled]{opacity:.45;cursor:default}
+.dr-plan{position:relative;min-width:0}
+.dr-bas{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:6px;padding:6px;max-width:calc(100% - 16px);box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+#v-flows .dr-bas .btn{min-height:44px;min-width:44px;margin:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#v-flows .dr-bas .btn.dr-hist{min-height:44px;min-width:44px}#v-flows .dr-bas .btn.dr-hist[disabled],#v-flows .dr-bas .btn[aria-disabled=true]{opacity:.45;cursor:default}
+#v-flows .dr-bas #drZoomMoins,#v-flows .dr-bas #drZoomPlus{font-size:20px;font-weight:700;line-height:1;padding:0 8px}
+.dr-bas-st{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);z-index:2;max-width:calc(100% - 24px);box-sizing:border-box;padding:6px 12px;border-radius:10px;background:var(--panel);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow);font-size:13.5px;line-height:1.35;overflow-wrap:anywhere;pointer-events:none}.dr-bas-st[hidden]{display:none}
+.dr-ic{width:18px;height:18px;flex:none}.dr-bas-sep{width:1px;align-self:stretch;margin:6px 2px;background:var(--line)}
+@media (max-width:600px){.dr-bas{gap:3px;padding:3px;bottom:8px;max-width:calc(100% - 8px)}#v-flows .dr-bas .btn{padding:0 10px}.dr-bas .btn:not(.dr-tester) .dr-bas-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}.dr-bas-sep{display:none}}
+@media (max-width:440px){.dr-bas .dr-tester .dr-bas-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}#v-flows .dr-bas .btn{padding:0}}
 .dr-actions{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}.dr-actions #drSt{flex:1 1 220px;min-width:0;align-self:center;overflow-wrap:anywhere}
 @media (max-width:600px){.dr-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.dr-actions .btn{white-space:normal;min-height:44px}.dr-actions #drSt{grid-column:1/-1}}
 @media (prefers-reduced-motion:reduce){.dr-node.dr-source .dr-rond,.dr-choix,.dr-fil-menu,.dr-passage{animation:none}.dr-plus span,.dr-mb span{transition:none}}
@@ -848,7 +896,10 @@
   // Un état : les blocs, les fils et les sorties connues. Ni le nom de l'automatisation, ni son dossier, ni les exécutions :
   // annuler ne touche jamais ce qui a été fait hors de l'éditeur (Tester, Exécuter ce bloc seul, Enregistrer) et n'envoie rien.
   // presse : la copie d'un bloc (copieDe), gardée par la page, jamais dans le presse-papiers du système.
-  let hist = { avant: [], apres: [], pose: null, cle: null }, presse = null, appliquerVue = null;
+  let hist = { avant: [], apres: [], pose: null, cle: null }, presse = null, appliquerVue = null, cadrerVue = null;
+  // pinceVue : le geste en cours (depuis le premier doigt posé) est devenu un pincer à deux doigts. Tant qu'il dure, et
+  // jusqu'au lâcher du dernier doigt, aucun doigt ne fait glisser un bloc, ne tire un fil, ni ne choisit ou n'ouvre rien.
+  let pinceVue = false, lacherDoigt = null;
   const etatEditeur = () => JSON.stringify({ nodes: wf.nodes, connections: wf.connections, outs });
   /** Un geste vient de changer le schéma : l'état d'avant rejoint l'historique (borné), « Refaire » se vide. */
   function noter(quoi, cle = null) {
@@ -930,11 +981,15 @@
     else if (c && ((l === 'y' && !e.shiftKey) || (l === 'z' && e.shiftKey))) pris = revenir(false);
     else if (c && l === 'c' && !e.shiftKey) { const nom = texteChoisi() ? null : blocVise(e.target); if (nom) { copierBloc(nom); pris = true; } }
     else if (c && l === 'v' && !e.shiftKey) pris = collerCopie();
-    else if (!c && (k === '+' || k === '-')) {
-      const r = $('#drCanvas').getBoundingClientRect();
-      fermerMenu(); Object.assign(view, zoomer(view, k === '+' ? 1.1 : 0.9, (r.width || 0) / 2, (r.height || 0) / 2)); appliquerVue?.(); pris = true;
-    }
+    else if (!c && (k === '+' || k === '-')) { zoomCentre(k === '+'); pris = true; }
+    // (0 : sans regarder Maj ; sur les claviers où le 0 du haut se tape avec Maj, la touche rend aussi « 0 »)
+    else if (!c && k === '0') { fermerMenu(); cadrerVue?.(); pris = true; }
     if (pris) e.preventDefault();
+  }
+  /** + et − (clavier et boutons de la barre du bas) : un cran de zoom, au centre du schéma, borné. Seul l'écran change. */
+  function zoomCentre(plus) {
+    const r = $('#drCanvas')?.getBoundingClientRect?.() ?? { width: 0, height: 0 };
+    fermerMenu(); Object.assign(view, zoomer(view, plus ? ZOOM_PAS : 0.9, (r.width || 0) / 2, (r.height || 0) / 2)); appliquerVue?.();
   }
 
   // Un autre écran de Talos (« Faire un lien ») a pris la page : la liste ne revient qu'à la demande.
@@ -1038,11 +1093,36 @@
   }
   // (les siennes seulement : un bloc nommé « constructor » ou « toString » n'hérite de rien)
   const outputsOf = (n) => (outs && Object.prototype.hasOwnProperty.call(outs, n.name) && Array.isArray(outs[n.name]) ? outs[n.name] : null) ?? cat(n.type)?.outputs ?? ['sortie'];
+  /** Une petite icône de la barre du bas (traits de 24 × 24, couleur du texte), cachée aux lecteurs d'écran. */
+  function icone(d, plein = false) {
+    const s = sv('svg', { class: 'dr-ic', viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+    s.append(sv('path', plein ? { d, fill: 'currentColor' } : { d, fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return s;
+  }
+  /**
+   * La barre flottante au bas du schéma (lot 61 ; sa réponse du 30/11 : « Oui, en bas ») : « Tester », « Enregistrer »,
+   * « Annuler », « Refaire », « − », « + », « Cadrer ». « Tester » fait exactement ce qu'il faisait en haut (mêmes contrôles, même
+   * accord pour un geste grave). Le zoom ne change que l'écran, jamais ce qui est enregistré.
+   */
+  function barreBas() {
+    const mot = (t) => el('span', { class: 'dr-bas-t' }, t);
+    return el('div', { class: 'dr-bas', role: 'toolbar', 'aria-label': 'Outils du schéma', 'aria-controls': 'drCanvas' },
+      el('button', { class: 'btn small primary dr-tester', type: 'button', onclick: () => test() }, icone('M8 5.5v13l10.5-6.5z', true), mot('Tester')),
+      // (sa réponse du 30/11 : « Oui, à droite de Tester » ; la même fonction qu'en haut avant : même enregistrement, même message d'état)
+      el('button', { id: 'drEnregistrer', class: 'btn small dr-enreg', type: 'button', onclick: save }, icone('M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6'), mot('Enregistrer')),
+      // (au doigt, pas de Ctrl+Z : deux boutons ; grisés quand il n'y a rien ; au téléphone, l'icône seule, le mot reste lu)
+      el('button', { id: 'drUndo', class: 'btn small dr-hist', type: 'button', disabled: true, 'aria-keyshortcuts': 'Control+Z', title: 'Annuler (Ctrl+Z) : rien pour l\'instant', onclick: () => revenir(true) }, icone('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'), mot('Annuler')),
+      el('button', { id: 'drRedo', class: 'btn small dr-hist', type: 'button', disabled: true, 'aria-keyshortcuts': 'Control+Y Control+Shift+Z', title: 'Refaire (Ctrl+Y) : rien pour l\'instant', onclick: () => revenir(false) }, icone('M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13'), mot('Refaire')),
+      el('span', { class: 'dr-bas-sep', 'aria-hidden': 'true' }),
+      el('button', { id: 'drZoomMoins', class: 'btn small dr-zoom', type: 'button', 'aria-label': 'Zoom arrière', 'aria-keyshortcuts': '-', title: 'Zoom arrière (−)', onclick: () => zoomCentre(false) }, '−'),
+      el('button', { id: 'drZoomPlus', class: 'btn small dr-zoom', type: 'button', 'aria-label': 'Zoom avant', 'aria-keyshortcuts': '+', title: 'Zoom avant (+)', onclick: () => zoomCentre(true) }, '+'),
+      el('button', { id: 'drCadrer', class: 'btn small dr-zoom', type: 'button', 'aria-keyshortcuts': '0', title: 'Cadrer : tout le schéma à l\'écran (0)', onclick: () => { fermerMenu(); cadrerVue?.(); } }, icone('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'), mot('Cadrer')));
+  }
   function editor(r) {
     fermerPassage(); // (la bulle des données d'une autre automatisation)
     hist = { avant: [], apres: [], pose: etatEditeur(), cle: null }; // (une autre automatisation : historique vide)
     const box = $('#v-flows .body');
-    $('#v-flows .head h1').textContent = wf.name; $('#v-flows .head .sub').textContent = 'Glisse les étapes ; relie-les en tirant un fil d\'une sortie (rond à droite) jusqu\'à une étape, ou en touchant la sortie puis l\'entrée (rond à gauche). Touche un fil pour le retirer ou y ajouter un bloc. Clique une étape pour la régler. Le « + » d\'une étape (ou un double-clic sur la fenêtre) ajoute un bloc. Clic droit, appui long ou « ⋯ » sur une étape : l\'exécuter seule, la renommer, la copier, y mettre une note, la retirer (double-clic sur son nom : la renommer). Ctrl+C puis Ctrl+V : copier et coller l\'étape choisie ; Ctrl+Z et Ctrl+Y, ou « Annuler » et « Refaire » : défaire ou refaire un geste ; + et − : zoomer.';
+    $('#v-flows .head h1').textContent = wf.name; $('#v-flows .head .sub').textContent = 'Glisse les étapes ; relie-les en tirant un fil d\'une sortie (rond à droite) jusqu\'à une étape, ou en touchant la sortie puis l\'entrée (rond à gauche). Touche un fil pour le retirer ou y ajouter un bloc. Clique une étape pour la régler. Le « + » d\'une étape (ou un double-clic sur la fenêtre) ajoute un bloc. Clic droit, appui long ou « ⋯ » sur une étape : l\'exécuter seule, la renommer, la copier, y mettre une note, la retirer (double-clic sur son nom : la renommer). Ctrl+C puis Ctrl+V : copier et coller l\'étape choisie ; Ctrl+Z et Ctrl+Y, ou « Annuler » et « Refaire » (barre du bas) : défaire ou refaire un geste ; + et −, Ctrl + molette ou deux doigts : zoomer ; la molette (avec Maj : de côté) ou un doigt sur le fond : déplacer le schéma ; 0 ou « Cadrer » : tout le schéma à l\'écran ; « Tester » et « Enregistrer » sont dans la barre du bas.';
     const canvas = el('div', { class: 'dr-canvas', id: 'drCanvas', role: 'application', 'aria-label': 'Schéma de l\'automatisation' });
     const svg = sv('svg'); const world = el('div', { class: 'dr-world' }); canvas.append(svg, world);
     const side = el('aside', { class: 'dr-side', id: 'drSide', 'aria-label': 'Réglages' });
@@ -1051,13 +1131,11 @@
       el('div', { class: 'dr-bar' }, el('button', { class: 'btn small', type: 'button', onclick: async () => { if (!dirty || await window.OdinDialog.confirm('Quitter sans enregistrer ?')) openList(); } }, '← Automatisations'), el('label', { for: 'drName', class: 'sr' }, 'Nom'), el('input', { id: 'drName', class: 'dr-name', value: wf.name, oninput: (e) => { wf.name = e.target.value; dirty = true; } }),
         wf.id && window.OdinTalosDossiers ? window.OdinTalosDossiers.barre(wf, () => wf) : null,
         // (les boutons et le message d'état : un groupe sur sa propre ligne ; au téléphone, une grille de trois colonnes)
+        // (« Tester », « Enregistrer », « Annuler » et « Refaire » sont descendus dans la barre du bas du schéma)
         el('div', { class: 'dr-actions' },
-        el('button', { class: 'btn small primary', type: 'button', onclick: save }, 'Enregistrer'), el('button', { class: 'btn small', type: 'button', onclick: () => test() }, 'Tester'), el('button', { class: 'btn small', type: 'button', onclick: () => { sel = null; drawSide(); } }, '+ Étape'),
-        // (au doigt, pas de Ctrl+Z : deux boutons ; grisés quand il n'y a rien)
-        el('button', { id: 'drUndo', class: 'btn small dr-hist', type: 'button', disabled: true, 'aria-keyshortcuts': 'Control+Z', title: 'Annuler (Ctrl+Z) : rien pour l\'instant', onclick: () => revenir(true) }, 'Annuler'),
-        el('button', { id: 'drRedo', class: 'btn small dr-hist', type: 'button', disabled: true, 'aria-keyshortcuts': 'Control+Y Control+Shift+Z', title: 'Refaire (Ctrl+Y) : rien pour l\'instant', onclick: () => revenir(false) }, 'Refaire'),
+        el('button', { class: 'btn small', type: 'button', onclick: () => { sel = null; drawSide(); } }, '+ Étape'),
         wf.id ? el('button', { class: 'btn small', type: 'button', onclick: async () => { if (!(await window.OdinDialog.confirm('Mettre cette automatisation à la corbeille ?', { danger: true }))) return; await api('/api/draupnir/trash', { id: wf.id }); openList(); } }, 'Corbeille') : null, status)),
-      el('div', { class: 'dr-ed' }, canvas, side),
+      el('div', { class: 'dr-ed' }, el('div', { class: 'dr-plan' }, canvas, barreBas()), side),
       // (Pas d'exécution ni de version quand on part de zéro : rien, et surtout pas le mot « null ».)
       ...(r ? [el('section', { class: 'card', style: 'margin-top:12px' }, el('h2', { style: 'font-size:16px;margin:0' }, 'Dernières exécutions'), r.runs.length ? el('ul', { class: 'dr-runs' }, ...r.runs.slice(0, 10).map((x) => { const net = /attente.*internet|internet.*attente|en-attente-internet/i.test(`${x.status} ${x.error ?? ''}`); const seul = typeof x.seul === 'string' && x.seul ? x.seul : ''; return el('li', {}, el('span', { class: `pill ${x.status === 'succès' ? 'good' : net ? '' : x.status === 'erreur' ? 'bad' : ''}` }, seul ? `bloc seul : ${seul}` : net ? 'en attente d\'Internet' : x.status), ` ${new Date(x.startedAt).toLocaleString('fr-FR')} · ${x.mode} · ${x.ms} ms${seul && x.status !== 'succès' && !net ? ` · ${x.status}` : ''}${net ?' · en attente du retour d\'Internet' : x.error ? ` · ${x.error}` : ''}`); })) : el('p', { class: 'sub' }, 'Jamais lancée.'),
         r.versions?.length ? el('details', {}, el('summary', { style: 'cursor:pointer;min-height:36px;display:flex;align-items:center' }, `Versions (${r.versions.length})`), el('ul', { class: 'dr-runs' }, ...r.versions.slice(0, 15).map((v) => el('li', {}, `${new Date(v.at).toLocaleString('fr-FR')} · ${v.nodes} étapes `, el('button', { class: 'btn small', type: 'button', onclick: async () => { if (!(await window.OdinDialog.confirm('Revenir à cette version ?'))) return; const x = await api('/api/draupnir/restore', { id: wf.id, at: v.at }); if (x.ok) openFlow(wf.id); } }, 'Restaurer'))))) : null)] : []));
@@ -1137,18 +1215,19 @@
     const finLong = () => { if (long) clearTimeout(long); long = 0; };
     d.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.dr-port') || e.target.closest('.dr-plus') || e.target.closest('.dr-renom-z') || e.target.closest('.dr-bulle') || e.target.closest('.dr-seul-b')) return; // (la bulle, le rond « seul » reçoivent leur clic)
-      if (e.button > 0) return; // (le clic droit ne fait pas glisser le bloc : il ouvre son menu)
+      if (e.button > 0 || pinceVue) return; // (le clic droit ne fait pas glisser le bloc : il ouvre son menu ; un deuxième doigt pince)
       e.stopPropagation(); d.setPointerCapture(e.pointerId); start = { x: e.clientX, y: e.clientY, p: [...(n.position ?? [0, 0])], moved: false, nom: Boolean(e.target.closest('.dr-nom')), menu: Boolean(e.target.closest('.dr-mb')) };
       // Au doigt : un appui long (sans bouger) ouvre le menu du bloc, au lieu de le choisir.
       finLong();
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') long = setTimeout(() => { long = 0; if (!start || start.moved) return; start = null; const r = $('#drCanvas')?.getBoundingClientRect?.() ?? { left: 0, top: 0 }; menuBloc(n.name, [e.clientX - r.left, e.clientY - r.top], true); }, APPUI_LONG);
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') long = setTimeout(() => { long = 0; if (!start || start.moved || pinceVue) return; start = null; const r = $('#drCanvas')?.getBoundingClientRect?.() ?? { left: 0, top: 0 }; menuBloc(n.name, [e.clientX - r.left, e.clientY - r.top], true); }, APPUI_LONG);
     });
-    d.addEventListener('pointermove', (e) => { if (!start) return; const dx = (e.clientX - start.x) / view.k, dy = (e.clientY - start.y) / view.k; if (Math.abs(dx) + Math.abs(dy) > 3) { start.moved = true; finLong(); } n.position = [Math.round(start.p[0] + dx), yEnregistre(yDessin(start.p[1]) + dy)]; d.style.left = `${n.position[0]}px`; d.style.top = `${yDessin(n.position[1])}px`; lines(); });
+    d.addEventListener('pointermove', (e) => { if (!start) return; if (pinceVue) { finLong(); return; } const dx = (e.clientX - start.x) / view.k, dy = (e.clientY - start.y) / view.k; if (Math.abs(dx) + Math.abs(dy) > 3) { start.moved = true; finLong(); } n.position = [Math.round(start.p[0] + dx), yEnregistre(yDessin(start.p[1]) + dy)]; d.style.left = `${n.position[0]}px`; d.style.top = `${yDessin(n.position[1])}px`; lines(); });
     // Un toucher parti d'un rond ou du « + » n'est pas un clic sur le bloc : on ne redessine pas (le bouton doit recevoir son clic).
     // Deux touchers rapprochés sur le NOM du bloc : on le renomme.
     d.addEventListener('pointerup', (e) => {
       finLong(); if (!start) return;
       if (start.moved) { dirty = true; start = null; noter(`déplacer « ${n.name} »`); return; }
+      if (pinceVue) { start = null; tapNom = null; return; } // (un doigt d'un pincer : il ne choisit ni n'ouvre rien)
       if (start.menu) { start = null; tapNom = null; ouvrirParBouton(); return; }
       const t = { t: e.timeStamp, x: e.clientX, y: e.clientY, bloc: n.name }, surNom = start.nom; start = null;
       if (surNom && tapNom?.bloc === n.name && estDoubleTouche(tapNom, t)) { tapNom = null; commencerRenommer(n.name); return; }
@@ -1199,9 +1278,10 @@
       const m = nom ? wf.nodes.find((x) => x.name === nom) : null;
       return m ? { nom, refus: refusLien(wf, n.name, out, nom, Boolean(cat(m.type)?.trigger)) } : null;
     };
-    b.addEventListener('pointerdown', (e) => { if (e.button > 0) return; e.stopPropagation(); fermerMenu(); g = { x: e.clientX, y: e.clientY, moved: false }; b.setPointerCapture?.(e.pointerId); });
+    b.addEventListener('pointerdown', (e) => { if (e.button > 0 || pinceVue) return; e.stopPropagation(); fermerMenu(); g = { x: e.clientX, y: e.clientY, moved: false }; b.setPointerCapture?.(e.pointerId); });
     b.addEventListener('pointermove', (e) => {
       if (!g) return;
+      if (pinceVue) { fin(); return; } // (un deuxième doigt : pincer, pas de fil)
       if (!g.moved && Math.abs(e.clientX - g.x) + Math.abs(e.clientY - g.y) < 6) return;
       g.moved = true;
       const svg = $('#drCanvas svg'); if (!svg) return;
@@ -1214,7 +1294,7 @@
       for (const [nom, d] of elems) d.classList.toggle('dr-cible', Boolean(c && !c.refus && c.nom === nom));
     });
     b.addEventListener('pointerup', (e) => {
-      if (!g) return;
+      if (!g) { if (pinceVue) tireFin = e.timeStamp; return; } // (la fin d'un pincer n'arme pas la sortie)
       const bouge = g.moved; fin();
       if (!bouge) return; // un simple toucher : le clic arme la sortie, comme avant
       tireFin = e.timeStamp;
@@ -1521,28 +1601,54 @@
   }
   function pan(canvas, world) {
     // (--dr-z, --dr-zf : les zones de toucher des ronds et des fils gardent 44 et 22 px à l'écran, même dézoomé)
-    const apply = () => { world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; canvas.style.setProperty?.('--dr-z', `${zoneToucher(view.k)}px`); canvas.style.setProperty?.('--dr-zf', `${zoneToucher(view.k, 22)}px`); canvas.style.setProperty?.('--dr-ik', String(Math.max(1, 1 / (view.k || 1)))); lines(); };
+    const apply = () => {
+      world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; canvas.style.setProperty?.('--dr-z', `${zoneToucher(view.k)}px`); canvas.style.setProperty?.('--dr-zf', `${zoneToucher(view.k, 22)}px`); canvas.style.setProperty?.('--dr-ik', String(Math.max(1, 1 / (view.k || 1)))); lines();
+      // (− et + grisés à leur borne ; ils gardent le focus : aria-disabled, pas disabled)
+      for (const [id, au] of [['drZoomMoins', view.k <= ZOOM_MIN + 1e-9], ['drZoomPlus', view.k >= ZOOM_MAX - 1e-9]]) { const b = $(`#${id}`); if (b) b.setAttribute('aria-disabled', au ? 'true' : 'false'); }
+    };
     let s = null;
-    // Cadrage : tout le schéma visible à l'ouverture.
-    requestAnimationFrame(() => {
-      const r = canvas.getBoundingClientRect(); if (!wf.nodes.length || !r.width) return;
-      // (en places dessinées : l'écart vertical est agrandi à l'écran ; un bloc fait au plus HAUT_TESTE de haut)
-      const xs = wf.nodes.map((n) => n.position[0]), ys = wf.nodes.map((n) => yDessin(n.position[1]));
-      const x0 = Math.min(...xs) - 30, x1 = Math.max(...xs) + NODE_W + 30, y0 = Math.min(...ys) - 30, y1 = Math.max(...ys) + HAUT_TESTE + 20;
-      view.k = Math.min(1.1, Math.max(0.4, Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
-      view.x = (r.width - (x1 - x0) * view.k) / 2 - x0 * view.k; view.y = (r.height - (y1 - y0) * view.k) / 2 - y0 * view.k; apply();
-    });
+    // Cadrer : tout le schéma visible, au-dessus de la barre du bas (qui flotte sur le bas du schéma) ; à l'ouverture,
+    // par « Cadrer » et par la touche 0. Sans taille connue (page cachée), rien ne bouge.
+    const cadrer = () => {
+      const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return false;
+      const b = canvas.closest?.('.dr-plan')?.querySelector?.('.dr-bas')?.getBoundingClientRect?.(), bas = b?.height ? r.top + r.height - b.top + 8 : 0;
+      Object.assign(view, cadrage(wf.nodes, r.width, r.height, bas)); apply(); return true;
+    };
+    cadrerVue = cadrer;
+    requestAnimationFrame(() => { if (wf.nodes.length) cadrer(); });
+    // Pincer à deux doigts : zoomer (et glisser) autour du milieu des doigts. Écouté avant tous les autres gestes
+    // (phase de capture) : dès le deuxième doigt, plus aucun bloc ne glisse, aucun fil ne se tire, rien ne s'ouvre.
+    const doigts = new Map(); let pince = null;
+    const ecartDoigts = () => { const [a, b] = [...doigts.values()]; return [Math.hypot(a.x - b.x, a.y - b.y), [(a.x + b.x) / 2, (a.y + b.y) / 2]]; };
+    const ici = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const commencerPince = () => { const [d, m] = ecartDoigts(); pince = { v: { ...view }, d, m }; };
+    canvas.addEventListener('pointerdown', (e) => {
+      // (une souris ou un stylet, aucun doigt posé : le pincer d'avant est bien fini, ses gestes reviennent)
+      if (e.pointerType !== 'touch') { if (!doigts.size) { pince = null; pinceVue = false; } return; }
+      // (le premier doigt d'un geste neuf : on repart de zéro, même si un lâcher d'avant s'est perdu)
+      if (e.isPrimary || !doigts.size) { doigts.clear(); pince = null; pinceVue = false; }
+      doigts.set(e.pointerId, ici(e));
+      if (doigts.size === 2) { pinceVue = true; s = null; fermerMenu(); commencerPince(); }
+    }, true);
+    canvas.addEventListener('pointermove', (e) => {
+      if (!doigts.has(e.pointerId)) return;
+      doigts.set(e.pointerId, ici(e));
+      if (!pince || doigts.size < 2) return;
+      const [d, m] = ecartDoigts(); Object.assign(view, pincer(pince.v, pince.d, pince.m, d, m)); apply();
+    }, true);
+    // (le lâcher est écouté sur tout le document : un doigt levé hors du schéma, ou sur un bloc redessiné entre-temps, compte)
+    lacherDoigt = (e) => { if (!doigts.delete(e.pointerId)) return; if (doigts.size >= 2) commencerPince(); else pince = null; };
     // Un geste parti d'un fil fait aussi glisser le schéma, mais seulement au-delà de 6 px : en deçà, rien n'est
     // redessiné ni capturé, et le clic qui suit ouvre le menu du fil. Après un glissement, ce clic n'ouvre rien.
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.target !== canvas && !e.target.closest('svg')) return;
+      if (pince || (e.target !== canvas && !e.target.closest('svg'))) return;
       const fil = Boolean(e.target.closest('.dr-fil'));
       s = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, fil, id: e.pointerId };
       if (fil) return;
       canvas.setPointerCapture(e.pointerId); if (armed) { armed = null; draw(); }
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!s) return;
+      if (!s || pinceVue) return;
       if (Math.abs(e.clientX - s.x) + Math.abs(e.clientY - s.y) > 6 && !s.moved) { s.moved = true; if (s.fil) { fermerMenu(); canvas.setPointerCapture?.(s.id); } }
       if (s.fil && !s.moved) return;
       view.x = s.vx + e.clientX - s.x; view.y = s.vy + e.clientY - s.y; apply();
@@ -1552,12 +1658,15 @@
     let tap = null;
     canvas.addEventListener('pointerup', (e) => {
       glisse = Boolean(s?.fil && s.moved);
+      if (pinceVue) { s = null; tap = null; return; } // (la fin d'un pincer : ni toucher, ni double toucher)
       const t = s && !s.moved && !s.fil ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null; s = null;
       if (!t) { tap = null; return; }
       if (!estDoubleTouche(tap, t)) { tap = t; return; }
       tap = null; const r = canvas.getBoundingClientRect(); void ouvrirChoix({ a: pointSchema(t.x - r.left, t.y - r.top) });
     });
-    canvas.addEventListener('wheel', (e) => { e.preventDefault(); fermerMenu(); const r = canvas.getBoundingClientRect(); Object.assign(view, zoomer(view, e.deltaY < 0 ? 1.1 : 0.9, e.clientX - r.left, e.clientY - r.top)); apply(); }, { passive: false });
+    // La molette (sa réponse du 30/11 : « Déplacer le schéma ») : seule, elle fait glisser le schéma (Maj ou un pavé
+    // tactile : de côté) ; Ctrl + molette, et le pincer d'un pavé tactile (qui arrive ainsi), zoome autour du pointeur.
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); fermerMenu(); const r = canvas.getBoundingClientRect(); Object.assign(view, molette(view, e, e.clientX - r.left, e.clientY - r.top, r.height)); apply(); }, { passive: false });
     appliquerVue = apply; apply();
   }
   async function removeNode(name) {
@@ -1799,7 +1908,7 @@
     for (const b of avant) {
       const m = wf.nodes.find((x) => x.name === b), ia = infoAppli(m, applisListe), run = runDe(last, b);
       kids.push(el('h4', {}, ia && window.OdinLien?.icone ? window.OdinLien.icone(ia.a, 18) : null, b, el('small', { class: 'sub' }, ` · ${ia ? `${ia.a.nom} : ${ia.titre}` : cat(m.type)?.label ?? m.type}`)));
-      if (!run) { kids.push(p('Pas encore de données connues : lance « Tester » (en haut) pour voir ce que ce bloc rend.')); continue; }
+      if (!run) { kids.push(p('Pas encore de données connues : lance « Tester » (en bas du schéma) pour voir ce que ce bloc rend.')); continue; }
       if (run.error) { kids.push(p('Au dernier passage, ce bloc a échoué : aucune donnée.')); continue; }
       const vues = donneesVues(run.items);
       if (!vues.length) { kids.push(p('Au dernier passage, ce bloc n\'a rendu aucune donnée nommée.')); continue; }
@@ -1978,11 +2087,33 @@
     // (les blocs dessinés tenaient les objets d'avant : on redessine, sinon un geste après l'enregistrement serait perdu)
     wf = r.flow; dirty = false; enregistree = copie(r.flow); rebaser(); draw(); drawSide();
     // Elle vient d'être créée : le choix « Dossier » rejoint la barre tout de suite (sinon seulement à la réouverture).
-    if (neuve && wf.id && window.OdinTalosDossiers && !$('#v-flows .dr-bar .td-barre')) $('#drName')?.insertAdjacentElement('afterend', window.OdinTalosDossiers.barre(wf, () => wf)); const s = $('#drSt'); if (s) s.textContent = '✓ Enregistré.'; return true;
+    if (neuve && wf.id && window.OdinTalosDossiers && !$('#v-flows .dr-bar .td-barre')) $('#drName')?.insertAdjacentElement('afterend', window.OdinTalosDossiers.barre(wf, () => wf)); const s = $('#drSt'); if (s) s.textContent = '✓ Enregistré.'; echoBas(); return true;
   }
+  // (un essai part déjà : un deuxième appui, un double toucher sur « Tester », ne lance pas un deuxième passage)
+  let testEnCours = false;
   async function test(stopAfter) {
+    if (testEnCours) return;
+    testEnCours = true;
+    try { await testUneFois(stopAfter); } finally { testEnCours = false; echoBas(); }
+  }
+  /**
+   * Le message d'état (« Enregistré », « Test en cours… », le résultat) redit juste au-dessus de la barre du bas, 6 s :
+   * au téléphone, le message du haut est souvent hors de l'écran quand on appuie en bas. Le lecteur d'écran lit
+   * celui du haut (role="status") ; celui-ci est caché aux lecteurs d'écran et ne prend aucun clic.
+   */
+  let echoMinuteur = 0;
+  function echoBas() {
+    const plan = $('#v-flows .dr-plan'), t = $('#drSt')?.textContent ?? '';
+    if (!plan) return;
+    let e = plan.querySelector('.dr-bas-st');
+    if (!e) { e = el('div', { class: 'dr-bas-st', 'aria-hidden': 'true' }); plan.append(e); }
+    e.textContent = t; e.hidden = !t;
+    if (echoMinuteur && typeof clearTimeout === 'function') clearTimeout(echoMinuteur);
+    echoMinuteur = t && typeof setTimeout === 'function' ? setTimeout(() => { echoMinuteur = 0; e.hidden = true; }, 6000) : 0;
+  }
+  async function testUneFois(stopAfter) {
     if (!(await save())) return;
-    const s = $('#drSt'); if (s) s.textContent = 'Test en cours…';
+    const s = $('#drSt'); if (s) s.textContent = 'Test en cours…'; echoBas();
     // Ce qui part : l'automatisation enregistrée à l'instant. Elle peut changer (« Enregistrer ») ou une autre peut s'ouvrir
     // pendant le passage : le passage reste celui de CETTE automatisation, telle qu'elle a tourné.
     const id = wf.id, passe = copie(enregistree);
@@ -2029,12 +2160,15 @@
     dire(run.error ? `✗ « ${nom} » exécuté seul : erreur : ${run.error}` : `✓ « ${nom} » exécuté seul : ${run.count} élément(s)${e.tronque ? ' (à partir des 20 premiers éléments vus)' : ''}. Ses données sont disponibles pour les blocs suivants ; les blocs suivants n'ont pas tourné ; l'automatisation n'est ni enregistrée ni activée.`);
     draw(); drawSide(); elems.get(nom)?.focus?.();
   }
-  function init() { document.head.append(el('style', {}, css)); document.addEventListener('keydown', raccourci); }
+  function init() {
+    document.head.append(el('style', {}, css)); document.addEventListener('keydown', raccourci);
+    for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => lacherDoigt?.(e), true);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   window.OdinFlows = { open: () => { if (!wf && !ailleurs) openList(); }, edit: openFlow, liste: openList, prendre: () => { ailleurs = true; jeton++; fermerPassage(); wf = null; fermerChoix(); },
     logique: { NODE_W, PAS_X, PAS_Y, nomLibre, placeLibre, sortieDuPlus, modeChoix, blocFonction, blocSignal, blocOutil, poser, pasFleche, estDoubleTouche,
       appliDe, fonctionDe, infoAppli, lireEntree, champsDe, valeurChamp, ecrireEntree, manquants, remplacer, inserer, retirerLien, refusLien, blocSous, zoneToucher, styleSortie,
       decouper, assembler, exprDonnee, blocsAvant, donneesVues, etatDonnee, libelleChemin, nomValide, poserNote, renommerDans, suivreRenommage,
-      entreeSeul, ceQuAgit, pareilQuEnregistre, MOTS, bulleDe, passageDe, placeDonnees, texteElement, MAX_PASSAGE, zoneBulle, BULLE_G, dernierPassage, AGIT_TYPES: Object.keys(AGIT), copieDe, collerBloc, zoomer, MAX_HISTOIRE,
+      entreeSeul, ceQuAgit, pareilQuEnregistre, MOTS, bulleDe, passageDe, placeDonnees, texteElement, MAX_PASSAGE, zoneBulle, BULLE_G, dernierPassage, AGIT_TYPES: Object.keys(AGIT), copieDe, collerBloc, zoomer, molette, pincer, cadrage, ZOOM_MIN, ZOOM_MAX, ZOOM_PAS, MAX_HISTOIRE,
       milieuLien, SORTIES_NOMMEES, TYPE_FILTRE, ROND, ANNEAU, ICONE_ROND, HAUT_BLOC, HAUT_TESTE, ECHELLE_Y, PLUS_D, PLUS_X, ZONE_PLUS, SORTIE_X, ENTREE_X, PORT_D, ECART_SORTIES, yDessin, yEnregistre, departLien, arriveeLien, zonesBloc } };
 })();
