@@ -22,6 +22,7 @@ import { accueilSeulement, admiseALaMaison, droitDeVoir, sorteDe, sortesPosables
 import { ACCUEIL_RECU, CODES_PAGES, PAGE_AUJOURDHUI, type CodePage } from '../widgets/aujourdhui.ts';
 import { actionsOuvertures, lecteurDe, ouverturesGardees } from '../widgets/ouvertures.ts';
 import { ADRESSE_MAX, adressesRefusees, retraitRefuse, toucherNet, toucherServi, type Toucher } from '../widgets/regler.ts';
+import { brancherPlan } from '../maison3d/base.ts';
 
 const s = (v: unknown) => String(v ?? '');
 export const THEMES: Record<string, { label: string; dark: boolean }> = {
@@ -704,6 +705,8 @@ const avecAnimation = (ctx: ModCtx, l: Layout): Layout & { animation?: Animation
 
 export const gladsheim: Module = {
   id: 'gladsheim', name: 'Hestia', family: 'Maison',
+  // Le plan de la maison en 3D (lot 54, sa réponse du 30/11 : « Base d'Alexandrie ») : rangé dans HESTIA_ODIN dès que la base est prête.
+  start(ctx) { brancherPlan(ctx.home, ctx.dir); },
   what: 'La maison en un écran, pour tablette murale, téléphone, ordinateur et Home Assistant : appareils, scènes, météo, état de toutes tes applis, tes boutons, onze thèmes, et la mascotte qui joue et obéit.',
   does: ['écran plein format à onze thèmes (verre, bleu nuit, braise, acier, tablette murale, crépuscule, classique, violet, aurore, lagon, clair)', 'pièces et appareils de toutes tes box (Midgard) : lumières (intensité), volets, clim (+/−), serrures (glisser pour ouvrir, avec ton accord), lecteurs', 'scènes d\'un geste', 'météo du lieu choisi (heure par heure, 7 jours, lever et coucher du soleil)', 'l\'état de toutes tes applis (alertes, chiffres clés), un clic pour ouvrir', 'tes boutons vers n\'importe quelle action d\'une appli : bloquer quelqu\'un, VPN, accès réseau, informations, mises à jour…', 'la mascotte se promène, joue à la balle, donne la météo, l\'heure, les alertes, et fait ce que tu lui dis (mêmes droits et mêmes validations que partout dans Odin)', 'clés de tablette (lien à poser sur une tablette ou dans Home Assistant), droits « maison » ou « complet », retirables', 'dans Home Assistant : un tableau de bord « page web » prêt à coller'],
   from: ['Home Assistant', 'Mushroom', 'Bubble Card', 'Homepage', 'Dashy', 'Homarr'], upstream: ['home-assistant/frontend', 'piitaya/lovelace-mushroom', 'gethomepage/homepage', 'Lissy93/dashy', 'homarr-labs/homarr'],

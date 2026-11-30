@@ -30,6 +30,7 @@ const CHANTIER = [
   /^src\/web\/pages\/(themes|accueil|widgets|maison)-[^/]*\.js$/,
   /^src\/web\/pages\/menu-ecrans\.js$/,
   /^src\/valhalla\/widgets\//,
+  /^src\/valhalla\/maison3d\//,
   /^src\/web\/widgets-api\.ts$/,
   /^test\/(themes-|accueil-|widgets-|maison-|menus-|menu-ordre|barre-bas|fenetre-grille|talos-editeur-cercles|talos-editeur-bulles|talos-editeur-liaisons)[^/]*$/,
 ];
@@ -50,6 +51,7 @@ function fichiersDuChantier(racine: string): string[] {
   };
   marcher(join(racine, 'src', 'web'));
   marcher(join(racine, 'src', 'valhalla', 'widgets'));
+  marcher(join(racine, 'src', 'valhalla', 'maison3d'));
   marcher(join(racine, 'test'));
   return [...new Set(out)].sort();
 }

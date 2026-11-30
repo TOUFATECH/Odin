@@ -26,10 +26,10 @@ before(async () => {
   assert.equal((await va.act('gjoll', 'ajouter', { nom: 'Téléphone 1', dns_odin: false, montrer: false })).ok, true);
   const f = await va.act('gladsheim', 'regler_fenetre', { fenetre: JSON.stringify({ pages: [{ id: 'a1b2c3d4', name: 'Maison', maison: true, widgets: [
     { id: QR, kind: 'bouton', w: 1, module: 'gjoll', action: 'qr', label: 'QR', input: { nom: 'Téléphone 1' } },
-    { id: BLOQUER, kind: 'bouton', w: 1, module: 'vidarr', action: 'bloquer', label: 'Bloquer', input: { domaine: 'cle.example.com' } },
+    { id: BLOQUER, kind: 'bouton', w: 1, module: 'vidarr', action: 'bloquer', label: 'Bloquer', input: { domaine: 'cle.example.org' } },
   ] }] }) });
   assert.equal(f.ok, true, f.text);
-  tuile = ((await va.act('gladsheim', 'bouton', { appli: 'vidarr', action: 'bloquer', reglages: 'domaine=tuile.example.com', nom: 'Bloquer tuile' })).data as { id: string }).id;
+  tuile = ((await va.act('gladsheim', 'bouton', { appli: 'vidarr', action: 'bloquer', reglages: 'domaine=tuile.example.org', nom: 'Bloquer tuile' })).data as { id: string }).id;
   cleMaison = ((await va.act('gladsheim', 'cle_tablette', { nom: 'Tablette entrée', droits: 'maison' })).data as { key: string }).key;
   cleComplet = ((await va.act('gladsheim', 'cle_tablette', { nom: 'Tablette salon', droits: 'complet' })).data as { key: string }).key;
   const ot = await va.act('gladsheim', 'membre', { nom: 'Proche D', adresse: 'https://odin.example.org' });
@@ -68,7 +68,7 @@ test('la clé d\'accès avec une clé de tablette « maison » : les droits de l
   const r = await v.json('/api/maison/etat', undefined, { ...cle, 'x-odin-maison': cleMaison });
   assert.equal(r.status, 200); assert.equal(r.body.rights, 'maison');
   const b = await v.json('/api/maison/fenetre', { id: BLOQUER }, { ...cle, 'x-odin-maison': cleMaison });
-  assert.notEqual(b.body.ok, true, JSON.stringify(b.body)); assert.doesNotMatch(reseau(), /cle\.example\.com/);
+  assert.notEqual(b.body.ok, true, JSON.stringify(b.body)); assert.doesNotMatch(reseau(), /cle\.example\.org/);
 });
 
 test('OwnTracks : ses identifiants marchent toujours, la clé d\'accès n\'y vaut rien', async () => {
@@ -95,7 +95,7 @@ test('contrôle : la session du propriétaire garde tout, et la clé d\'accès m
   assert.equal(e.status, 200); assert.equal(e.body.rights, 'complet');
   assert.equal((await v.json('/api/maison/dire', { texte: 'raconte-moi ma journée' })).body.text, MARQUE);
   const b = await v.json('/api/maison/fenetre', { id: BLOQUER });
-  assert.equal(b.body.ok, true, JSON.stringify(b.body)); assert.match(reseau(), /cle\.example\.com/);
-  assert.equal((await v.json('/api/valhalla/act', { module: 'vidarr', action: 'autoriser', input: { domaine: 'cle.example.com' } })).body.ok, true);
+  assert.equal(b.body.ok, true, JSON.stringify(b.body)); assert.match(reseau(), /cle\.example\.org/);
+  assert.equal((await v.json('/api/valhalla/act', { module: 'vidarr', action: 'autoriser', input: { domaine: 'cle.example.org' } })).body.ok, true);
   assert.equal((await fetch(`${v.url}/api/state`, { headers: cle })).status, 200, 'la clé d\'accès lit toujours l\'état d\'Odin');
 });

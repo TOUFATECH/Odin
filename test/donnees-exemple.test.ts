@@ -52,6 +52,7 @@ const CHANTIER = [
   /^src\/web\/pages\/(themes|accueil|widgets|maison)-[^/]*\.js$/,
   /^src\/web\/pages\/menu-ecrans\.js$/,
   /^src\/valhalla\/widgets\//,
+  /^src\/valhalla\/maison3d\//,
   /^src\/web\/widgets-api\.ts$/,
   /^test\/(themes-|accueil-|widgets-|maison-|menus-|menu-ordre|barre-bas|fenetre-grille|talos-editeur-cercles|talos-editeur-bulles|talos-editeur-liaisons)[^/]*$/,
 ];

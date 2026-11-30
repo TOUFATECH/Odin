@@ -102,7 +102,7 @@ export const INVENTAIRE: Record<string, Rangement[]> = {
   fensalir: [REG],
   // Accès
   ratatoskr: [REG],
-  gladsheim: [R('positions par jour (positions.json), tuiles de carte', 'a-faire')],
+  gladsheim: [B('plan de la maison en 3D (chiffré, trois dernières versions) — base HESTIA_ODIN, copie de secours en fichier chiffré', ['maison3d.plans']), R('positions par jour (positions.json), tuiles de carte', 'a-faire')],
   gna: [R('choix et positions (choix.json)', 'a-faire')],
   // Maison
   himinbjorg: [R('enregistrements des caméras', 'binaire'), REG],
