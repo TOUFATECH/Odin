@@ -299,6 +299,29 @@ test('page des thèmes : à l\'écran étroit, deux colonnes et des familles qui
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{[^@]*button\.thc[^}]*transition:none/);
 });
 
+test('page des thèmes : sur un grand écran, seule la rubrique Apparence s\'élargit (5 colonnes à 1280 px) ; ses anciens boutons font 44 px', async () => {
+  const p = page({ mode: 'fixe', theme: 'glace' });
+  await attendre();
+  const css = p.styles.map((s) => s.textContent).join('');
+  const UI = lire('src/web/ui.html');
+  // Les autres rubriques gardent la largeur commune de Réglages.
+  assert.match(UI, /\.sgrid\{max-width:820px;width:100%\}/, 'la largeur commune des rubriques ne change pas');
+  // La règle ne vise que la grille quand la carte Apparence est la rubrique montrée, hors de toute règle d'écran étroit.
+  const regle = '#v-settings .sgrid:has(>.card[data-sec="apparence"]:not([hidden])){max-width:none}';
+  assert.ok(css.includes(regle), 'la rubrique Apparence prend toute la largeur');
+  const etroit = /@media \(max-width:600px\)\{(.*?\})\}/.exec(css)?.[1] ?? '';
+  assert.ok(!etroit.includes('sgrid'), 'au téléphone, rien ne change');
+  assert.equal(css.split('.sgrid').length - 1, 1, 'aucune autre règle ne touche la grille des rubriques');
+  // À 1280 px : barre de côté repliée (64 px), marges de la page (2 × 28 px), bord et marge de la carte (2 × 19 px) ;
+  // des cartes d'au moins 210 px, 14 px entre elles : 5 colonnes (comme la maquette), 3 avec les 820 px communs.
+  const min = Number(/#themeGrid \.tgrid\{[^}]*minmax\((\d+)px,1fr\)/.exec(css)?.[1]), ecart = Number(/#themeGrid \.tgrid\{[^}]*gap:(\d+)px/.exec(css)?.[1]);
+  const colonnes = (large: number) => Math.floor((large - 2 * 19 + ecart) / (min + ecart));
+  assert.equal(colonnes(1280 - 64 - 2 * 28), 5);
+  assert.equal(colonnes(820), 3);
+  // Les anciens réglages Valhalla de la carte (Auto, Clair, Sombre… et leurs boutons) : une cible de 44 px.
+  assert.ok(css.includes('article.card[data-sec="apparence"] .seg button,article.card[data-sec="apparence"] .btn{min-height:44px}'));
+});
+
 // ------------------------------------------------------------------ relecture : quand Odin ne suit pas
 
 test('page des thèmes : Odin injoignable, le choix marqué tout de suite est retiré (cartes, ligne d\'état et thème affiché)', async () => {

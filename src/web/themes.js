@@ -667,6 +667,9 @@ ${CADRES_ACCUEIL}{${VERRE};${FLOU}${tons}}
     + '#themeGrid button[aria-pressed=true]{outline:3px solid var(--accent-texte,var(--accent));outline-offset:2px}'
     + '#themeGrid .thc[aria-pressed=true] .pv::after{content:"✓";position:absolute;right:8px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:14px;font-weight:700}'
     + '#themeGrid button.thc:focus-visible,#themeGrid .tfold:focus-visible{outline:3px solid var(--ink);outline-offset:2px}'
+    // Grand écran : la seule rubrique Apparence prend toute la largeur (5 colonnes de thèmes à 1280 px, comme la maquette) ;
+    // les autres rubriques gardent leurs 820 px. Ses anciens boutons (Auto, Clair, Sombre…) ont 44 px de haut pour le doigt.
+    + '#v-settings .sgrid:has(>.card[data-sec="apparence"]:not([hidden])){max-width:none}article.card[data-sec="apparence"] .seg button,article.card[data-sec="apparence"] .btn{min-height:44px}'
     + '.tauto{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}#themeAuto{min-height:44px}#themeTitre{flex-basis:100%;margin:10px 0 0;font-size:18px;font-weight:700}#themeIntro{flex-basis:100%}'
     // L'interrupteur « selon son humeur » : toute la ligne (44 px) se touche ; Espace le bascule au clavier.
     + '.thum{display:flex;align-items:center;gap:12px;min-height:44px;margin:6px 0 0;cursor:pointer;font-weight:600}'
