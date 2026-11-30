@@ -131,7 +131,9 @@ const MARQUEES = ['raccourcis', 'alertes_liste', 'sante_disques', 'stockage',
   // les courbes : ses relevés gardés disent quand la maison vit, au propriétaire seul
   'maison_conso_jour', 'maison_energie_semaine',
   // Vénus : ce qu'il regarde et ce qu'il a dans sa bibliothèque (vie privée), au propriétaire seul
-  'venus_nouveaux', 'venus_en_cours', 'venus_lecteurs'];
+  'venus_nouveaux', 'venus_en_cours', 'venus_lecteurs',
+  // la maison 3D (lot 57) : le plan de sa maison, au propriétaire et aux membres, jamais sur un écran au mur
+  'maison_3d'];
 /** La règle d'avant, sans la marque : ce qu'elle admettait, pour prouver que la marque ne fait que refuser. */
 const avantMarque = (s: SorteWidget) => !s.accueilSeul && (s.public ?? 'proprietaire') !== 'proprietaire';
 test('l\'écran de la maison : la marque « jamais sur l\'écran de la maison » est lue par la règle unique ; elle ne fait que refuser', () => {

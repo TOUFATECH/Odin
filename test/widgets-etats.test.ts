@@ -190,6 +190,8 @@ test('sur un Odin neuf, chaque sorte rend « vide » ou « source_absente », ja
       // Vénus : pas démarrée dans cet essai (« source_absente ») ; démarrée sans film ni reprise, « vide » ; « Lecteurs
       // vidéo » : « source_absente » toujours (Odin ne voit pas encore ses écrans)
       venus_nouveaux: W('venus_nouveaux'), venus_en_cours: W('venus_en_cours'), venus_lecteurs: W('venus_lecteurs'),
+      // la maison 3D (lot 57) : un Odin neuf n'a aucun plan dessiné (« vide »), jamais une maison d'exemple
+      maison_3d: W('maison_3d'),
     };
     assert.deepEqual(Object.keys(une).sort(), SORTES.map((x) => x.id).sort(), 'toutes les sortes déclarées');
     for (const w of Object.values(une)) await neuf(w);

@@ -30,9 +30,10 @@ const PRIVEES = SORTES.filter((s) => s.applis !== 'choisie' && s.applis.some((a)
 /**
  * Les sortes marquées « jamais sur l'écran de la maison », nommées ICI en toutes lettres (pas lues sur la marque, sinon
  * l'essai se vérifierait lui-même) : les raccourcis d'applis (ils ne valent que sur l'accueil), et, par prudence, la
- * santé des disques et le stockage (un écran au mur montrerait les noms de ses disques et de ses partages).
+ * santé des disques et le stockage (un écran au mur montrerait les noms de ses disques et de ses partages) ; le plan de
+ * la maison 3D (lot 57 : lu par le propriétaire et les membres, jamais par une tablette ni sur un écran au mur).
  */
-const MARQUEES = ['raccourcis', 'sante_disques', 'stockage'];
+const MARQUEES = ['raccourcis', 'sante_disques', 'stockage', 'maison_3d'];
 /** Tout ce qui ne va jamais sur l'écran de la maison, à personne. */
 const JAMAIS = [...new Set([...ACCUEIL, ...SEUL, ...PRIVEES, ...MARQUEES])];
 

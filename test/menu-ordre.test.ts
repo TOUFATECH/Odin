@@ -1,8 +1,8 @@
-// Le menu de gauche dans l'ordre de la maquette validée « Accueil » (lot 20) : Accueil, Home Assistant, Applis,
-// Discussion, Cerveau, Thèmes, le réseau (« Maison »), « Plus », Réglages. Rien n'est perdu : chaque page d'avant
-// garde son entrée et son identifiant. « Thèmes » est un raccourci vers Réglages → Apparence, sans data-view : la
-// connaissance de soi d'Odin garde « Réglages » pour nom de la page des réglages. « Maison 3D » et « Humeurs »
-// n'arrivent que le jour où leur page existe.
+// Le menu de gauche dans l'ordre de la maquette validée « Accueil » (lot 20) : Accueil, Home Assistant, Maison 3D
+// (lot 57), Applis, Discussion, Cerveau, Thèmes, le réseau (« Maison »), « Plus », Réglages. Rien n'est perdu : chaque
+// page d'avant garde son entrée et son identifiant. « Thèmes » est un raccourci vers Réglages → Apparence, sans
+// data-view : la connaissance de soi d'Odin garde « Réglages » pour nom de la page des réglages. « Maison 3D » ouvre la
+// visite de la maison 3D (une fenêtre, sans data-view non plus) ; « Humeurs » n'arrive que le jour où sa page existe.
 //
 // ui.html est lu comme du texte ; le geste de « Thèmes » est rejoué avec de fausses fonctions.
 import assert from 'node:assert/strict';
@@ -33,9 +33,9 @@ function premierNiveau(): { libelle: string; vue: string | null; balise: string 
   return out;
 }
 
-test('le menu suit l\'ordre de la maquette : Accueil, Home Assistant, Applis, Discussion, Cerveau, Thèmes, le réseau, Plus, Réglages', () => {
-  assert.deepEqual(premierNiveau().map((e) => e.libelle), ['Accueil', 'Home Assistant', 'Applis', 'Discussion', 'Cerveau', 'Thèmes', 'Maison', 'Plus', 'Réglages']);
-  assert.deepEqual(premierNiveau().map((e) => e.vue), ['home', 'maison', 'apps', 'chat', 'brain', null, 'net', null, 'settings']);
+test('le menu suit l\'ordre de la maquette : Accueil, Home Assistant, Maison 3D, Applis, Discussion, Cerveau, Thèmes, le réseau, Plus, Réglages', () => {
+  assert.deepEqual(premierNiveau().map((e) => e.libelle), ['Accueil', 'Home Assistant', 'Maison 3D', 'Applis', 'Discussion', 'Cerveau', 'Thèmes', 'Maison', 'Plus', 'Réglages']);
+  assert.deepEqual(premierNiveau().map((e) => e.vue), ['home', 'maison', null, 'apps', 'chat', 'brain', null, 'net', null, 'settings']);
 });
 
 test('rien n\'est perdu : chaque page d\'avant garde son entrée et son identifiant, une seule fois', () => {
@@ -116,9 +116,10 @@ test('la palette (Ctrl K) trouve « Thèmes », avec le nom du menu, seulement s
   assert.doesNotMatch(src, /'Thèmes'/, 'aucun libellé de plus : celui du menu');
 });
 
-test('« Maison 3D » et « Humeurs » attendent leur page ; le menu replié reste la colonne d\'icônes', () => {
+test('« Maison 3D » ouvre la visite (lot 57), « Humeurs » attend sa page ; le menu replié reste la colonne d\'icônes', () => {
   const libelles = premierNiveau().map((e) => e.libelle);
-  if (!/id="v-maison3d"/.test(UI)) assert.ok(!libelles.includes('Maison 3D'));
+  // « Maison 3D » : un bouton sans data-view, caché tant que la page ne sait pas que qui regarde a Hestia (pages/maison-3d.js).
+  assert.match(premierNiveau().find((e) => e.libelle === 'Maison 3D')!.balise, /^<button class="tab" type="button" id="navMaison3d" aria-haspopup="dialog" hidden>/);
   if (!/id="v-humeurs"/.test(UI)) assert.ok(!libelles.includes('Humeurs'));
   // Chaque entrée du premier niveau a son icône (la colonne repliée n'affiche qu'elles).
   for (const e of premierNiveau()) assert.match(e.balise, /<svg/, `${e.libelle} a une icône`);

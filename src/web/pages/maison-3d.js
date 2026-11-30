@@ -1302,7 +1302,9 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     document.addEventListener('visibilitychange', visibilite);
     const taille = typeof ResizeObserver === 'function' ? new ResizeObserver(() => demander()) : null; taille?.observe(zone);
     remplir(el('p', { class: 'm3-mut', role: 'status' }, MOTS.charge));
-    void charger(true).then(relire);
+    // Ouverte par « Dessiner ma maison » (le petit widget, lot 57) : l'aménagement s'ouvre tout de suite, au propriétaire
+    // seul (entrerPlan le redemande ; un membre ou un plan illisible restent sur la visite).
+    void charger(true).then(() => { if (o.amenager === true && !detruit && donnees?.etat === 'vide') entrerPlan(); relire(); });
     return {
       racine,
       detruire() { detruit = true; cancelAnimationFrame(image); cancelAnimationFrame(anim); clearInterval(minuterie); document.removeEventListener('visibilitychange', visibilite); W.removeEventListener('beforeunload', avantDepart); taille?.disconnect(); gl?.liberer(); gl = null; },
@@ -1314,8 +1316,11 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     };
   }
 
-  /** Ouvre la visite en plein écran, dans une fenêtre (Échap ou « Fermer » la referme ; le focus revient au bouton). */
-  function ouvrir(depuis) {
+  /**
+   * Ouvre la visite en plein écran, dans une fenêtre (Échap ou « Fermer » la referme ; le focus revient au bouton).
+   * `opts.amenager` : sur un plan vide, l'aménagement s'ouvre tout de suite (« Dessiner ma maison » du petit widget).
+   */
+  function ouvrir(depuis, opts = {}) {
     poserStyle();
     const d = el('dialog', { class: 'm3-fen', 'aria-label': MOTS.titre });
     let vue = null;
@@ -1330,12 +1335,12 @@ dialog.m3-fen .m3{height:100%;min-height:0}
     d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && vue?.amenage?.()) { e.preventDefault(); e.stopPropagation(); vue.echap(); } }, true);
     d.addEventListener('cancel', (e) => { if (vue?.retenir?.()) e.preventDefault(); });
     document.body.append(d); d.showModal();
-    vue = monter(d, { fermer });
+    vue = monter(d, { fermer, amenager: opts && opts.amenager === true });
     setTimeout(() => d.querySelector('.m3-scene')?.focus(), 0);
     return d;
   }
 
-  W.OdinMaison3D = { MOTS, ouvrir, monter, construire, opens, bornes, nomPiece, texteEtat, mesure: null };
+  W.OdinMaison3D = { MOTS, ouvrir, monter, construire, opens, bornes, nomPiece, texteEtat, mesure: null, sols: Object.freeze({ ...SOLS }), menu: { montrer: montrerMenu } };
 
   // Le lien depuis la page de Hestia (en attendant l'entrée « Maison 3D » des menus, lot 57). La page de Hestia reste
   // la page générique (la fonction rend false) : seul ce lien s'y ajoute, en tête.
@@ -1347,5 +1352,44 @@ dialog.m3-fen .m3{height:100%;min-height:0}
       host.append(el('section', { class: 'm3-lien', 'aria-label': MOTS.lienTitre }, icone(ICONES.maison), el('div', {}, el('b', {}, MOTS.lienTitre), el('span', { class: 'm3-mut' }, MOTS.lienTexte)), b));
       return false;
     };
+  }
+
+  // ---------------------------------------------------------------- l'entrée « Maison 3D » du menu (lot 57)
+  // L'entrée est écrite dans ui.html (#navMaison3d, cachée au départ, juste après « Home Assistant », comme la maquette :
+  // Aujourd'hui, Maison, Maison 3D, Applis…). Elle ouvre la visite. Elle ne se montre qu'à qui peut lire le plan : le
+  // propriétaire, ou un membre qui a le droit sur Hestia — la liste des applis de qui regarde (déjà réduite à ses droits
+  // par le serveur) contient Hestia. Le serveur décide de toute façon (la route du plan refuse les autres). Au téléphone,
+  // elle est dans « Plus » (la barre du bas reste celle de sa réponse du 23/11). Rien n'est touché au chargement de ce
+  // fichier, sauf écouter la page ; l'écran de la maison (/maison) ne charge pas ce fichier.
+  /** Montrer l'entrée ? Seulement si la liste des applis de qui regarde contient Hestia. Pur. */
+  function montrerMenu(applis) { return Array.isArray(applis) && applis.some((m) => (typeof m === 'string' ? m : m && m.id) === 'gladsheim'); }
+  if (typeof document !== 'undefined' && typeof W.addEventListener === 'function') {
+    let applis = null, demande = null, reessai = 0, branche = false;
+    const entree = () => document.getElementById('navMaison3d');
+    const peindre = () => { const e = entree(); if (e) e.hidden = !montrerMenu(applis); };
+    const brancher = () => {
+      const e = entree(); if (!e || branche) return;
+      branche = true;
+      e.addEventListener('click', () => {
+        if (e.hidden) return;
+        // Au téléphone, la feuille du menu a pu se refermer pendant la visite : le focus revient alors à « Plus ».
+        const d = ouvrir(e);
+        d.addEventListener('close', () => setTimeout(() => {
+          const plus = document.getElementById('moreBtn'), feuille = document.getElementById('sideNav');
+          if (plus && plus.getClientRects().length && !(feuille && feuille.classList.contains('open'))) plus.focus();
+        }, 0));
+      });
+    };
+    const lireApplis = () => {
+      if (applis || demande || Date.now() < reessai) return;
+      demande = fetch('/api/valhalla/catalog', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { if (j && j.ok && Array.isArray(j.modules)) applis = j.modules; })
+        .catch(() => { /* liste illisible : l'entrée reste cachée */ })
+        .finally(() => { demande = null; if (!applis) reessai = Date.now() + 30_000; brancher(); peindre(); });
+    };
+    // L'état arrive après chaque /api/state (comme pages/menu-ecrans.js) ; la liste n'est lue qu'une fois.
+    W.addEventListener('odin:etat', () => { brancher(); if (applis) peindre(); else lireApplis(); });
+    W.addEventListener('load', () => { brancher(); lireApplis(); });
   }
 })();

@@ -30,6 +30,7 @@ import { conversationsBranchees } from './medias.ts';
 import { lectureVenusGardee } from './medias-venus.ts';
 import { magasinVenus } from '../venus/base.ts';
 import { lectureReleves } from './maison-courbes.ts';
+import { lirePlan } from '../maison3d/plan.ts';
 
 const s = (v: unknown) => String(v ?? '');
 
@@ -194,5 +195,8 @@ export function sourceOdin(v: Valhalla, maintenant: () => number = Date.now): So
     // Ses relevés gardés de la maison (maison-courbes.ts), une lecture par demande, au fuseau d'Odin : appelée seulement pour
     // le propriétaire sur son accueil (la règle de maison-courbes.ts, vérifiée avant).
     relevesMaison: () => (releves ??= (v.metrics ? lectureReleves(v.metrics, fuseauOdin(s(v.ctx('gladsheim').settings.fuseau)), maintenant) : undefined)),
+    // Le plan de la maison 3D (maison3d/widget.ts), lu là où sa visite le lit (le dossier de Hestia) : seulement si Hestia
+    // est là et activée ; le droit de le lire est demandé par le widget AVANT d'appeler (droitSurPlan, planPour).
+    planMaison: () => { if (!appli('gladsheim')) return undefined; const g = v.ctx('gladsheim'); return lirePlan(g.home, g.dir); },
   };
 }

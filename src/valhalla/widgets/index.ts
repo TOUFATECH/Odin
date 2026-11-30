@@ -21,13 +21,15 @@ import { SORTES_MEDIAS } from './medias.ts';
 import { SORTES_MEDIAS_VENUS } from './medias-venus.ts';
 import { SORTES_MAISON_PRESENCE } from './maison-presence.ts';
 import { SORTES_MAISON_COURBES } from './maison-courbes.ts';
+// Le petit widget « Maison 3D » (lot 57) : rangé avec la maison 3D, dont il lit le plan par la même règle que la visite.
+import { SORTES_MAISON_3D } from '../maison3d/widget.ts';
 import type { EtatWidget, Famille, Lecteur, Public, SourceWidget, SorteWidget } from './sorte.ts';
 
 export type { EtatWidget, Famille, Lecteur, Public, Qui, Ecran, SourceWidget, SorteWidget } from './sorte.ts';
 export { ETATS } from './sorte.ts';
 
 /** Toutes les sortes, famille par famille. */
-export const SORTES = [...SORTES_INFOS, ...SORTES_ODIN, ...SORTES_MAISON, ...SORTES_MAISON_ENSEMBLE, ...SORTES_MAISON_APPAREILS, ...SORTES_MAISON_SECURITE, ...SORTES_AUJOURDHUI, ...SORTES_VEILLE, ...SORTES_LISTES, ...SORTES_APPLIS, ...SORTES_AUTOMATISATIONS, ...SORTES_SANTE, ...SORTES_STOCKAGE, ...SORTES_RESEAU, ...SORTES_PAROLE, ...SORTES_MEDIAS, ...SORTES_MEDIAS_VENUS, ...SORTES_MAISON_PRESENCE, ...SORTES_MAISON_COURBES] as const;
+export const SORTES = [...SORTES_INFOS, ...SORTES_ODIN, ...SORTES_MAISON, ...SORTES_MAISON_ENSEMBLE, ...SORTES_MAISON_APPAREILS, ...SORTES_MAISON_SECURITE, ...SORTES_AUJOURDHUI, ...SORTES_VEILLE, ...SORTES_LISTES, ...SORTES_APPLIS, ...SORTES_AUTOMATISATIONS, ...SORTES_SANTE, ...SORTES_STOCKAGE, ...SORTES_RESEAU, ...SORTES_PAROLE, ...SORTES_MEDIAS, ...SORTES_MEDIAS_VENUS, ...SORTES_MAISON_PRESENCE, ...SORTES_MAISON_COURBES, ...SORTES_MAISON_3D] as const;
 type Sorte = (typeof SORTES)[number];
 /** Les identifiants des sortes que cleanLayout accepte aujourd'hui (l'écran sait les dessiner). */
 export type IdSortePosable = Extract<Sorte, { posable: true }>['id'];

@@ -217,6 +217,12 @@ export interface SourceWidget {
    * AVANT d'appeler). Rien (undefined) : le magasin n'est pas là. Absente : pas lue.
    */
   relevesMaison?(): RelevesMaison | undefined;
+  /**
+   * Le plan de la maison 3D tel que Hestia le garde (src/valhalla/maison3d/plan.ts, lirePlan), pour le petit widget
+   * « Maison 3D » (maison3d/widget.ts), qui demande le droit AVANT de l'appeler et ne sert que planPour(…) réduit.
+   * Rien (undefined) : Hestia n'est pas là, ou est désactivée. Absente : pas lue.
+   */
+  planMaison?(): import('../maison3d/plan.ts').LecturePlan | undefined;
 }
 
 /**
