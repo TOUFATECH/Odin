@@ -8,6 +8,7 @@ import type { ActionResult, ModCtx } from '../types.ts';
 import { dirPoidsSons } from './base.ts';
 import { codeErreur, modeleSonsLocal, oreille, texteErreur } from './bande-son.ts';
 import { rangerAnalyse, shaFichierFlux } from './magasin.ts';
+import { cleVideos, lirePlage, tailleClaire } from '../himinbjorg/coffre-video.ts';
 
 export const HONNETE_MATERIEL = 'codé, pas encore essayé sur du vrai matériel';
 export const MIN_PAS = 3;
@@ -28,6 +29,8 @@ const dernieres = new Map<string, number>();
 /** (essais) oublie l'anti-rafale. */
 export function oublierAntiRafale(): void { dernieres.clear(); }
 
+/** Un clip chiffré est déchiffré en mémoire pour être écouté : pas au-delà de cette taille. */
+const CLIP_CHIFFRE_MAX = 200 * 1024 * 1024;
 const pct = (x: number) => `${Math.round(Math.max(0, Math.min(1, x)) * 100)} %`;
 
 /** L'action « ecouter_clip » : appelée par le réflexe, jamais par des mots. */
@@ -45,9 +48,20 @@ export async function ecouterClip(ctx: ModCtx, i: Record<string, unknown>, prive
   if (!modele) return { text: `${camera} : modèle de sons : pas téléchargé (22 Mo, Apache-2.0) — rien n'est écouté.`, data: { pret: false } };
   // La voie des clips (sons seuls, 2 minutes au plus) : une alerte n'attend pas derrière un long son déposé.
   const opts: OptionsAnalyse & { priorite: 'clip' } = { sonsSeuls: true, ecouter: null, demander: null, modele, avecEmpreinte: false, maxSec: 120, priorite: 'clip' };
+  // Cyclope range ses clips chiffrés (« ….mp4.cys ») : le clip est déchiffré en mémoire, avec la clé des vidéos de Cyclope,
+  // et donné à l'oreille en octets. Un ancien clip, encore en clair, se lit tel quel. 200 Mo au plus en mémoire.
+  let source: { fichier: string } | { octets: Uint8Array; nom: string } = { fichier: reel };
+  if (reel.endsWith('.cys')) {
+    try {
+      const taille = tailleClaire(reel);
+      if (taille > CLIP_CHIFFRE_MAX) return { ok: false, text: `${camera} : clip trop gros pour être écouté (${Math.round(taille / 1e6)} Mo).` };
+      source = { octets: Buffer.concat([...lirePlage(reel, cleVideos(ctx.home, join(dirname(ctx.dir), 'himinbjorg')), 0, taille - 1)]), nom: basename(reel).slice(0, -4) };
+      opts.dossierTemp = join(ctx.dir, 'tmp');
+    } catch { return { ok: false, text: `${camera} : ce clip ne se relit pas (abîmé, ou la clé des vidéos manque).` }; }
+  }
   let r;
   for (let essai = 0; ; essai++) {
-    try { r = await or.analyserSon({ fichier: reel }, opts); break; }
+    try { r = await or.analyserSon(source, opts); break; }
     catch (e) {
       if (codeErreur(e) === 'occupe' && essai < 1) { await new Promise((ok) => setTimeout(ok, ATTENTE_OCCUPE_MS)); continue; }
       // Jamais perdu en silence : le propriétaire sait qu'un clip n'a pas été écouté.

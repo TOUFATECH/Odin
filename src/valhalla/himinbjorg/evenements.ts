@@ -30,6 +30,8 @@ export interface Evenement {
   clip?: string;
   /** vu par le propriétaire */
   vu: boolean;
+  /** ce qui a bougé, quand le modèle de vision d'Odin l'aura dit (vision.ts) ; absent : « mouvement », non reconnu */
+  sorte?: 'personne' | 'animal' | 'vehicule';
 }
 
 export const FICHIER = 'evenements.odc';
@@ -92,7 +94,7 @@ export function lireEvenements(l: Lieu): Evenement[] {
     // Relu : une lecture ratée plus tôt ne le condamne plus.
     illisible.delete(f);
     const a = JSON.parse(t) as unknown[];
-    return (Array.isArray(a) ? a.filter(valide) : []).map((e) => ({ ...e, zones: e.zones.map(String), vu: e.vu === true, surveille: e.surveille === true, part: Number(e.part) || 0 })).sort((a, b) => b.at.localeCompare(a.at));
+    return (Array.isArray(a) ? a.filter(valide) : []).map((e) => ({ ...e, zones: e.zones.map(String), vu: e.vu === true, surveille: e.surveille === true, part: Number(e.part) || 0, sorte: (['personne', 'animal', 'vehicule'] as const).find((x) => x === e.sorte) })).sort((a, b) => b.at.localeCompare(a.at));
   } catch { illisible.add(f); return []; }
 }
 const illisible = new Set<string>();
@@ -145,11 +147,12 @@ export function menageEvenements(l: Lieu, maintenant: number, gardeMs: number): 
   return liste.length - reste.length;
 }
 
-export interface Filtre { camera?: string; zone?: string; jour?: string; nonVus?: boolean }
+/** `sorte` : vide = tout ce qui bouge ; « mouvement » = non reconnu ; sinon personne, animal ou vehicule. */
+export interface Filtre { camera?: string; zone?: string; jour?: string; nonVus?: boolean; sorte?: string }
 /** Les événements qui passent le filtre (caméra, zone, jour AAAA-MM-JJ en heure locale, non vus seulement). */
 export function filtrer(liste: Evenement[], f: Filtre): Evenement[] {
   const cam = (f.camera ?? '').toLowerCase(), zone = f.zone ?? '';
-  return liste.filter((e) => (!cam || e.cam.toLowerCase() === cam) && (!zone || e.zones.includes(zone)) && (!f.nonVus || !e.vu) && (!f.jour || jourLocal(new Date(e.at)) === f.jour));
+  return liste.filter((e) => (!cam || e.cam.toLowerCase() === cam) && (!zone || e.zones.includes(zone)) && (!f.nonVus || !e.vu) && (!f.jour || jourLocal(new Date(e.at)) === f.jour) && (!f.sorte || (f.sorte === 'mouvement' ? !e.sorte : e.sorte === f.sorte)));
 }
 /** AAAA-MM-JJ en heure locale. */
 export const jourLocal = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

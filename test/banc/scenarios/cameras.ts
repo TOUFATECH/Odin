@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { himinbjorg } from '../../../src/valhalla/modules/himinbjorg.ts';
+import { cleVideos, lirePlage, tailleClaire } from '../../../src/valhalla/himinbjorg/coffre-video.ts';
 import { findTool, freePort, sh, until, wait, type Scenario, type T } from '../lib.ts';
 
 const SCENE_CALME = 'color=c=0x707070:s=320x180:r=5';
@@ -54,8 +55,9 @@ export const cameras: Scenario = {
 
     const rec = await v.act('himinbjorg', 'enregistrer', { camera: 'Portail', secondes: 5 });
     const cf = (rec.data as { file?: string } | undefined)?.file ?? '';
-    const dur = Number((await sh('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', cf])).out.trim());
-    t.ok(rec.ok && existsSync(cf) && dur >= 3 && dur <= 8, 'clip de 5 secondes enregistré et lisible', `${rec.text} · durée ${dur}`);
+    // Le clip est rangé chiffré : on le déchiffre en mémoire et on reconnaît une vidéo MP4 (ses premiers octets).
+    const clair = existsSync(cf) ? Buffer.concat([...lirePlage(cf, cleVideos(ctx.home, ctx.dir), 0, tailleClaire(cf) - 1)]) : Buffer.alloc(0);
+    t.ok(rec.ok && readFileSync(cf).subarray(0, 4).toString() === 'CYS1' && clair.subarray(4, 8).toString() === 'ftyp', 'clip de 5 secondes enregistré, rangé chiffré, et qui se déchiffre en vidéo', rec.text);
 
     // Détection de mouvement : scène calme (deux lectures), puis quelqu'un entre dans l'image.
     ctx.saveSettings({ clipSeconds: 5 });

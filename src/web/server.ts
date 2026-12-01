@@ -1119,6 +1119,8 @@ export class WebChannel implements Channel {
     // Écho : la copie sonore d'une conversation, écoutée et téléchargée par le navigateur (<audio>, lien de
     // téléchargement) : un GET, sans en-tête x-odin, protégé par la session déjà vérifiée plus haut.
     if (req.method === 'GET' && url.pathname === '/api/rodd/archive/son' && await archiveRoute(req, res, url, { odin: this.odin })) return;
+    // Cyclope : lire un clip ou un morceau de l'enregistrement en continu dans la page (le lecteur vidéo, plages d'octets). Le propriétaire en personne seulement : sa session (pas celle d'un membre), sans clé d'accès dans la demande, sur le port de l'interface ou celui de Cyclope. La route refuse les autres avant de rien lire, et ne sert que ce que désigne une référence signée par une action « propriétaire seul ».
+    if (req.method === 'GET' && url.pathname === '/api/cyclope/lecture') { const { lectureCyclope, proprietaireEnPersonne } = await import('../valhalla/himinbjorg/lecture.ts'); return void await lectureCyclope(req, res, url, { proprietaire: proprietaireEnPersonne({ session: this.who(req) === 'session' && this.accounts.valid(this.sessionOf(req)), membre: estMembre(req), cle: Boolean(req.headers.authorization || req.headers['x-api-key']), direct }) }); }
     if (req.method === 'GET' && url.pathname === '/api/valhalla/fichier') {
       // Remettre à l'appareil un fichier produit par une appli (résultat d'une conversion…). L'appli décide (`retrait`) ;
       // le fichier part toujours comme un téléchargement, jamais comme une page affichée par Odin.

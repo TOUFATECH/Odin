@@ -2,12 +2,13 @@
 // indice des pièces jointes audio, lignes 🎵 et 🔊 dans la ligne de temps d'une vidéo. Fausse oreille, aucun réseau.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Valhalla } from '../src/valhalla/service.ts';
 import { syrinx, oreilleEssai } from '../src/valhalla/syrinx/index.ts';
 import { jugerAlerte, oublierAntiRafale } from '../src/valhalla/syrinx/cameras.ts';
+import { chiffrerFichier, cleVideos } from '../src/valhalla/himinbjorg/coffre-video.ts';
 import { lignesBandeSon, ligneDeTemps, texteLigne } from '../src/valhalla/syrinx/ligne-de-temps.ts';
 import { audioAnalyze, AUDIO_TOOLS } from '../src/tools/audio.ts';
 import { attachmentHint } from '../src/files/attach.ts';
@@ -24,6 +25,31 @@ after(() => { oreilleEssai(); for (const d of dossiers) rmSync(d, { recursive: t
 const moment = momentEssai, analyse = analyseEssai, fausse = fausseOreille;
 
 // ------------------------------------------------------------------ Réflexe des caméras
+test('ecouter_clip : un clip chiffré de Cyclope est déchiffré en mémoire et donné à l\'oreille en octets ; abîmé → dit, rien écouté', async () => {
+  oublierAntiRafale();
+  const { o, appels } = fausse(() => analyse({ parole: { etat: 'non_demandee', segments: [], tours: [], texteRetire: false } }));
+  oreilleEssai(o);
+  const home = tmp('syrinx-cys-');
+  const v = new Valhalla(home, [syrinx(() => ({ ecouter: null, demander: null }))], { notify: async () => {}, fetch: async () => { throw new Error('réseau interdit'); } });
+  v.ctx('syrinx').saveSettings({ camerasEcoutees: ['Entrée'] });
+  const cyclope = join(home, 'valhalla', 'himinbjorg'), clips = join(cyclope, 'clips', 'entree'); mkdirSync(clips, { recursive: true });
+  // Plus d'un bloc du coffre, pour que la lecture traverse une frontière de bloc.
+  const clair = Buffer.alloc(150_000); for (let i = 0; i < clair.length; i++) clair[i] = (i * 31 + 7) & 255;
+  const brut = join(home, 'clair.mp4'), clip = join(clips, 'c2.mp4.cys'); writeFileSync(brut, clair);
+  chiffrerFichier(brut, clip, cleVideos(home, cyclope));
+  assert.equal(readFileSync(clip).includes(clair.subarray(0, 64)), false, 'le clip rangé ne porte pas le clair');
+  const r = await v.act('syrinx', 'ecouter_clip', { camera: 'Entrée', fichier: clip });
+  assert.equal(r.ok, true, r.text);
+  const src = appels.at(-1)?.src as { octets?: Uint8Array; fichier?: string; nom?: string };
+  assert.equal(src.fichier, undefined, 'elle ne reçoit pas le fichier chiffré');
+  assert.ok(src.octets && Buffer.from(src.octets).equals(clair), 'elle reçoit le clip en clair, en entier');
+  assert.equal(src.nom, 'c2.mp4');
+  // Un clip abîmé : dit en clair, la fausse oreille n'est pas appelée.
+  const abime = join(clips, 'c3.mp4.cys'), b = readFileSync(clip); b[b.length - 5] ^= 1; writeFileSync(abime, b);
+  const avant = appels.length, k = await v.act('syrinx', 'ecouter_clip', { camera: 'Entrée', fichier: abime });
+  assert.equal(k.ok, false); assert.match(k.text, /ne se relit pas/); assert.equal(appels.length, avant);
+});
+
 test('jugerAlerte : verre cassé sur 3 pas → alerte ; 1 pas → rien ; deuxième alerte avant 10 min → rien', () => {
   const dix = 10 * 60_000;
   assert.equal(jugerAlerte([moment('verre', 'alerte', 3)], { minPas: 3, maintenant: 1_000_000, antiRafaleMs: dix })?.cle, 'verre');
