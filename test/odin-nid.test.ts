@@ -89,12 +89,14 @@ before(async () => {
 });
 after(async () => { await nav?.close(); await tt.end(); Object.assign(console, orig); });
 
-async function ouvrir(largeur: number, o: { sombre?: boolean; membre?: boolean; reduit?: boolean } = {}) {
+async function ouvrir(largeur: number, o: { sombre?: boolean; membre?: boolean; reduit?: boolean; muet?: boolean } = {}) {
   const doigt = largeur < 500;
   const ctx = await nav.newContext({ viewport: { width: largeur, height: doigt ? 844 : 860 }, hasTouch: doigt, isMobile: doigt, locale: 'fr-FR', colorScheme: o.sombre ? 'dark' : 'light', reducedMotion: o.reduit ? 'reduce' : 'no-preference' });
   const [n, ...v] = od.session.split('=');
   await ctx.addCookies([{ name: n, value: v.join('='), url: od.url, httpOnly: true, sameSite: 'Strict' }]);
   await ctx.addInitScript(() => { try { localStorage.setItem('odin.tour', 'done'); } catch { /* rien */ } });
+  // Chaque note jouée par Odin passe par un oscillateur : on les compte. « muet » : le son d'Odin est coupé.
+  await ctx.addInitScript({ content: `window.__sons = 0; { const s = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__sons++; return s.apply(this, a); }; } try { localStorage.setItem('odin-sound', '${o.muet ? '0' : '1'}'); } catch {}` });
   if (o.sombre) await ctx.addInitScript(() => { try { localStorage.setItem('odin.theme', 'sombre'); } catch { /* rien */ } });
   // Chaque émotion demandée au visage est notée (l'appel n'est pas changé).
   await ctx.addInitScript({ content: `window.__ressenti = []; (() => { let F;
@@ -359,6 +361,33 @@ test('réactions, « moins d\'animations » : l\'émotion seulement, ni geste, n
     assert.deepEqual(erreurs, []);
   } finally { await ctx.close(); }
 });
+
+for (const muet of [false, true]) {
+  test(`le rond de la barre du bas, 390 px${muet ? ', son coupé' : ''} : toucher le rond où Odin est rangé ${muet ? 'ne fait aucun son' : 'fait son petit son ; sinon (sa rune), aucun son'}`, { skip: sans, timeout: 120000 }, async () => {
+    const { ctx, page, erreurs } = await ouvrir(390, { muet });
+    try {
+      const toucher = async () => { const avant = await page.evaluate(() => window.__sons); await page.tap('#bnavOdin'); await page.waitForTimeout(400); return (await page.evaluate(() => window.__sons)) - avant; };
+      const copieVue = () => page.evaluate(() => document.getElementById('buddyBas').getClientRects().length > 0);
+      await remplir(page);
+      await page.waitForFunction(() => window.OdinCompanion.etat().nid === 'barre', undefined, { timeout: 15000 });
+      await vider(page);
+      assert.equal(await copieVue(), true, 'Odin est rangé dans le rond : sa copie y est montrée');
+      const range = await toucher();
+      if (muet) assert.equal(range, 0, 'son coupé : aucune note');
+      else assert.ok(range > 0, `rangé dans le rond : son petit son (${range} note)`);
+      // La petite fenêtre ouverte par ce toucher se referme au second (le son, lui, ne dépend pas d'elle).
+      await page.tap('#bnavOdin'); await page.waitForTimeout(300);
+      if (!muet) {
+        // Odin n'est pas dans le rond (la Discussion montre sa rune) : le toucher ouvre la fenêtre, sans son.
+        await page.evaluate(() => window.OdinShow('chat'));
+        for (let i = 0; i < 40 && await copieVue(); i++) await page.waitForTimeout(100);
+        assert.equal(await copieVue(), false, 'dans la Discussion, le rond montre la rune');
+        assert.equal(await toucher(), 0, 'la rune : aucun son');
+      }
+      assert.deepEqual(erreurs, []);
+    } finally { await ctx.close(); }
+  });
+}
 
 test('réactions : rien pour un membre de la famille (il ne range pas la fenêtre)', { skip: sans, timeout: 120000 }, async () => {
   const { ctx, page, erreurs } = await ouvrir(1280, { membre: true });

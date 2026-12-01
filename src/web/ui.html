@@ -2246,6 +2246,9 @@ input.g-sw:checked{background:#4CC38A}.g-sw:checked::after{left:16px}
       // plus tôt (à la capture sur la fenêtre) si elle était ouverte.
       addEventListener('pointerdown', (e) => { ouverteAuToucher = e.target instanceof Node && rond.contains(e.target) ? { ouverte: ouverte(), le: Date.now() } : null; }, true);
       rond.addEventListener('click', () => {
+        // Odin est rangé dans le rond (sa copie y est montrée, pas sa rune) : le toucher fait son petit son, le même que
+        // partout ailleurs. Le visage se tait de lui-même quand le son d'Odin est coupé.
+        { const copie = document.getElementById('buddyBas'); if (copie && copie.getClientRects().length) window.OdinFace?.sound?.('bounce'); }
         // Le toucher retenu ne vaut que pour ce clic-ci (un toucher sans clic, puis Entrée plus tard : on relit la fenêtre).
         const t = ouverteAuToucher, etait = t && Date.now() - t.le < 1500 ? t.ouverte : ouverte(); ouverteAuToucher = null;
         toggleNav(false);
