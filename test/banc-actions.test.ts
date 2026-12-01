@@ -861,10 +861,17 @@ test('Contrôle de fuite : le banc ne ressemble à rien de ce que l\'aiguilleur 
     const appris = new F.Index([...sources.map((s) => ({ texte: B.squelette(noms, { id: s.source, phrase: s.texte }), source: s.source })), ...avecValeurs.map((s) => ({ texte: B.squelette(noms, s), source: s.id }))].filter((x) => B.squeletteUtile(x.texte)));
     const jumeaux = B.phrasesDe(tous).map((p) => ({ id: p.id, s: B.squelette(noms, p) })).filter((x) => B.squeletteUtile(x.s) && appris.chercher(x.s, 0.8));
     assert.deepEqual(jumeaux.map((x) => `${x.id} « ${x.s} »`), [], 'aucune tournure du banc déjà apprise avec une autre valeur');
-    // Le registre du monde est bien la photo du catalogue : mêmes applis, mêmes actions, mêmes lectures.
+    // BA-1 est FIGÉ AU 23/11 : son registre est la photo du catalogue de ce jour-là, pas celle d'aujourd'hui (des applis
+    // ont reçu des actions depuis ; BA-2, figé le 01/12, a la photo d'aujourd'hui et son propre essai). On vérifie donc
+    // seulement que la photo du 23/11 est toujours VRAIE : chaque action qu'elle connaît existe encore, avec la même
+    // nature (lecture ou non), et aucune appli n'a disparu.
     const m = porte.monde;
-    assert.deepEqual(Object.keys(m.registre).sort(), catalogue.applis.map((a) => a.id).sort());
-    for (const a of catalogue.applis) for (const x of a.actions) assert.equal(m.registre[a.id][x.id] === 'l', x.read, `${a.id}.${x.id} : lecture`);
+    for (const appli of Object.keys(m.registre)) assert.ok(catalogue.applis.some((a) => a.id === appli), `${appli} : l'appli de la photo du 23/11 existe encore`);
+    for (const [appli, actions] of Object.entries(m.registre)) for (const [id, code] of Object.entries(actions)) {
+      const x = catalogue.applis.find((a) => a.id === appli)?.actions.find((y) => y.id === id);
+      assert.ok(x, `${appli}.${id} : l'action de la photo du 23/11 existe encore`);
+      assert.equal(code === 'l', x.read, `${appli}.${id} : lecture`);
+    }
     // Chaque étape attendue du banc vise une appli et une action qui existent.
     for (const e of tous) for (const et of e.attendu.etapes ?? []) assert.deepEqual(existe(catalogue, et.appli, et.action), { appli: true, action: true }, `${e.id} : ${et.appli}.${et.action}`);
   } finally { fin(); }
