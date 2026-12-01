@@ -105,7 +105,7 @@ export const INVENTAIRE: Record<string, Rangement[]> = {
   gladsheim: [B('plan de la maison en 3D (chiffré, trois dernières versions) — base HESTIA_ODIN, copie de secours en fichier chiffré', ['maison3d.plans']), R('positions par jour (positions.json), tuiles de carte', 'a-faire')],
   gna: [R('choix et positions (choix.json)', 'a-faire')],
   // Maison
-  himinbjorg: [R('enregistrements des caméras', 'binaire'), REG],
+  himinbjorg: [B('événements des caméras (chiffrés) — base CYCLOPE_ODIN, journal chiffré en fichier qui fait foi', ['cyclope.evenements']), R('enregistrements des caméras', 'binaire'), REG],
   aegir: [REG],
   freyja: [B('bibliothèque, écrans, télécommandes, ma liste / historique / demandes, réglages YouTube (natif, sans serveur extérieur)', ['freyja.oeuvres', 'freyja.episodes', 'freyja.reprise', 'freyja.ma_liste', 'freyja.ecrans', 'freyja.telecommandes', 'freyja.yt_reglages']), R('fichiers médias (films, séries, musique, livres audio) et vignettes', 'binaire'), R('clés des sources et secrets des jetons de télécommande', 'secret')],
   sessrumnir: [R('partie de Vénus (réglages de Vénus)', 'reglages')],
