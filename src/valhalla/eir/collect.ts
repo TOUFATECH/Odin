@@ -8,7 +8,7 @@
 // un zéro à la place d'une mesure absente.
 import { existsSync, readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { cpus, freemem, hostname, loadavg, release, totalmem, uptime } from 'node:os';
-import { calculWindows, LECTEUR_WINDOWS, type BrutWindows } from './windows.ts';
+import { calculWindows, LECTEUR_WINDOWS, TEMPERATURES_WINDOWS, type BrutWindows } from './windows.ts';
 
 /**
  * Où Hygie lit le système : les fichiers de /proc et /sys, les dossiers, la place d'un disque. Le vrai système par
@@ -25,7 +25,7 @@ export const SYSTEME: SourceSysteme = {
 };
 let src: SourceSysteme = SYSTEME;
 /** Pour un essai : lire ailleurs que dans le vrai système (rendre `SYSTEME` après). */
-export function sourceSysteme(s: SourceSysteme): void { src = s; VEILLE.prev = undefined; PAGE.prev = undefined; LECTEUR_WINDOWS.oublier(); }
+export function sourceSysteme(s: SourceSysteme): void { src = s; VEILLE.prev = undefined; PAGE.prev = undefined; LECTEUR_WINDOWS.oublier(); TEMPERATURES_WINDOWS.oublier(); }
 const read = (f: string) => src.lire(f);
 const num = (f: string) => { const v = Number(read(f).trim()); return Number.isFinite(v) ? v : undefined; };
 
@@ -219,6 +219,12 @@ export interface Health {
   systeme: string; lu: Lu;
   /** Windows : les processus lus par les outils de Windows (lignes de commande pas encore masquées) */
   procsWin?: ProcLarge[];
+  /** Windows : la file d'attente du processeur (programmes prêts qui attendent leur tour). Ce n'est PAS la charge de Linux. */
+  fileProcesseur?: number;
+  /** Windows : où en sont les températures (« verification » : la valeur n'a pas encore bougé ; « fixe » : elle n'a jamais bougé en 10 minutes ; « absente » : Windows n'en donne pas) */
+  capteursWindows?: 'lues' | 'verification' | 'fixe' | 'absente';
+  /** Windows : l'heure de la lecture des outils de Windows (disques, réseau, processus), gardée quelques secondes : elle peut précéder `at` */
+  windowsA?: number;
 }
 export interface Lu { cpu: boolean; detailCpu: boolean; mem: boolean; swap: boolean; load: boolean; net: boolean; io: boolean; fs: boolean; capteurs: boolean; procs: boolean; tcp: boolean }
 type TempsNode = { user: number; nice: number; sys: number; idle: number; irq: number };
@@ -259,7 +265,8 @@ export const systemeLu = (): string => src.systeme;
 /**
  * Hors de Linux : le processeur (entre deux lectures) et la mémoire, donnés par Node. Sous Windows, avec une lecture des
  * outils de Windows (`win`) : la place des disques, et, dès la deuxième lecture, les débits du réseau et des disques ; les
- * processus. Tout le reste est « non lu ».
+ * processus (et leur compte quand Windows le donne) ; la file d'attente du processeur ; les zones thermiques qui ont déjà
+ * bougé. Tout le reste est « non lu ».
  */
 function healthAilleurs(now: number, systeme: string, suite: Suite, prev: Precedent | undefined, win?: BrutWindows): Health {
   const stat = statDeNode(cpus()), all = stat.get('cpu'), pall = prev?.stat.get('cpu');
@@ -272,12 +279,16 @@ function healthAilleurs(now: number, systeme: string, suite: Suite, prev: Preced
   const pw = prev?.win, avant = pw && win && pw.brut.at < win.at ? pw.brut : undefined;
   const w = win ? (pw && pw.brut === win ? pw : { brut: win, avant, calc: calculWindows(win, avant, { memTotal: total, coeurs: cpus().length }) }) : undefined;
   const fs = (win?.disques ?? []).map((d) => ({ mount: d.mount, dev: d.mount, fs: d.fs, size: d.size, used: d.size - d.free, free: d.free, pct: Math.round(((d.size - d.free) / d.size) * 1000) / 10 }));
+  // Les zones thermiques de Windows : montrées seulement quand leur valeur a déjà bougé (une valeur fixe n'est pas une mesure).
+  if (win) TEMPERATURES_WINDOWS.noter(win);
+  const tw = win ? TEMPERATURES_WINDOWS.etat(win, now) : undefined;
+  const capteurs = (tw?.sures ?? []).map((t) => ({ chip: 'windows', label: `Zone thermique ${win!.temperatures.indexOf(t) + 1}`, kind: 'temp' as const, value: t.c }));
   const out: Health = {
     at: now, host: hostname(), os: `${systeme === 'win32' ? 'Windows' : systeme === 'darwin' ? 'macOS' : systeme} · ${release()}`, uptime: uptime(), cores: cpus().length,
     cpu: { ...(cpu ?? { total: 0, user: 0, system: 0, iowait: 0, steal: 0 }), perCore }, mem: { total, available, used: total - available, buffers: 0, cached: 0, swapTotal: 0, swapUsed: 0 }, load: [],
-    net: w?.calc.net ?? [], io: w?.calc.io ?? [], fs, sensors: [], batteries: [], raid: [], tcp: { etablies: 0, ecoute: 0, attente: 0 }, procs: w ? { total: w.calc.total, threads: w.calc.fils } : { total: 0, threads: 0 },
-    systeme, lu: { cpu: Boolean(cpu), detailCpu: false, mem: total > 0 && available > 0, swap: false, load: false, net: Boolean(w?.calc.net), io: Boolean(w?.calc.io), fs: fs.length > 0, capteurs: false, procs: Boolean(w && w.calc.total > 0), tcp: false },
-    ...(w && w.calc.total > 0 ? { procsWin: w.calc.procs } : {}),
+    net: w?.calc.net ?? [], io: w?.calc.io ?? [], fs, sensors: capteurs, batteries: [], raid: [], tcp: { etablies: 0, ecoute: 0, attente: 0 }, procs: w ? { total: w.calc.total, threads: w.calc.fils } : { total: 0, threads: 0 },
+    systeme, lu: { cpu: Boolean(cpu), detailCpu: false, mem: total > 0 && available > 0, swap: false, load: false, net: Boolean(w?.calc.net), io: Boolean(w?.calc.io), fs: fs.length > 0, capteurs: capteurs.length > 0, procs: Boolean(w && w.calc.total > 0), tcp: false },
+    ...(w && w.calc.total > 0 ? { procsWin: w.calc.procs } : {}), ...(win?.file !== undefined ? { fileProcesseur: win.file } : {}), ...(tw ? { capteursWindows: tw.etat } : {}), ...(win ? { windowsA: win.at } : {}),
   };
   // Sans lecture de Windows cette fois (lecture en échec) : la dernière reste le point de départ des débits.
   suite.prev = { at: now, stat, net: new Map(), io: new Map(), ...(w ?? pw ? { win: w ?? pw } : {}) };
@@ -292,6 +303,7 @@ export function toSeries(h: Health): Record<string, number> {
     ...(lu.cpu ? { 'eir.cpu': h.cpu.total } : {}), ...(lu.cpu && lu.detailCpu ? { 'eir.cpu.iowait': h.cpu.iowait, 'eir.cpu.steal': h.cpu.steal } : {}),
     ...(lu.mem ? { 'eir.mem': Math.round((h.mem.used / h.mem.total) * 1000) / 10 } : {}), ...(lu.swap ? { 'eir.swap': Math.round((h.mem.swapUsed / h.mem.swapTotal) * 1000) / 10 } : {}),
     ...(lu.load && h.load.length >= 3 ? { 'eir.load1': h.load[0], 'eir.load5': h.load[1], 'eir.load15': h.load[2] } : {}), ...(lu.procs ? { 'eir.procs': h.procs.total } : {}), ...(lu.tcp ? { 'eir.tcp': h.tcp.etablies } : {}),
+    ...(h.fileProcesseur !== undefined ? { 'eir.fileattente': h.fileProcesseur } : {}),
   };
   const key = (x: string) => x.replace(/[^\w.-]/g, '_').replace(/^_+/, '') || 'racine';
   if (lu.net) for (const n of h.net) if (n.kind !== 'conteneurs') { s[`eir.net.${key(n.name)}.rx`] = Math.round(n.rx); s[`eir.net.${key(n.name)}.tx`] = Math.round(n.tx); if (n.signal) s[`eir.wifi.${key(n.name)}`] = n.signal.dbm; }

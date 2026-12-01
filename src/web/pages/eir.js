@@ -8,6 +8,7 @@
 // - Dessous : les courbes (1 h, 24 h, 7 j, 30 j, 1 an) et les seuils (bleu, orange, rouge) de chaque mesure.
 // Chaque valeur porte la couleur de son niveau (bon vert, à suivre bleu, attention orange, grave rouge), calculé par Odin.
 // Une mesure non lue (les capteurs sous Windows, ou le processeur au tout premier passage) est dite non lue : jamais un zéro.
+// Sous Windows, la carte « Charge » montre la file d'attente du processeur, nommée pour ce qu'elle est.
 // Le tableau se relit toutes les 5 secondes quand la page est visible ; « Pause » l'arrête. Un appel à la fois, 20 s au plus.
 // Sur un autre poste (« Sur quel poste ? », au même endroit pour toute la page) : un poste suivi montre ses mesures du
 // dernier passage (relu toutes les 5 minutes par SSH) ou « pas joignable depuis … » ; un poste non suivi garde la page
@@ -63,6 +64,8 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
 /* La dernière colonne (« Arrêter », « Ne plus suivre ») reste à l'écran quand le tableau défile de côté. */
 .hy-t .stop{position:sticky;right:0;background:var(--panel);box-shadow:-8px 0 8px -8px color-mix(in srgb,var(--ink) 35%,transparent)}
 .hy-sc{overflow-x:auto;-webkit-overflow-scrolling:touch}
+/* Un long nom de carte réseau (écrit par le système ou par le poste) passe à la ligne : « Reçu » et « Envoyé » restent visibles. */
+.hy-t td.nom{white-space:normal;overflow-wrap:anywhere;min-width:5em}
 .hy-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.hy-tools input{min-height:44px;flex:1 1 160px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
 .hy-res{font-size:13.5px;margin:6px 0 0}.hy-res[hidden]{display:none}
 @media (max-width:640px){.hy-t .m{display:none}.hy-c h3 b{font-size:18px}}
@@ -88,7 +91,9 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
   const barre = (label, pct, niveau, texte) => el('div', { class: 'hy-bar' }, el('span', { title: label }, label), el('i', { role: 'img', 'aria-label': `${label} : ${texte ?? `${nf(pct)} %`}${niveau ? ` (${NIV[niveau]})` : ''}` }, el('u', { class: niveau ? `hy-${niveau}` : null, style: `width:${Math.max(0, Math.min(100, pct))}%` })), el('b', { class: niveau ? `hy-${niveau}` : null }, texte ?? `${nf(pct, 0)} %`));
   const kv = (rows) => el('div', { class: 'hy-kv' }, ...rows.filter(Boolean).flatMap(([k, v]) => [el('span', {}, k), v instanceof Node ? v : el('b', {}, v)]));
   const carte = (titre, gros, ...corps) => el('section', { class: 'hy-c', 'aria-label': titre }, el('h3', {}, titre, gros), ...corps);
-  const nonLu = (d, quoi) => el('p', { class: 'hy-nl' }, `${quoi} : non lu ${d.nonLu}.`);
+  // Un poste suivi : le réseau et le débit des disques se mesurent entre deux passages ; on dit pourquoi il n'y a pas de chiffre.
+  const SANS_DEBIT = { premier: 'mesure en cours (il se mesure entre deux passages, toutes les 5 minutes)', redemarre: 'le poste a redémarré depuis le passage précédent ; le débit revient au prochain passage', ecart: 'les deux derniers relevés sont trop éloignés ; le débit revient au prochain passage' };
+  const nonLu = (d, quoi, debit = false) => el('p', { class: 'hy-nl' }, debit && d.poste?.sansDebit && SANS_DEBIT[d.poste.sansDebit] ? `${quoi} : ${SANS_DEBIT[d.poste.sansDebit]}.` : `${quoi} : non lu ${d.nonLu}.`);
   const table = (cols, lignes, vide) => lignes.length ? el('div', { class: 'hy-sc' }, el('table', { class: 'hy-t' }, el('thead', {}, el('tr', {}, ...cols.map((c) => el('th', { scope: 'col', class: c.cl ?? null }, c.t)))), el('tbody', {}, ...lignes))) : el('p', { class: 'hy-nl' }, vide);
 
   // ---- État de la page (gardé d'une relecture à l'autre, remis à zéro à chaque visite) ----
@@ -113,7 +118,10 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     cartes.push(d.mem ? carte('Mémoire', val(`${nf(d.mem.pct)} %`, d.mem.niveau), kv([['Totale', octets(d.mem.total)], ['Utilisée', octets(d.mem.used)], ['Libre', octets(d.mem.free)], d.mem.cached !== undefined && ['Cache', octets(d.mem.cached)], d.mem.buffers !== undefined && ['Tampons', octets(d.mem.buffers)]])) : carte('Mémoire', null, nonLu(d, 'Mémoire')));
     cartes.push(d.swap ? carte('Échange', val(`${nf(d.swap.pct)} %`, d.swap.niveau), kv([['Total', octets(d.swap.total)], ['Utilisé', octets(d.swap.used)], ['Libre', octets(d.swap.free)]]))
       : carte('Échange', null, el('p', { class: 'hy-nl' }, d.systeme === 'linux' ? 'Pas d\'échange (swap) sur cette machine.' : `Non lu ${d.nonLu}.`)));
-    cartes.push(d.load ? carte('Charge', val(nf(d.load.l1, 2), d.load.niveau), kv([['1 min', nf(d.load.l1, 2)], ['5 min', nf(d.load.l5, 2)], ['15 min', nf(d.load.l15, 2)], ['Cœurs', String(d.cores)]])) : carte('Charge', null, nonLu(d, 'Charge')));
+    // Sous Windows, la charge de Linux n'existe pas : la file d'attente du processeur, nommée pour ce qu'elle est, sans ses seuils.
+    cartes.push(d.load ? carte('Charge', val(nf(d.load.l1, 2), d.load.niveau), kv([['1 min', nf(d.load.l1, 2)], ['5 min', nf(d.load.l5, 2)], ['15 min', nf(d.load.l15, 2)], ['Cœurs', String(d.cores)]]))
+      : d.fileAttente ? carte('File d\'attente', val(nf(d.fileAttente.v, 0)), kv([['Programmes en attente', nf(d.fileAttente.v, 0)], ['Cœurs', String(d.cores)]]), el('p', { class: 'hy-nl', style: 'margin-top:6px' }, 'Les programmes prêts qui attendent le processeur, lus par Windows. La charge de Linux n\'existe pas sous Windows.'))
+        : carte('Charge', null, nonLu(d, 'Charge')));
     return el('div', { class: 'hy-cards' }, ...cartes);
   }
 
@@ -122,13 +130,13 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     // Réseau : en bits ou en octets par seconde (le choix reste pendant la visite).
     const bascule = (label, pressed, faire, k) => el('button', { type: 'button', class: 'hy-btn', 'data-k': k, style: 'min-height:32px;padding:0 10px;margin-left:auto;font-size:12px', 'aria-pressed': String(pressed), onclick: () => { faire(); o.redessiner(); } }, label);
     blocs.push(carte('Réseau', d.net ? bascule('Mb/s', K.bits, () => { K.bits = !K.bits; }, 'bits') : null, d.net ? table([{ t: 'Carte' }, { t: 'Reçu' }, { t: 'Envoyé' }],
-      d.net.map((n) => el('tr', {}, el('td', { title: `${n.kind}${n.speed ? ` · ${n.speed} Mb/s` : ''}${n.signal ? ` · ${n.signal.dbm} dBm (${n.signal.word})` : ''}${n.errors ? ` · ${n.errors} erreurs` : ''}` }, n.name, n.kind === 'wifi' || n.kind === 'vpn' ? el('small', { style: 'color:var(--muted)' }, ` ${n.kind === 'wifi' ? 'Wi-Fi' : 'VPN'}`) : null), el('td', {}, debit(n.rx, K.bits)), el('td', {}, debit(n.tx, K.bits)))), 'Aucune carte réseau.') : nonLu(d, 'Réseau')));
+      d.net.map((n) => el('tr', {}, el('td', { class: 'nom', title: `${n.kind}${n.speed ? ` · ${n.speed} Mb/s` : ''}${n.signal ? ` · ${n.signal.dbm} dBm (${n.signal.word})` : ''}${n.errors ? ` · ${n.errors} erreurs` : ''}` }, n.name, n.kind === 'wifi' || n.kind === 'vpn' ? el('small', { style: 'color:var(--muted)' }, ` ${n.kind === 'wifi' ? 'Wi-Fi' : 'VPN'}`) : null), el('td', {}, debit(n.rx, K.bits)), el('td', {}, debit(n.tx, K.bits)))), 'Aucune carte réseau.') : nonLu(d, 'Réseau', true)));
     blocs.push(carte('Débit des disques', null, d.io ? table([{ t: 'Disque' }, { t: 'Lecture' }, { t: 'Écriture' }, { t: 'Occupé' }],
-      d.io.map((x) => el('tr', {}, el('td', {}, x.name), el('td', {}, `${octets(x.read)}/s`), el('td', {}, `${octets(x.write)}/s`), el('td', { class: x.busy > 80 ? 'hy-attention' : null }, `${x.busy} %`))), 'Aucun disque lisible.') : nonLu(d, 'Débit des disques')));
+      d.io.map((x) => el('tr', {}, el('td', {}, x.name), el('td', {}, `${octets(x.read)}/s`), el('td', {}, `${octets(x.write)}/s`), el('td', { class: x.busy > 80 ? 'hy-attention' : null }, `${x.busy} %`))), 'Aucun disque lisible.') : nonLu(d, 'Débit des disques', true)));
     blocs.push(carte('Place des disques', d.fs ? bascule(K.libre ? 'Libre' : 'Utilisée', K.libre, () => { K.libre = !K.libre; }, 'libre') : null, d.fs ? table([{ t: 'Point de montage' }, { t: K.libre ? 'Libre' : 'Utilisée' }, { t: 'Taille' }, { t: '%' }],
       d.fs.map((f) => el('tr', {}, el('td', { title: `${f.dev} · ${f.fs}` }, f.mount), el('td', {}, octets(K.libre ? f.free : f.used)), el('td', {}, octets(f.size)), el('td', {}, val(`${nf(f.pct, 0)} %`, f.niveau)))), 'Aucun disque monté.') : nonLu(d, 'Place des disques')));
     blocs.push(carte('Capteurs', null, d.capteurs ? table([{ t: 'Capteur' }, { t: 'Valeur' }],
-      d.capteurs.map((x) => el('tr', {}, el('td', {}, x.label), el('td', {}, x.kind === 'temp' ? val(`${nf(x.value)} °C${x.crit ? ` (critique ${x.crit})` : ''}`, x.niveau) : `${nf(x.value, 0)} tr/min`))), 'Pas de capteur lisible.') : nonLu(d, 'Capteurs')));
+      d.capteurs.map((x) => el('tr', {}, el('td', {}, x.label), el('td', {}, x.kind === 'temp' ? val(`${nf(x.value)} °C${x.crit ? ` (critique ${x.crit})` : ''}`, x.niveau) : `${nf(x.value, 0)} tr/min`))), 'Pas de capteur lisible.') : d.raisonCapteurs ? el('p', { class: 'hy-nl' }, `Capteurs : ${d.raisonCapteurs}.`) : nonLu(d, 'Capteurs')));
     if (d.raid.length) blocs.push(carte('RAID', null, table([{ t: 'Grappe' }, { t: 'Type' }, { t: 'Disques' }, { t: 'État' }],
       d.raid.map((r) => el('tr', {}, el('td', {}, r.name), el('td', {}, r.level), el('td', {}, `${r.ok}/${r.disks}`), el('td', { class: r.state === 'dégradé' ? 'hy-grave' : r.state === 'reconstruction' ? 'hy-attention' : 'hy-ok' }, `${r.state}${r.progress ? ` (${nf(r.progress)} %)` : ''}`))), '')));
     if (d.smart.length) blocs.push(carte('Santé des disques (SMART)', null, table([{ t: 'Disque' }, { t: 'Santé' }, { t: 'Temp.' }, { t: 'Réalloués' }],
@@ -171,7 +179,7 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
   function droite(d, o) {
     const t = d.taches, p = d.processus;
     const resume = t ? [`${t.total} tâches`, `${t.threads} fils`, t.running !== undefined ? `${t.running} actives` : null, t.sleeping !== undefined ? `${t.sleeping} endormies` : null, d.tcp ? `${d.tcp.etablies} connexions ouvertes` : null].filter(Boolean).join(' · ')
-      : d.poste && p.liste ? `Les ${p.liste.length} processus les plus gourmands au dernier passage.` : `Résumé des tâches : non lu ${d.nonLu}.`;
+      : d.poste && p.liste ? (p.liste.length === 1 ? 'Le processus le plus gourmand au dernier passage.' : `Les ${p.liste.length} processus les plus gourmands au dernier passage.`) : `Résumé des tâches : non lu ${d.nonLu}.`;
     const tris = el('div', { class: 'hy-tools', role: 'group', 'aria-label': 'Trier les processus' }, el('span', { style: 'color:var(--muted);font-size:13px' }, 'Trier :'),
       ...TRIS.map(([v, label]) => el('button', { type: 'button', class: 'hy-btn', 'data-k': `tri-${v}`, 'aria-pressed': String(K.tri === v), onclick: () => { if (K.tri === v) return; K.tri = v; o.relire(); } }, label)));
     const filtre = el('input', { type: 'search', id: 'hyFiltre', placeholder: 'Filtrer (commande, personne ou PID)', 'aria-label': 'Filtrer les processus', value: K.filtre, oninput: (e) => { K.filtre = e.target.value; o.redessinerProcessus(); } });
@@ -315,11 +323,11 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
       // Les tableaux qui défilent de côté (le téléphone) gardent leur place.
       const defile = [...vivant.querySelectorAll('.hy-sc')].map((x) => x.scrollLeft);
       const p = d.poste;
-      quand.textContent = p ? (p.frais ? `Relu par SSH à ${heure(d.at)} · toutes les ${p.periodeMin} minutes` : '') : `Mesuré à ${heure(d.at)}`;
+      quand.textContent = p ? (p.frais ? `Relu par SSH à ${heure(d.at)} · toutes les ${p.periodeMin} minutes` : '') : `Mesuré à ${heure(d.at)}${d.windowsA && d.at - d.windowsA >= 1000 ? ` · disques, réseau et processus lus à ${heure(d.windowsA)}` : ''}`;
       vivant.replaceChildren(...[
         // Le nom de la machine, son système et sa durée d'allumage sont déjà dans l'en-tête de l'appli : pas une 2e fois.
         el('div', { class: 'hy-top' }, quand, pause),
-        p ? el('p', { class: 'hy-nl' }, `${p.nom}${d.os ? ` · ${d.os}` : ''}${d.cores ? ` · ${d.cores} cœurs` : ''} · poste suivi par SSH, rien n'est installé dessus. Le réseau, les débits des disques et les capteurs de ce poste ne sont pas lus.`) : null,
+        p ? el('p', { class: 'hy-nl' }, `${p.nom}${d.os ? ` · ${d.os}` : ''}${d.cores ? ` · ${d.cores} cœurs` : ''} · poste suivi par SSH, rien n'est installé dessus. Les capteurs de ce poste ne sont pas lus${d.net || d.io || p.sansDebit || !p.frais ? '' : ', ni son réseau et le débit de ses disques (Odin les lit sur un poste Linux)'}.`) : null,
         !p && d.systeme !== 'linux' && d.phraseNonLus ? el('p', { class: 'hy-nl' }, d.phraseNonLus) : null,
         p && !p.frais ? bannierePoste(d) : null,
         p && !p.frais ? null : haut(d), p && !p.frais ? null : el('div', { class: 'hy-body' }, gauche(d, o), droite(d, o)),

@@ -4,9 +4,9 @@
 import { readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { cpus, loadavg, totalmem, freemem, uptime } from 'node:os';
 import type { Kpi, Module, ModCtx } from '../types.ts';
-import { cpuPct, DEFAULT_LIMITS, health, PAGE, processusDecrit, level, parseMem, parseNvidia, parsePs, parsePsLarge, parseSmart, parseStat, parseWho, PS_LARGE, systemeLu, toSeries, trierProcs, TRIS, VEILLE, type Health, type Limits, type Lvl, type Tri } from '../eir/collect.ts';
+import { cpuPct, DEFAULT_LIMITS, health, ifKind, PAGE, processusDecrit, level, parseDiskstats, parseMem, parseNetDev, parseNvidia, parsePs, parsePsLarge, parseSmart, parseStat, parseWho, PS_LARGE, systemeLu, toSeries, trierProcs, TRIS, VEILLE, type Health, type Limits, type Lvl, type Tri } from '../eir/collect.ts';
 import { LECTEUR_WINDOWS } from '../eir/windows.ts';
-import { frais, PERIODE_SUIVI, postesSuivis, SUIVI, MAX_SUIVIS, type EtatPoste, type Releve } from '../eir/suivi.ts';
+import { frais, PERIODE_SUIVI, postesSuivis, SUIVI, MAX_SUIVIS, MAX_CARTES_POSTE, MAX_IO_POSTE, type Compteurs, type EtatPoste, type Releve } from '../eir/suivi.ts';
 import { choixDePoste, PARAM_POSTE, posteDe, type Poste } from '../postes.ts';
 import { findMachine, listMachines, type Machine } from '../../machines/access.ts';
 import { metrics } from '../metrics.ts';
@@ -127,11 +127,25 @@ async function current(ctx: ModCtx, age = 20_000): Promise<Health> {
 const surCeSysteme = (h: Health) => (h.systeme === 'win32' ? 'sous Windows' : 'sur ce système');
 const enListe = (l: string[]) => l.join(', ').replace(/, ([^,]*)$/, ' et $1');
 /** Ce qui n'a pas été lu cette fois (hors de Linux), en mots. */
-const pasLus = (h: Health): string[] => [...(h.lu.fs ? [] : ['les disques']), ...(h.lu.net ? [] : ['le réseau']), 'les capteurs', ...(h.lu.load ? [] : ['la charge']), ...(h.lu.procs ? [] : ['les processus'])];
+// Sous Windows, la « charge » de Linux n'existe pas : à sa place, la file d'attente du processeur, nommée pour ce qu'elle est.
+const pasLus = (h: Health): string[] => [...(h.lu.fs ? [] : ['les disques']), ...(h.lu.net ? [] : ['le réseau']), ...(h.lu.capteurs ? [] : ['les capteurs']), ...(h.lu.load || h.fileProcesseur !== undefined ? [] : ['la charge']), ...(h.lu.procs ? [] : ['les processus'])];
+/** Pourquoi les températures de Windows ne sont pas montrées (rien quand elles le sont). */
+const raisonCapteurs = (h: Health): string | undefined => (h.systeme !== 'win32' || h.lu.capteurs || !h.capteursWindows ? undefined
+  : h.capteursWindows === 'verification' ? 'la température donnée par Windows est montrée dès qu\'elle a bougé une fois (une valeur qui ne bouge jamais n\'est pas une mesure)'
+    : h.capteursWindows === 'fixe' ? 'Windows ne donne pas cette mesure sur cette machine (sa valeur n\'a pas bougé en 10 minutes : ce n\'est pas une vraie température)'
+      : 'Windows ne donne pas cette mesure sur cette machine (sans outil du fabricant ni droits d\'administrateur)');
 /** La phrase « ce qu'Odin lit sur ce système » (hors de Linux). */
-const phraseNonLus = (h: Health) => `Odin lit ${enListe(['le processeur', 'la mémoire', ...(h.lu.fs ? ['les disques'] : []), ...(h.lu.net ? ['le réseau'] : []), ...(h.lu.procs ? ['les processus'] : [])])} de cette machine. ${enListe(pasLus(h)).replace(/^./, (c) => c.toUpperCase())} ne sont pas encore lus ${surCeSysteme(h)} : rien n'est montré à leur place.${h.lu.fs && !h.lu.net ? ' Le débit du réseau et des disques se mesure entre deux lectures.' : ''}`;
+const phraseNonLus = (h: Health) => {
+  const pas = pasLus(h), win = h.systeme === 'win32', rc = raisonCapteurs(h);
+  return `Odin lit ${enListe(['le processeur', 'la mémoire', ...(h.lu.fs ? ['les disques'] : []), ...(h.lu.net ? ['le réseau'] : []), ...(h.lu.procs ? ['les processus'] : []), ...(h.fileProcesseur !== undefined ? ['la file d\'attente du processeur'] : []), ...(h.lu.capteurs ? ['les températures'] : [])])} de cette machine.`
+    + (pas.length ? ` ${enListe(pas).replace(/^./, (c) => c.toUpperCase())} ${pas.length > 1 || /^les /.test(pas[0]) ? 'ne sont pas encore lus' : `n'est pas encore ${/^la /.test(pas[0]) ? 'lue' : 'lu'}`} ${surCeSysteme(h)} : rien n'est montré à ${pas.length > 1 || /^les /.test(pas[0]) ? 'leur' : 'sa'} place.` : '')
+    + (h.lu.fs && !h.lu.net ? ' Le débit du réseau et des disques se mesure entre deux lectures.' : '')
+    + (win && h.fileProcesseur !== undefined ? ' La charge de Linux n\'existe pas sous Windows : à sa place, Odin montre la file d\'attente du processeur (les programmes prêts qui attendent leur tour).' : '')
+    + (rc ? ` Températures : ${rc}.` : '')
+    + (win && h.lu.procs && (h.procsWin ?? []).some((p) => !p.user) ? ' Le compte d\'un processus est montré quand Windows le donne sans droits d\'administrateur ; sinon « — ».' : '');
+};
 /** Les processus de la machine d'Odin sous Windows (lus par les outils de Windows), lignes de commande masquées. */
-const procsWindows = (h: Health) => (h.procsWin ?? []).map(sansSecret);
+const procsWindows = (h: Health) => (h.procsWin ?? []).map((p) => ({ ...sansSecret(p), user: p.user ? masquerLigne(p.user) : '' }));
 /** Les processus du cœur de Windows : arrêtés, la machine plante ou se ferme. « Arrêter » les refuse. */
 const COEUR_WINDOWS = new Set(['system', 'registry', 'smss.exe', 'csrss.exe', 'wininit.exe', 'winlogon.exe', 'services.exe', 'lsass.exe', 'lsaiso.exe', 'svchost.exe', 'dwm.exe', 'fontdrvhost.exe', 'memory compression', 'secure system']);
 /** Le relevé rendu tel quel (action « etat ») : sans les processus de Windows, dont les lignes de commande ne sont pas encore masquées. */
@@ -163,9 +177,14 @@ async function tableau(ctx: ModCtx, tri: Tri): Promise<Record<string, unknown>> 
     mem: lu.mem ? { total: h.mem.total, used: h.mem.used, free: h.mem.available, pct: mp, niveau: lv(Math.round(mp), 'mem'), ...(h.systeme === 'linux' ? { buffers: h.mem.buffers, cached: h.mem.cached } : {}) } : null,
     swap: lu.swap ? { total: h.mem.swapTotal, used: h.mem.swapUsed, free: h.mem.swapTotal - h.mem.swapUsed, pct: pct(h.mem.swapUsed, h.mem.swapTotal), niveau: lv(pct(h.mem.swapUsed, h.mem.swapTotal), 'swap') } : null,
     load: lu.load && h.load.length >= 3 ? { l1: h.load[0], l5: h.load[1], l15: h.load[2], niveau: lv(h.load[0] / Math.max(1, h.cores), 'load') } : null,
+    // Windows : la file d'attente du processeur (pas la charge de Linux : un autre chiffre, sans les seuils de la charge).
+    fileAttente: h.fileProcesseur !== undefined ? { v: h.fileProcesseur } : null,
+    // Windows : la lecture des disques, du réseau et des processus est gardée 9 s ; la page dit son heure quand elle précède `at`.
+    ...(h.windowsA !== undefined ? { windowsA: h.windowsA } : {}),
     net: lu.net ? h.net.filter((n) => n.kind !== 'conteneurs').map((n) => ({ ...n })) : null,
     io: lu.io ? h.io.map((d) => ({ ...d })) : null,
     fs: lu.fs ? h.fs.map((f) => ({ mount: f.mount, dev: f.dev, fs: f.fs, size: f.size, used: f.used, free: f.free, pct: f.pct, niveau: lv(f.pct, 'fs') })) : null,
+    ...(raisonCapteurs(h) ? { raisonCapteurs: raisonCapteurs(h) } : {}),
     capteurs: lu.capteurs ? h.sensors.map((x) => ({ label: x.label, kind: x.kind, value: x.value, ...(x.crit ? { crit: x.crit } : {}), ...(x.kind === 'temp' ? { niveau: lv(x.value, 'temp') } : {}) })) : null,
     batteries: h.batteries, raid: h.raid,
     smart: extra.smart, gpu: extra.gpu.map((g) => ({ ...g, niveau: lv(g.util, 'gpu') })), who: extra.who,
@@ -187,16 +206,38 @@ function nomPublic(home: string, m: Machine | undefined, id: string): string {
 /** Pour un essai : lire les postes autrement que par le vrai SSH (tout le reste du chemin est le vrai). */
 let posteDuSuivi: (ctx: ModCtx, id: string) => Poste = posteDe;
 export function posteSuiviPour(f?: (ctx: ModCtx, id: string) => Poste): void { posteDuSuivi = f ?? posteDe; }
-/** Ce que le poste écrit pour le suivi : la sonde, puis ses 30 processus les plus gourmands (si « ps » sait les trier). */
-const sondeSuivi = () => `${SONDE_POSTE}; echo ---PS; ps -eo pid,user,pcpu,pmem,rss,stat,time,args --sort -pcpu 2>/dev/null | head -n 31`;
+/**
+ * Ce que le poste écrit pour le suivi : la sonde, ses compteurs du réseau et des disques (deux lectures de fichiers de
+ * Linux, rien d'installé, rien d'écrit ; un Mac n'en a pas : non lus), puis ses 30 processus les plus gourmands (si
+ * « ps » sait les trier). Une commande constante : rien de venu d'ailleurs n'y entre.
+ */
+const sondeSuivi = () => `${SONDE_POSTE}; echo ---NET; cat /proc/net/dev 2>/dev/null; echo ---IO; cat /proc/diskstats 2>/dev/null; echo ---PS; ps -eo pid,user,pcpu,pmem,rss,stat,time,args --sort -pcpu 2>/dev/null | head -n 31`;
+/** Une rubrique « ---NOM » de la réponse du poste (jusqu'à la rubrique suivante). Pur. */
+function rubrique(out: string, nom: string): string {
+  const l = out.split('\n'), i = l.findIndex((x) => x.trim() === `---${nom}`); if (i < 0) return '';
+  const j = l.findIndex((x, k) => k > i && /^---[A-Z]+$/.test(x.trim()));
+  return l.slice(i + 1, j < 0 ? undefined : j).join('\n');
+}
+/** Les compteurs bruts d'un poste Linux (durée d'allumage, réseau par carte, disques), bornés ; rien si sa durée d'allumage n'est pas lue. Pur. */
+export function compteursPoste(out: string): Compteurs | undefined {
+  const duree = Number(rubrique(out, 'DUREE').trim().split(/\s+/)[0]);
+  if (!Number.isFinite(duree) || duree <= 0) return undefined;
+  const ok = (...x: number[]) => x.every((v) => Number.isFinite(v) && v >= 0);
+  // Les cartes des conteneurs (jamais montrées) passent après les autres : un poste plein de conteneurs garde ses vraies cartes.
+  const cartes = [...parseNetDev(rubrique(out, 'NET'))].filter(([, v]) => ok(v.rx, v.tx)), conteneur = ([n]: [string, unknown]) => ifKind(n) === 'conteneurs';
+  const net = [...cartes.filter((c) => !conteneur(c)), ...cartes.filter(conteneur)].slice(0, MAX_CARTES_POSTE).map(([name, v]) => ({ name: name.slice(0, 40), rx: v.rx, tx: v.tx, erreurs: (Number.isFinite(v.rxErr) ? v.rxErr : 0) + (Number.isFinite(v.txErr) ? v.txErr : 0) }));
+  const io = [...parseDiskstats(rubrique(out, 'IO'))].filter(([, v]) => ok(v.read, v.write, v.busyMs)).slice(0, MAX_IO_POSTE).map(([name, v]) => ({ name: name.slice(0, 40), read: v.read, write: v.write, busyMs: v.busyMs }));
+  if (!net.length && !io.length) return undefined;
+  return { duree, net, io };
+}
 /** Un poste suivi, lu une fois. */
 async function lirePosteSuivi(ctx: ModCtx, id: string): Promise<{ nom: string; releve: Releve }> {
   const m = findMachine(ctx.home, id);
   if (!m || m.id !== id) throw new Error('poste inconnu');
   const p = posteDuSuivi(ctx, id), r = await p.run('sh', ['-c', sondeSuivi()], { timeoutMs: 30_000 });
   if (!/---SYS/.test(r.out)) throw new Error(r.code === 0 ? 'réponse vide' : 'pas de réponse');
-  const k = r.out.search(/^---PS\s*$/m), e = lireSonde('', k >= 0 ? r.out.slice(0, k) : r.out), procs = k >= 0 ? parsePs(r.out.slice(k).split('\n').slice(1).join('\n')).slice(0, 30).map(sansSecret) : [];
-  return { nom: nomPublic(ctx.home, m, id), releve: { systeme: e.systeme, noyau: e.noyau, allumeDepuis: e.allumeDepuis, coeurs: e.coeurs, ...(e.cpu !== undefined ? { cpu: e.cpu, attente: e.attente } : {}), charge: e.charge, ...(e.mem ? { mem: e.mem } : {}), disques: e.disques.slice(0, MAX_DISQUES_POSTE).map((d) => ({ ...d, mount: d.mount.slice(0, 120) })), ...(procs.length ? { procs } : {}) } };
+  const k = r.out.search(/^---PS\s*$/m), e = lireSonde('', k >= 0 ? r.out.slice(0, k) : r.out), procs = k >= 0 ? parsePs(r.out.slice(k).split('\n').slice(1).join('\n')).slice(0, 30).map(sansSecret) : [], cpt = compteursPoste(k >= 0 ? r.out.slice(0, k) : r.out);
+  return { nom: nomPublic(ctx.home, m, id), releve: { systeme: e.systeme, noyau: e.noyau, allumeDepuis: e.allumeDepuis, coeurs: e.coeurs, ...(e.cpu !== undefined ? { cpu: e.cpu, attente: e.attente } : {}), charge: e.charge, ...(e.mem ? { mem: e.mem } : {}), disques: e.disques.slice(0, MAX_DISQUES_POSTE).map((d) => ({ ...d, mount: d.mount.slice(0, 120) })), ...(procs.length ? { procs } : {}), ...(cpt ? { compteurs: cpt } : {}) } };
 }
 /** Un poste qui monte des centaines de dossiers (partages réseau…) ne crée pas des centaines de séries et d'alertes à chaque passage. */
 const MAX_DISQUES_POSTE = 24;
@@ -215,6 +256,13 @@ function apresPoste(ctx: ModCtx, e: EtatPoste, avant: EtatPoste['etat']): void {
   const pre = prefixePoste(e.id), mp = r.mem && r.mem.total > 0 ? Math.round((r.mem.utilisee / r.mem.total) * 1000) / 10 : undefined;
   const s: Record<string, number> = { ...(r.cpu !== undefined ? { [`${pre}cpu`]: r.cpu } : {}), ...(r.attente !== undefined ? { [`${pre}cpu.iowait`]: r.attente } : {}), ...(mp !== undefined ? { [`${pre}mem`]: mp } : {}), ...(r.charge.length >= 3 ? { [`${pre}load1`]: r.charge[0], [`${pre}load5`]: r.charge[1], [`${pre}load15`]: r.charge[2] } : {}) };
   for (const d of r.disques) s[`${pre}fs.${d.mount === '/' ? 'racine' : cleSerie(d.mount.slice(1).replace(/\//g, '.'))}`] = d.pct;
+  // Le réseau (par carte, et le total sans les conteneurs ni les VPN, comme pour la machine d'Odin) et le débit des disques.
+  if (r.reseau) {
+    const cartes = r.reseau.filter((n) => n.kind !== 'conteneurs');
+    for (const n of cartes) { s[`${pre}net.${cleSerie(n.name)}.rx`] = Math.round(n.rx); s[`${pre}net.${cleSerie(n.name)}.tx`] = Math.round(n.tx); }
+    s[`${pre}net.rx`] = Math.round(cartes.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0)); s[`${pre}net.tx`] = Math.round(cartes.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0));
+  }
+  for (const d of r.debits ?? []) { s[`${pre}io.${cleSerie(d.name)}.lecture`] = Math.round(d.read); s[`${pre}io.${cleSerie(d.name)}.ecriture`] = Math.round(d.write); }
   metrics()?.put(s);
   const fsL = limits(ctx, 'fs'), memL = limits(ctx, 'mem');
   for (const d of r.disques) if (d.pct >= fsL.grave) ctx.alert({ level: d.pct >= 97 ? 'critique' : 'haute', title: `${e.nom} : disque ${d.mount} plein à ${Math.round(d.pct)} %`, detail: `Reste ${human(d.libre)}.`, key: `poste:${e.id}:disk:${d.mount}`, lien: 'eir-alerte-saturation', steps: ['Regarde ce qui prend de la place sur ce poste (gros fichiers, journaux, sauvegardes).', 'Vide les corbeilles et les vieux journaux.', 'Ou ajoute un disque.'] });
@@ -249,13 +297,17 @@ function tableauPoste(ctx: ModCtx, id: string, tri: Tri): Record<string, unknown
   const procs = r?.procs ? trierProcs(r.procs, tri, r.cpu, mp) : undefined;
   const seuils = Object.fromEntries(Object.keys(DEFAULT_LIMITS).map((k) => [k, limits(ctx, k)]));
   return {
-    poste: { id, nom, etat, frais: f, periodeMin: PERIODE_SUIVI / 60_000, ...(e?.mesureA !== undefined ? { mesureA: e.mesureA } : {}), ...(e?.etat === 'injoignable' ? { injoignableDepuis: e.injoignableDepuis, raison: e.raison } : {}) },
+    // `sansDebit` : pourquoi le réseau et le débit des disques n'ont pas de chiffre cette fois (premier passage, poste
+    // redémarré, relevés trop éloignés) ; absent avec `net` à null : le poste ne les donne pas (un Mac).
+    poste: { id, nom, etat, frais: f, periodeMin: PERIODE_SUIVI / 60_000, ...(e?.mesureA !== undefined ? { mesureA: e.mesureA } : {}), ...(e?.etat === 'injoignable' ? { injoignableDepuis: e.injoignableDepuis, raison: e.raison } : {}), ...(r?.sansDebit ? { sansDebit: r.sansDebit } : {}) },
     at: f ? e!.mesureA : t, systeme: 'distant', nonLu: 'sur ce poste', host: nom, os: r ? `${r.systeme}${r.noyau ? ` ${r.noyau}` : ''}` : '', uptime: r?.allumeDepuis ?? 0, cores: r?.coeurs ?? 0,
-    lu: { cpu: r?.cpu !== undefined, detailCpu: false, mem: mp !== undefined, swap: false, load: Boolean(r && r.charge.length >= 3), net: false, io: false, fs: Boolean(r?.disques.length), capteurs: false, procs: Boolean(procs), tcp: false },
+    lu: { cpu: r?.cpu !== undefined, detailCpu: false, mem: mp !== undefined, swap: false, load: Boolean(r && r.charge.length >= 3), net: Boolean(r?.reseau), io: Boolean(r?.debits), fs: Boolean(r?.disques.length), capteurs: false, procs: Boolean(procs), tcp: false },
     cpu: r?.cpu !== undefined ? { total: r.cpu, niveau: lv(r.cpu, 'cpu'), parCoeur: [], ...(r.attente !== undefined ? { iowait: r.attente, niveauAttente: lv(r.attente, 'iowait') } : {}) } : null,
     mem: r?.mem && mp !== undefined ? { total: r.mem.total, used: r.mem.utilisee, free: r.mem.total - r.mem.utilisee, pct: mp, niveau: lv(Math.round(mp), 'mem') } : null,
     swap: null, load: r && r.charge.length >= 3 ? { l1: r.charge[0], l5: r.charge[1], l15: r.charge[2], niveau: lv(r.charge[0] / Math.max(1, r.coeurs), 'load') } : null,
-    net: null, io: null, fs: r?.disques.length ? r.disques.map((d) => ({ mount: d.mount, dev: d.mount, fs: '', size: d.taille, used: d.taille - d.libre, free: d.libre, pct: d.pct, niveau: lv(d.pct, 'fs') })) : null,
+    // Les mêmes cartes « Réseau » et « Débit des disques » qu'à la machine d'Odin (noms de cartes et de disques : écrits par le poste, montrés comme du texte).
+    net: r?.reseau ? r.reseau.filter((n) => n.kind !== 'conteneurs').map((n) => ({ ...n })) : null, io: r?.debits ? r.debits.map((d) => ({ ...d })) : null,
+    fs: r?.disques.length ? r.disques.map((d) => ({ mount: d.mount, dev: d.mount, fs: '', size: d.taille, used: d.taille - d.libre, free: d.libre, pct: d.pct, niveau: lv(d.pct, 'fs') })) : null,
     capteurs: null, batteries: [], raid: [], smart: [], gpu: [], who: [], taches: null, tcp: null,
     // Pas de bouton « Arrêter » pour un autre poste : ce bouton agit sur la machine d'Odin.
     processus: { tri: procs?.tri ?? 'processeur', demande: tri, liste: procs ? procs.procs : null, arret: false },
@@ -268,6 +320,8 @@ const COURBES: Array<{ titre: string; unite: string; series: Array<{ nom: string
   { titre: 'Mémoire', unite: '%', series: [{ nom: 'Mémoire', serie: 'eir.mem' }, { nom: 'Échange', serie: 'eir.swap' }] },
   { titre: 'Charge', unite: '', series: [{ nom: '1 min', serie: 'eir.load1' }, { nom: '5 min', serie: 'eir.load5' }, { nom: '15 min', serie: 'eir.load15' }] },
   { titre: 'Réseau', unite: 'Mb/s', series: [{ nom: 'Reçu', serie: 'eir.net.rx', facteur: 8 / 1e6 }, { nom: 'Envoyé', serie: 'eir.net.tx', facteur: 8 / 1e6 }] },
+  // Windows seulement (ailleurs la série n'existe pas, la courbe n'est pas dessinée).
+  { titre: 'File d\'attente du processeur', unite: '', series: [{ nom: 'Programmes en attente', serie: 'eir.fileattente' }] },
 ];
 export function courbes(periode: string, maintenant = Date.now(), pre = 'eir.'): { periode: string; de: number; a: number; courbes: Array<{ titre: string; unite: string; t: number[]; series: Array<{ nom: string; points: Array<number | null> }> }> } {
   const m = metrics(), span = PERIODS[periode] ?? PERIODS['24h'], de = maintenant - span, out: ReturnType<typeof courbes>['courbes'] = [];
@@ -333,7 +387,7 @@ export const eir: Module = {
       const poste = posteDe(ctx, i.poste); if (!poste.local) { const e = await etatDistant(poste), lvd = (v: number, k: string) => WORD[level(v, limits(ctx, k))]; return { text: texteDistant(e, lvd), data: e }; }
       const h = await current(ctx), mp = Math.round((h.mem.used / h.mem.total) * 100), lv = (v: number, k: string) => WORD[level(v, limits(ctx, k))], lu = h.lu, nl = surCeSysteme(h);
       const temps = h.sensors.filter((x) => x.kind === 'temp').sort((a, b) => b.value - a.value).slice(0, 4);
-      return { text: [`${h.host} · ${h.os} · allumée depuis ${dur(h.uptime)}`, `${lu.cpu ? `Processeur ${h.cpu.total} % (${lv(h.cpu.total, 'cpu')})` : 'Processeur : mesure en cours (il se mesure entre deux lectures)'} · ${h.cores} cœurs · ${lu.load ? `charge ${h.load.map((x) => x.toFixed(1)).join(' / ')}` : `charge non lue ${nl}`}${lu.detailCpu && h.cpu.iowait > 5 ? ` · attente disque ${h.cpu.iowait} %` : ''}`, lu.mem ? `Mémoire ${human(h.mem.used)} / ${human(h.mem.total)} (${mp} %, ${lv(mp, 'mem')})${h.mem.swapTotal ? ` · échange ${human(h.mem.swapUsed)}` : ''}` : `Mémoire non lue ${nl}`, ...(h.systeme !== 'linux' ? [`${enListe(pasLus(h)).replace(/^./, (c) => c.toUpperCase())} : pas encore lus ${nl}.`] : []), ...h.fs.map((f) => `Disque ${f.mount} : ${f.pct} % (${lv(f.pct, 'fs')}) · ${human(f.free)} libres`), ...(temps.length ? [`Températures : ${temps.map((x) => `${x.label} ${x.value} °C`).join(', ')}`] : []), ...h.raid.map((r) => `RAID ${r.name} (${r.level}) : ${r.state}${r.progress ? ` ${r.progress} %` : ''}`), ...extra.smart.filter((x) => x.passed === false || (x.reallocated ?? 0) > 0).map((x) => `⚠ SMART ${x.dev} : ${x.passed === false ? 'défaillant' : `${x.reallocated} secteurs réalloués`}`)].join('\n'), data: sansLignes(h) };
+      return { text: [`${h.host} · ${h.os} · allumée depuis ${dur(h.uptime)}`, `${lu.cpu ? `Processeur ${h.cpu.total} % (${lv(h.cpu.total, 'cpu')})` : 'Processeur : mesure en cours (il se mesure entre deux lectures)'} · ${h.cores} cœurs · ${lu.load ? `charge ${h.load.map((x) => x.toFixed(1)).join(' / ')}` : h.fileProcesseur !== undefined ? `file d'attente du processeur ${h.fileProcesseur}` : `charge non lue ${nl}`}${lu.detailCpu && h.cpu.iowait > 5 ? ` · attente disque ${h.cpu.iowait} %` : ''}`, lu.mem ? `Mémoire ${human(h.mem.used)} / ${human(h.mem.total)} (${mp} %, ${lv(mp, 'mem')})${h.mem.swapTotal ? ` · échange ${human(h.mem.swapUsed)}` : ''}` : `Mémoire non lue ${nl}`, ...(h.systeme !== 'linux' ? [`${enListe(pasLus(h)).replace(/^./, (c) => c.toUpperCase())} : pas encore lus ${nl}.`] : []), ...h.fs.map((f) => `Disque ${f.mount} : ${f.pct} % (${lv(f.pct, 'fs')}) · ${human(f.free)} libres`), ...(temps.length ? [`Températures : ${temps.map((x) => `${x.label} ${x.value} °C`).join(', ')}`] : []), ...h.raid.map((r) => `RAID ${r.name} (${r.level}) : ${r.state}${r.progress ? ` ${r.progress} %` : ''}`), ...extra.smart.filter((x) => x.passed === false || (x.reallocated ?? 0) > 0).map((x) => `⚠ SMART ${x.dev} : ${x.passed === false ? 'défaillant' : `${x.reallocated} secteurs réalloués`}`)].join('\n'), data: sansLignes(h) };
     } },
     { id: 'processus', label: 'Processus', what: 'Les processus qui consomment le plus (processeur ou mémoire)', read: true, words: ['processus', 'qui consomme', 'gourmand'], external: true, params: [{ key: 'tri', label: 'Trier par', kind: 'select', options: ['processeur', 'memoire'], default: 'processeur' }, { key: 'n', label: 'Combien', kind: 'number', default: 15 }, PARAM_POSTE], run: async (ctx, i) => {
       const poste = posteDe(ctx, i.poste), combien = Math.min(100, Number(i.n) || 15);
@@ -431,7 +485,7 @@ export const eir: Module = {
       kpis: [
         lu.cpu ? { label: 'Processeur', value: `${h.cpu.total} %`, pct: h.cpu.total, tone: TONE[lv(h.cpu.total, 'cpu')] } : { label: 'Processeur', value: 'mesure en cours' },
         lu.mem ? { label: 'Mémoire', value: `${human(h.mem.used)} / ${human(h.mem.total)}`, pct: mp, tone: TONE[lv(mp, 'mem')] } : nonLu('Mémoire'),
-        lu.load ? { label: 'Charge (1/5/15 min)', value: h.load.map((x) => x.toFixed(1).replace('.', ',')).join(' · '), pct: Math.min(100, Math.round((h.load[0] / h.cores) * 100)), tone: TONE[lv(h.load[0] / h.cores, 'load')] } : nonLu('Charge (1/5/15 min)'),
+        lu.load ? { label: 'Charge (1/5/15 min)', value: h.load.map((x) => x.toFixed(1).replace('.', ',')).join(' · '), pct: Math.min(100, Math.round((h.load[0] / h.cores) * 100)), tone: TONE[lv(h.load[0] / h.cores, 'load')] } : h.fileProcesseur !== undefined ? { label: 'File d\'attente du processeur', value: String(h.fileProcesseur) } : nonLu('Charge (1/5/15 min)'),
         lu.net ? { label: 'Réseau', value: `↓ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0))} · ↑ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0))}` } : h.systeme === 'win32' && lu.fs ? { label: 'Réseau', value: 'mesure en cours' } : nonLu('Réseau'),
       ],
       sections: [
@@ -445,7 +499,7 @@ export const eir: Module = {
         ...(extra.who.length ? [{ kind: 'list' as const, title: 'Personnes connectées', items: extra.who.map((w) => ({ title: w.user, detail: `${w.tty}${w.from ? ` depuis ${w.from}` : ''}`, meta: w.since })) }] : []),
         // (avant : à droite, dans « side » ; la page de Hygie les dessine dans sa colonne de gauche)
         { kind: 'bars', title: lu.fs ? 'Disques (place)' : `Disques (place) : non lus ${nl}`, items: h.fs.map((d) => ({ label: d.mount, value: Math.round(d.pct), display: `${d.pct} % · ${human(d.free)} libres` })) },
-        { kind: 'list', title: 'Capteurs', ...(lu.capteurs ? {} : { empty: `Capteurs non lus ${nl}.` }), items: h.sensors.map((x) => ({ title: x.label, meta: x.kind === 'temp' ? `${x.value} °C${x.crit ? ` (critique ${x.crit})` : ''}` : `${x.value} tr/min`, tone: x.kind === 'temp' ? TONE[lv(x.value, 'temp')] : undefined })), empty: 'Pas de capteur lisible.' },
+        { kind: 'list', title: 'Capteurs', items: h.sensors.map((x) => ({ title: x.label, meta: x.kind === 'temp' ? `${x.value} °C${x.crit ? ` (critique ${x.crit})` : ''}` : `${x.value} tr/min`, tone: x.kind === 'temp' ? TONE[lv(x.value, 'temp')] : undefined })), empty: lu.capteurs ? 'Pas de capteur lisible.' : raisonCapteurs(h) ? `Capteurs : ${raisonCapteurs(h)}.` : `Capteurs non lus ${nl}.` },
         ...(h.batteries.length ? [{ kind: 'list' as const, title: 'Batterie', items: h.batteries.map((b) => ({ title: b.name, meta: `${b.pct} % · ${b.status}`, tone: b.pct < 15 ? 'mauvais' as const : undefined })) }] : []),
         { kind: 'list', title: 'Système', empty: `Non lu ${nl}.`, items: [...(lu.procs ? [{ title: 'Processus', meta: `${h.procs.total} (${h.procs.running} actifs, ${h.procs.threads} fils)` }] : []), ...(lu.tcp ? [{ title: 'Connexions TCP', meta: `${h.tcp.etablies} ouvertes · ${h.tcp.ecoute} à l'écoute` }] : []), ...(lu.detailCpu ? [{ title: 'Attente disque', meta: `${h.cpu.iowait} %`, tone: TONE[lv(h.cpu.iowait, 'iowait')] }] : []), ...(lu.detailCpu && h.cpu.steal ? [{ title: 'Temps volé (VM)', meta: `${h.cpu.steal} %` }] : [])] },
       ],
