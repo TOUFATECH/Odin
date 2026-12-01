@@ -63,7 +63,10 @@ test('mesures gardées : minutes, moyennes, heures, fenêtres, Prometheus', () =
 test('la vraie machine : instantané, séries, appli Hygie', async () => {
   C.health(); await new Promise((r) => setTimeout(r, 300)); const h = C.health();
   assert.ok(h.cores >= 1 && h.mem.total > 0 && h.fs.length >= 0 && typeof h.cpu.total === 'number');
-  const s = C.toSeries(h); assert.ok('eir.cpu' in s && 'eir.mem' in s && 'eir.load1' in s);
+  // La charge ne se lit que sous Linux : ailleurs, elle n'est pas rangée (jamais un zéro à sa place).
+  const s = C.toSeries(h); assert.ok('eir.mem' in s && ('eir.cpu' in s) === h.lu.cpu && ('eir.load1' in s) === (process.platform === 'linux'));
+  // Sous Linux, deux lectures à 300 ms d'écart : le processeur est lu (sinon l'essai ne prouverait plus rien).
+  if (process.platform === 'linux') assert.equal(h.lu.cpu, true);
   const home = mkdtempSync(join(tmpdir(), 'eir-'));
   const v = new Valhalla(home, allModules({ paths: { home, workspace: home }, cfg: DEFAULT_CONFIG } as never), { run: async (cmd) => ({ code: cmd === 'ps' ? 0 : 1, out: cmd === 'ps' ? '  PID USER %CPU %MEM RSS STAT TIME COMMAND\n 1 root 0.0 0.1 1000 Ss 00:00:01 /sbin/init\n' : '', err: '' }), fetch, notify: async () => {}, autonomy: () => 'equilibre' });
   try {

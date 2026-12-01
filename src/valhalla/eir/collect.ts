@@ -1,15 +1,33 @@
-// Hygie — ce que Glances mesure, lu directement dans le système (Linux : /proc et /sys), sans rien installer :
+// Hygie — la santé de la machine, lue directement dans le système (Linux : /proc et /sys), sans rien installer :
 // processeur par cœur (attente disque, vol de temps des VM), mémoire et échange, charge, réseau par carte
 // (filaire, Wi-Fi avec signal, VPN, conteneurs), disques (place et débit lecture / écriture), capteurs
 // (températures, ventilateurs, seuils critiques), batterie, RAID logiciel, SMART (avec smartctl), carte
 // graphique (nvidia-smi), personnes connectées, connexions réseau, processus.
+// Ailleurs que sous Linux (Windows aujourd'hui), Node ne donne que le processeur (temps par cœur) et la mémoire : le
+// reste est « non lu » (`Health.lu`), jamais un zéro à la place d'une mesure absente.
 import { existsSync, readdirSync, readFileSync, statfsSync } from 'node:fs';
-import { cpus, hostname, loadavg, release, totalmem, uptime } from 'node:os';
+import { cpus, freemem, hostname, loadavg, release, totalmem, uptime } from 'node:os';
 
-const read = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+/**
+ * Où Hygie lit le système : les fichiers de /proc et /sys, les dossiers, la place d'un disque. Le vrai système par
+ * défaut ; un essai peut donner ses propres fichiers (`sourceSysteme`) et passer ainsi par le vrai chemin de `health()`
+ * sur n'importe quelle machine.
+ */
+export interface SourceSysteme { lire(f: string): string; liste(d: string): string[]; existe(f: string): boolean; place(mount: string): { size: number; free: number } | undefined; systeme: string }
+export const SYSTEME: SourceSysteme = {
+  lire: (f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } },
+  liste: (d) => { try { return readdirSync(d); } catch { return []; } },
+  existe: (f) => existsSync(f),
+  place: (m) => { try { const x = statfsSync(m); return { size: x.blocks * x.bsize, free: x.bavail * x.bsize }; } catch { return undefined; } },
+  get systeme() { return process.platform; },
+};
+let src: SourceSysteme = SYSTEME;
+/** Pour un essai : lire ailleurs que dans le vrai système (rendre `SYSTEME` après). */
+export function sourceSysteme(s: SourceSysteme): void { src = s; VEILLE.prev = undefined; PAGE.prev = undefined; }
+const read = (f: string) => src.lire(f);
 const num = (f: string) => { const v = Number(read(f).trim()); return Number.isFinite(v) ? v : undefined; };
 
-// ---------------- Seuils et niveaux (comme Glances : prudent / attention / critique) ----------------
+// ---------------- Seuils et niveaux (bon, à suivre, attention, grave) ----------------
 export type Lvl = 'ok' | 'suivre' | 'attention' | 'grave';
 export interface Limits { suivre: number; attention: number; grave: number }
 export const DEFAULT_LIMITS: Record<string, Limits> = {
@@ -70,7 +88,7 @@ export function filesystems(mounts = read('/proc/mounts')): Array<{ mount: strin
     const [dev, mount, fs, opts = ''] = l.split(' ');
     if (!dev?.startsWith('/dev/') || seen.has(dev) || /^\/(snap|boot\/efi)/.test(mount) || fs === 'squashfs' || /(^|,)ro(,|$)/.test(opts)) continue;
     seen.add(dev);
-    try { const s = statfsSync(mount); const size = s.blocks * s.bsize, free = s.bavail * s.bsize; if (size > 0) out.push({ mount, dev, fs, size, used: size - free, free, pct: Math.round(((size - free) / size) * 1000) / 10 }); } catch { /* */ }
+    { const s = src.place(mount); if (!s) continue; const size = s.size, free = s.free; if (size > 0) out.push({ mount, dev, fs, size, used: size - free, free, pct: Math.round(((size - free) / size) * 1000) / 10 }); }
   }
   return out;
 }
@@ -90,9 +108,9 @@ export function parseMdstat(text: string): Array<{ name: string; level: string; 
 // ---------------- Capteurs (hwmon), batterie ----------------
 export function sensors(root = '/sys/class/hwmon'): Array<{ chip: string; label: string; kind: 'temp' | 'fan'; value: number; crit?: number }> {
   const out: Array<{ chip: string; label: string; kind: 'temp' | 'fan'; value: number; crit?: number }> = [];
-  if (!existsSync(root)) return out;
-  for (const h of readdirSync(root)) {
-    const d = `${root}/${h}`, chip = read(`${d}/name`).trim() || h; let files: string[] = []; try { files = readdirSync(d); } catch { continue; }
+  if (!src.existe(root)) return out;
+  for (const h of src.liste(root)) {
+    const d = `${root}/${h}`, chip = read(`${d}/name`).trim() || h; const files = src.liste(d);
     for (const f of files) {
       const t = /^temp(\d+)_input$/.exec(f), fa = /^fan(\d+)_input$/.exec(f);
       if (t) { const v = num(`${d}/${f}`); if (v === undefined || v <= 0 || v > 200_000) continue; const crit = num(`${d}/temp${t[1]}_crit`); out.push({ chip, label: read(`${d}/temp${t[1]}_label`).trim() || `${chip} ${t[1]}`, kind: 'temp', value: Math.round(v / 100) / 10, ...(crit && crit < 200_000 ? { crit: Math.round(crit / 1000) } : {}) }); }
@@ -100,12 +118,12 @@ export function sensors(root = '/sys/class/hwmon'): Array<{ chip: string; label:
     }
   }
   // Sans hwmon : les zones thermiques.
-  if (!out.some((x) => x.kind === 'temp') && existsSync('/sys/class/thermal')) for (const z of readdirSync('/sys/class/thermal')) { if (!z.startsWith('thermal_zone')) continue; const v = num(`/sys/class/thermal/${z}/temp`); if (v && v > 0 && v < 150_000) out.push({ chip: 'thermal', label: read(`/sys/class/thermal/${z}/type`).trim() || z, kind: 'temp', value: Math.round(v / 100) / 10 }); }
+  if (!out.some((x) => x.kind === 'temp') && src.existe('/sys/class/thermal')) for (const z of src.liste('/sys/class/thermal')) { if (!z.startsWith('thermal_zone')) continue; const v = num(`/sys/class/thermal/${z}/temp`); if (v && v > 0 && v < 150_000) out.push({ chip: 'thermal', label: read(`/sys/class/thermal/${z}/type`).trim() || z, kind: 'temp', value: Math.round(v / 100) / 10 }); }
   return out;
 }
 export function batteries(root = '/sys/class/power_supply'): Array<{ name: string; pct: number; status: string }> {
-  if (!existsSync(root)) return [];
-  return readdirSync(root).filter((b) => read(`${root}/${b}/type`).trim() === 'Battery').map((b) => ({ name: b, pct: num(`${root}/${b}/capacity`) ?? 0, status: ({ Charging: 'en charge', Discharging: 'sur batterie', Full: 'pleine', 'Not charging': 'branchée' } as Record<string, string>)[read(`${root}/${b}/status`).trim()] ?? read(`${root}/${b}/status`).trim() }));
+  if (!src.existe(root)) return [];
+  return src.liste(root).filter((b) => read(`${root}/${b}/type`).trim() === 'Battery').map((b) => ({ name: b, pct: num(`${root}/${b}/capacity`) ?? 0, status: ({ Charging: 'en charge', Discharging: 'sur batterie', Full: 'pleine', 'Not charging': 'branchée' } as Record<string, string>)[read(`${root}/${b}/status`).trim()] ?? read(`${root}/${b}/status`).trim() }));
 }
 
 // ---------------- Connexions, personnes, processus ----------------
@@ -116,16 +134,39 @@ export function tcpStates(text: string): { etablies: number; ecoute: number; att
 export function parseWho(out: string): Array<{ user: string; tty: string; from?: string; since: string }> {
   return out.trim().split('\n').filter(Boolean).map((l) => { const m = /^(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}|\w+\s+\d+\s+\d{2}:\d{2})(?:\s+\((.*)\))?/.exec(l); return m ? { user: m[1], tty: m[2], since: m[3], ...(m[4] ? { from: m[4] } : {}) } : undefined; }).filter((x): x is { user: string; tty: string; from?: string; since: string } => Boolean(x));
 }
-/** Résumé des processus (comme l'en-tête de Glances). */
+/** Résumé des processus (total, actifs, endormis, fils). */
 export function procSummary(): { total: number; running: number; sleeping: number; threads: number } {
   let total = 0, running = 0, sleeping = 0, threads = 0;
-  try { for (const p of readdirSync('/proc')) { if (!/^\d+$/.test(p)) continue; const st = read(`/proc/${p}/stat`); const m = /\) (\w) (?:\S+ ){16}(\d+)/.exec(st); if (!m) continue; total++; if (m[1] === 'R') running++; else if (m[1] === 'S' || m[1] === 'D' || m[1] === 'I') sleeping++; threads += Number(m[2]); } } catch { /* */ }
+  try { for (const p of src.liste('/proc')) { if (!/^\d+$/.test(p)) continue; const st = read(`/proc/${p}/stat`); const m = /\) (\w) (?:\S+ ){16}(\d+)/.exec(st); if (!m) continue; total++; if (m[1] === 'R') running++; else if (m[1] === 'S' || m[1] === 'D' || m[1] === 'I') sleeping++; threads += Number(m[2]); } } catch { /* */ }
   return { total, running, sleeping, threads };
 }
 export interface Proc { pid: number; user: string; cpu: number; mem: number; rss: number; state: string; time: string; cmd: string }
 /** Sortie de « ps -eo pid,user,pcpu,pmem,rss,stat,time,args ». Pur. */
 export function parsePs(out: string): Proc[] {
   return out.trim().split('\n').slice(1).map((l) => { const m = /^\s*(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(l); return m ? { pid: Number(m[1]), user: m[2], cpu: Number(m[3]), mem: Number(m[4]), rss: Number(m[5]) * 1024, state: m[6], time: m[7], cmd: m[8].slice(0, 160) } : undefined; }).filter((x): x is Proc => Boolean(x));
+}
+export interface ProcLarge extends Proc { virt: number; threads?: number; nice?: number }
+/** Les colonnes du tableau des processus de la page (Linux). */
+export const PS_LARGE = 'pid,user,pcpu,pmem,vsz,rss,nlwp,ni,stat,time,args';
+/** Sortie de « ps -eo » avec PS_LARGE. Pur. */
+export function parsePsLarge(out: string): ProcLarge[] {
+  return out.trim().split('\n').slice(1).map((l) => {
+    const m = /^\s*(\d+)\s+(\S+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\d+)\s+(\d+|-)\s+(-?\d+|-)\s+(\S+)\s+(\S+)\s+(.*)$/.exec(l);
+    return m ? { pid: Number(m[1]), user: m[2], cpu: Number(m[3]), mem: Number(m[4]), virt: Number(m[5]) * 1024, rss: Number(m[6]) * 1024, ...(m[7] !== '-' ? { threads: Number(m[7]) } : {}), ...(m[8] !== '-' ? { nice: Number(m[8]) } : {}), state: m[9], time: m[10], cmd: m[11].slice(0, 160) } : undefined;
+  }).filter((x): x is ProcLarge => Boolean(x));
+}
+/**
+ * Le tri des processus. « auto » : par mémoire quand la mémoire passe 70 % et dépasse le processeur, sinon par
+ * processeur. Pur.
+ */
+export type Tri = 'auto' | 'processeur' | 'memoire' | 'nom' | 'temps';
+export const TRIS: readonly Tri[] = ['auto', 'processeur', 'memoire', 'nom', 'temps'];
+/** « 1-02:03:04 », « 02:03:04 » ou « 03:04 » → secondes. Pur. */
+export const secondes = (t: string): number => { const [j, r] = t.includes('-') ? t.split('-') : ['0', t]; return r.split(':').map(Number).reduce((a, x) => a * 60 + (x || 0), 0) + (Number(j) || 0) * 86400; };
+export function trierProcs<P extends Proc>(l: P[], tri: Tri, cpu: number | undefined, mem: number | undefined): { tri: Exclude<Tri, 'auto'>; procs: P[] } {
+  const t: Exclude<Tri, 'auto'> = tri !== 'auto' ? tri : (mem ?? 0) >= 70 && (mem ?? 0) > (cpu ?? 0) ? 'memoire' : 'processeur';
+  const f: Record<typeof t, (a: P, b: P) => number> = { processeur: (a, b) => b.cpu - a.cpu || b.rss - a.rss, memoire: (a, b) => b.rss - a.rss || b.cpu - a.cpu, nom: (a, b) => a.cmd.localeCompare(b.cmd), temps: (a, b) => secondes(b.time) - secondes(a.time) };
+  return { tri: t, procs: [...l].sort(f[t]) };
 }
 /** nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits. Pur. */
 export function parseNvidia(out: string): Array<{ name: string; util: number; memUsed: number; memTotal: number; temp: number; watts?: number }> {
@@ -140,8 +181,28 @@ export function parseSmart(json: string): { model?: string; passed?: boolean; te
   } catch { return undefined; }
 }
 
+/**
+ * Ce qu'est un processus, lu par Odin lui-même (jamais d'après ce qu'envoie la page) : sa ligne de commande et le compte
+ * qui l'a lancé. Linux seulement (/proc) ; sinon rien.
+ */
+export function processusDecrit(pid: number): { cmd: string; user: string } | undefined {
+  if (!Number.isInteger(pid) || pid < 1) return undefined;
+  const cmd = read(`/proc/${pid}/cmdline`).split('\0').filter(Boolean).join(' ').slice(0, 400) || read(`/proc/${pid}/comm`).trim();
+  if (!cmd) return undefined;
+  const uid = /^Uid:\s+(\d+)/m.exec(read(`/proc/${pid}/status`))?.[1];
+  const nom = uid === undefined ? undefined : read('/etc/passwd').split('\n').map((l) => l.split(':')).find((c) => c[2] === uid)?.[0];
+  return { cmd, user: nom ?? (uid !== undefined ? `n° ${uid}` : 'compte inconnu') };
+}
+
 // ---------------- L'instantané complet ----------------
-let prev: { at: number; stat: Map<string, CpuTimes>; net: ReturnType<typeof parseNetDev>; io: ReturnType<typeof parseDiskstats> } | undefined;
+type Precedent = { at: number; stat: Map<string, CpuTimes>; net: ReturnType<typeof parseNetDev>; io: ReturnType<typeof parseDiskstats> };
+/**
+ * Les relevés précédents (le processeur et les débits se calculent entre deux lectures). La veille de la minute garde
+ * les siens (`VEILLE`) : la page, qui relit toutes les 5 secondes, a les siens (`PAGE`) et ne raccourcit jamais la
+ * fenêtre d'une minute de ce qui est rangé. Une suite sans relevé part de celui de la veille (sans le changer).
+ */
+export interface Suite { prev?: Precedent }
+export const VEILLE: Suite = {}, PAGE: Suite = {};
 export interface Health {
   at: number; host: string; os: string; uptime: number; cores: number;
   cpu: { total: number; user: number; system: number; iowait: number; steal: number; perCore: number[] };
@@ -150,32 +211,73 @@ export interface Health {
   io: Array<{ name: string; read: number; write: number; busy: number }>;
   fs: ReturnType<typeof filesystems>; sensors: ReturnType<typeof sensors>; batteries: ReturnType<typeof batteries>; raid: ReturnType<typeof parseMdstat>;
   tcp: ReturnType<typeof tcpStates>; procs: ReturnType<typeof procSummary>;
+  /** le système (`process.platform`) et ce qui a vraiment été lu : une mesure non lue n'est ni montrée ni rangée */
+  systeme: string; lu: Lu;
+}
+export interface Lu { cpu: boolean; detailCpu: boolean; mem: boolean; swap: boolean; load: boolean; net: boolean; io: boolean; fs: boolean; capteurs: boolean; procs: boolean; tcp: boolean }
+type TempsNode = { user: number; nice: number; sys: number; idle: number; irq: number };
+/** Les temps des processeurs donnés par Node (`os.cpus()`, en millisecondes) : « cpu » = tous, puis « cpu0 »… Pur. */
+export function statDeNode(list: Array<{ times: TempsNode }>): Map<string, CpuTimes> {
+  const m = new Map<string, CpuTimes>(), z = (t: TempsNode): CpuTimes => ({ user: t.user, nice: t.nice, system: t.sys, idle: t.idle, iowait: 0, irq: t.irq, softirq: 0, steal: 0 });
+  if (!list.length) return m;
+  const tot = list.reduce((a, c) => ({ user: a.user + c.times.user, nice: a.nice + c.times.nice, sys: a.sys + c.times.sys, idle: a.idle + c.times.idle, irq: a.irq + c.times.irq }), { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 });
+  m.set('cpu', z(tot)); list.forEach((c, i) => m.set(`cpu${i}`, z(c.times)));
+  return m;
 }
 /** Tout ce qui se lit sans programme extérieur (rapide, appelé chaque minute). Les débits sont calculés depuis l'appel précédent. */
-export function health(now = Date.now()): Health {
+export function health(now = Date.now(), systeme: string = src.systeme, suite: Suite = VEILLE): Health {
+  const prev = suite.prev ?? (suite !== VEILLE && VEILLE.prev && now - VEILLE.prev.at >= 500 ? VEILLE.prev : undefined);
+  if (systeme !== 'linux') return healthAilleurs(now, systeme, suite, prev);
   const stat = parseStat(read('/proc/stat')), net = parseNetDev(read('/proc/net/dev')), io = parseDiskstats(read('/proc/diskstats')), wl = parseWireless(read('/proc/net/wireless'));
   const dt = prev ? Math.max(0.5, (now - prev.at) / 1000) : 0;
   const all = stat.get('cpu'), pall = prev?.stat.get('cpu');
   const cpu = all && pall ? cpuPct(pall, all) : { total: 0, user: 0, system: 0, iowait: 0, steal: 0 };
   const perCore = [...stat.keys()].filter((k) => k !== 'cpu').map((k) => { const a = prev?.stat.get(k), b = stat.get(k)!; return a ? cpuPct(a, b).total : 0; });
+  const memTxt = read('/proc/meminfo'), mem = parseMem(memTxt), procs = procSummary(), fs = filesystems(), capteurs = sensors();
   const out: Health = {
     at: now, host: hostname(), os: `${read('/etc/os-release').match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] ?? process.platform} · noyau ${release()}`, uptime: uptime(), cores: cpus().length,
-    cpu: { ...cpu, perCore }, mem: parseMem(read('/proc/meminfo')), load: loadavg(),
+    cpu: { ...cpu, perCore }, mem, load: chargeLue(),
     net: [...net].map(([name, v]) => { const p = prev?.net.get(name), sp = num(`/sys/class/net/${name}/speed`), w = wl.get(name); return { name, kind: ifKind(name), rx: p && dt ? Math.max(0, (v.rx - p.rx) / dt) : 0, tx: p && dt ? Math.max(0, (v.tx - p.tx) / dt) : 0, errors: v.rxErr + v.txErr, ...(sp && sp > 0 ? { speed: sp } : {}), ...(w ? { signal: { dbm: w.dbm, word: signalWord(w.dbm) } } : {}) }; }),
     io: [...io].map(([name, v]) => { const p = prev?.io.get(name); return { name, read: p && dt ? Math.max(0, (v.read - p.read) / dt) : 0, write: p && dt ? Math.max(0, (v.write - p.write) / dt) : 0, busy: p && dt ? Math.min(100, Math.round(((v.busyMs - p.busyMs) / (dt * 1000)) * 100)) : 0 }; }),
-    fs: filesystems(), sensors: sensors(), batteries: batteries(), raid: parseMdstat(read('/proc/mdstat')),
-    tcp: tcpStates(read('/proc/net/tcp') + read('/proc/net/tcp6').split('\n').slice(1).join('\n')), procs: procSummary(),
+    fs, sensors: capteurs, batteries: batteries(), raid: parseMdstat(read('/proc/mdstat')),
+    tcp: tcpStates(read('/proc/net/tcp') + read('/proc/net/tcp6').split('\n').slice(1).join('\n')), procs,
+    systeme, lu: { cpu: Boolean(all && pall), detailCpu: Boolean(all && pall), mem: /MemAvailable/.test(memTxt), swap: mem.swapTotal > 0, load: true, net: Boolean(prev) && net.size > 0, io: Boolean(prev) && io.size > 0, fs: fs.length > 0, capteurs: capteurs.length > 0, procs: procs.total > 0, tcp: src.existe('/proc/net/tcp') },
   };
-  prev = { at: now, stat, net, io };
+  suite.prev = { at: now, stat, net, io };
+  return out;
+}
+/** /proc/loadavg (sinon ce que donne Node). */
+function chargeLue(): number[] { const l = read('/proc/loadavg').trim().split(/\s+/).slice(0, 3).map(Number); return l.length === 3 && l.every((x) => Number.isFinite(x)) ? l : loadavg(); }
+/** Hors de Linux : le processeur (entre deux lectures) et la mémoire, donnés par Node ; tout le reste est « non lu ». */
+function healthAilleurs(now: number, systeme: string, suite: Suite, prev: Precedent | undefined): Health {
+  const stat = statDeNode(cpus()), all = stat.get('cpu'), pall = prev?.stat.get('cpu');
+  const somme = (x: CpuTimes) => x.user + x.nice + x.system + x.idle + x.irq;
+  const cpu = all && pall && somme(all) > somme(pall) ? cpuPct(pall, all) : undefined;
+  const perCore = cpu ? [...stat.keys()].filter((k) => k !== 'cpu').map((k) => { const a = prev?.stat.get(k); return a ? cpuPct(a, stat.get(k)!).total : 0; }) : [];
+  const total = totalmem(), available = freemem();
+  const out: Health = {
+    at: now, host: hostname(), os: `${systeme === 'win32' ? 'Windows' : systeme === 'darwin' ? 'macOS' : systeme} · ${release()}`, uptime: uptime(), cores: cpus().length,
+    cpu: { ...(cpu ?? { total: 0, user: 0, system: 0, iowait: 0, steal: 0 }), perCore }, mem: { total, available, used: total - available, buffers: 0, cached: 0, swapTotal: 0, swapUsed: 0 }, load: [],
+    net: [], io: [], fs: [], sensors: [], batteries: [], raid: [], tcp: { etablies: 0, ecoute: 0, attente: 0 }, procs: { total: 0, running: 0, sleeping: 0, threads: 0 },
+    systeme, lu: { cpu: Boolean(cpu), detailCpu: false, mem: total > 0 && available > 0, swap: false, load: false, net: false, io: false, fs: false, capteurs: false, procs: false, tcp: false },
+  };
+  suite.prev = { at: now, stat, net: new Map(), io: new Map() };
   return out;
 }
 /** Les séries à ranger chaque minute (noms stables pour les courbes et les déclencheurs). */
 export function toSeries(h: Health): Record<string, number> {
-  const s: Record<string, number> = { 'eir.cpu': h.cpu.total, 'eir.cpu.iowait': h.cpu.iowait, 'eir.cpu.steal': h.cpu.steal, 'eir.mem': Math.round((h.mem.used / h.mem.total) * 1000) / 10, 'eir.swap': h.mem.swapTotal ? Math.round((h.mem.swapUsed / h.mem.swapTotal) * 1000) / 10 : 0, 'eir.load1': h.load[0], 'eir.load5': h.load[1], 'eir.load15': h.load[2], 'eir.procs': h.procs.total, 'eir.tcp': h.tcp.etablies };
+  // Seulement ce qui a été lu : le premier passage n'a pas de processeur (il se mesure entre deux lectures), et hors de
+  // Linux la charge, l'échange, les processus ou les connexions ne sont pas lus (jamais un zéro rangé à leur place).
+  const lu = h.lu;
+  const s: Record<string, number> = {
+    ...(lu.cpu ? { 'eir.cpu': h.cpu.total } : {}), ...(lu.cpu && lu.detailCpu ? { 'eir.cpu.iowait': h.cpu.iowait, 'eir.cpu.steal': h.cpu.steal } : {}),
+    ...(lu.mem ? { 'eir.mem': Math.round((h.mem.used / h.mem.total) * 1000) / 10 } : {}), ...(lu.swap ? { 'eir.swap': Math.round((h.mem.swapUsed / h.mem.swapTotal) * 1000) / 10 } : {}),
+    ...(lu.load && h.load.length >= 3 ? { 'eir.load1': h.load[0], 'eir.load5': h.load[1], 'eir.load15': h.load[2] } : {}), ...(lu.procs ? { 'eir.procs': h.procs.total } : {}), ...(lu.tcp ? { 'eir.tcp': h.tcp.etablies } : {}),
+  };
   const key = (x: string) => x.replace(/[^\w.-]/g, '_').replace(/^_+/, '') || 'racine';
-  for (const n of h.net) if (n.kind !== 'conteneurs') { s[`eir.net.${key(n.name)}.rx`] = Math.round(n.rx); s[`eir.net.${key(n.name)}.tx`] = Math.round(n.tx); if (n.signal) s[`eir.wifi.${key(n.name)}`] = n.signal.dbm; }
-  s['eir.net.rx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0)); s['eir.net.tx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0));
-  for (const d of h.io) { s[`eir.io.${key(d.name)}.lecture`] = Math.round(d.read); s[`eir.io.${key(d.name)}.ecriture`] = Math.round(d.write); }
+  if (lu.net) for (const n of h.net) if (n.kind !== 'conteneurs') { s[`eir.net.${key(n.name)}.rx`] = Math.round(n.rx); s[`eir.net.${key(n.name)}.tx`] = Math.round(n.tx); if (n.signal) s[`eir.wifi.${key(n.name)}`] = n.signal.dbm; }
+  if (lu.net) s['eir.net.rx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0)); if (lu.net) s['eir.net.tx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0));
+  if (lu.io) for (const d of h.io) { s[`eir.io.${key(d.name)}.lecture`] = Math.round(d.read); s[`eir.io.${key(d.name)}.ecriture`] = Math.round(d.write); }
   for (const f of h.fs) s[`eir.fs.${f.mount === '/' ? 'racine' : key(f.mount.slice(1).replace(/\//g, '.'))}`] = f.pct;
   for (const x of h.sensors) s[`eir.${x.kind === 'temp' ? 'temp' : 'ventilo'}.${key(`${x.chip}.${x.label}`.toLowerCase())}`] = x.value;
   for (const b of h.batteries) s[`eir.batterie.${key(b.name)}`] = b.pct;
