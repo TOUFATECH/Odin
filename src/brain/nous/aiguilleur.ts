@@ -183,6 +183,13 @@ export interface Reglages {
    * ne sert qu'à la confiance dans l'ACTION : la confiance dans l'appli et le choix de l'appli n'en dépendent pas.
    */
   actionRarete: number; actionModele: number; actionTours: number; actionPas: number;
+  /**
+   * (tour 9, décision du propriétaire du 01/12 : « au plus 1 % » quand Soul décide seul, réglé « sur ce qui existe
+   * déjà ») Risque garanti de « seul » : s'il est > 0, le seuil « seul » est le plus bas tel que, parmi les cas de la
+   * validation croisée sur la matière de confiance au moins égale, la borne HAUTE (Wilson, unilatérale à 95 %) de la
+   * part où l'APPLI OU L'ACTION est fausse reste sous ce risque. 0 : l'ancienne règle (`viseSeul` sur l'appli seule).
+   */
+  risqueSeul: number;
 }
 /**
  * Réglages par défaut : choisis par validation croisée sur la matière (carnet soul-v3, sections de l'aiguilleur). Tour 2
@@ -206,6 +213,7 @@ export const REGLAGES: Reglages = {
   vote: 'voisins', parAppli: 3, couvertureMin: 0.02, couvertureNMin: 1, couvertureDecider: 0.6, margePreference: 0.1, casMax: 10_000, idfAppli: 0.5, poidsCentre: 4, rapportHorsChamp: 0.5, perteHorsChamp: 0, plisGroupes: false,
   explique: 0.5, expliqueParAppli: 5, expliqueNMin: 1, reclasser: true, reclasseAlpha: 0.1, reclasseBeta: 0.5, reclasseTours: 5, reclasseMarge: 1,
   candidatesSecond: 5, candidatesRapport: 0.2, actionRarete: 2, actionModele: 0.3, actionTours: 4, actionPas: 1,
+  risqueSeul: 0.01,
 };
 /**
  * Le calcul du tour 5 (sans part expliquée ni second temps), gardé derrière le même contrat : `reglages: CALCUL_TOUR5`.
@@ -213,14 +221,16 @@ export const REGLAGES: Reglages = {
  * impair, 243 demandes du champ), la bonne appli du premier coup passe de 203 (tour 5) à 216 avec les deux, sans décision
  * seule fausse de plus ni hors champ qui agit seul.
  */
-export const CALCUL_TOUR5: Partial<Reglages> = { explique: 0, reclasser: false, candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0 };
+export const CALCUL_TOUR5: Partial<Reglages> = { explique: 0, reclasser: false, candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0, risqueSeul: 0 };
 /**
  * Le calcul du tour 6 (second temps sur les trois premières seulement, action par les voisins simples), gardé derrière
  * le même contrat : `reglages: CALCUL_TOUR6`. Tour 7 (carnet soul-v3-tour-7) : réglés sur la moitié A du jeu de travail
  * (rang pair), mesurés sur la moitié B (rang impair, 243 demandes du champ) : appli du premier coup 216 → 217, appli +
  * action 145 → 155, « seul » 24 (appli fausse 0, action fausse 7) inchangé, hors champ agit seul 0/17 inchangé.
  */
-export const CALCUL_TOUR6: Partial<Reglages> = { candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0 };
+export const CALCUL_TOUR6: Partial<Reglages> = { candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0, risqueSeul: 0 };
+/** Le calcul du tour 8 (seuil « seul » visé sur l'appli seule, sans garantie de risque) : `reglages: CALCUL_TOUR8`. */
+export const CALCUL_TOUR8: Partial<Reglages> = { risqueSeul: 0 };
 
 /**
  * Quand deux applis sont vraiment possibles, celle que le propriétaire préfère (règle du 17/11) : [préférée, autre].
@@ -889,6 +899,24 @@ export function seuilPour(conf: number[], juste: boolean[], vise: number, min = 
   return best === Infinity ? 1.01 : best;
 }
 
+/**
+ * (tour 9) Le seuil le plus bas tel que, parmi les cas de confiance au moins égale (au moins `min`), la borne haute de
+ * Wilson (unilatérale, z = 1,645) de la part FAUSSE reste sous `risque`. Aucun : 1,01 (jamais « seul »). Avec 0 faute,
+ * il faut environ 270 cas pour garantir 1 %.
+ */
+export function seuilGaranti(conf: number[], juste: boolean[], risque: number, min = 30, z = 1.6448536269514722): number {
+  const o = conf.map((c, i) => [c, juste[i] ? 1 : 0] as const).sort((a, b) => b[0] - a[0]);
+  let ok = 0, best = Infinity;
+  for (let i = 0; i < o.length; i++) {
+    ok += o[i][1];
+    if (i + 1 < o.length && o[i + 1][0] === o[i][0]) continue;
+    const n = i + 1, p = (n - ok) / n, d = 1 + (z * z) / n;
+    const haut = (p + (z * z) / (2 * n) + z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+    if (n >= min && haut <= risque) best = o[i][0];
+  }
+  return best === Infinity ? 1.01 : best;
+}
+
 export function calibrer(cas: CasValidation[], R: Reglages): Calibration {
   const t0 = performance.now();
   // Seuls les cas où l'aiguilleur peut décider (couverture suffisante) règlent ses seuils.
@@ -900,7 +928,8 @@ export function calibrer(cas: CasValidation[], R: Reglages): Calibration {
   const X = dans.map((c) => signes(c.vote)), y = dans.map((c) => (c.appliJuste ? 1 : 0));
   const poids = ajusterLogistique(X, y);
   const conf = X.map((x) => sigmoide(x.reduce((s, v, j) => s + v * poids[j], 0)));
-  const seuilSeul = seuilPour(conf, dans.map((c) => c.appliJuste), R.viseSeul);
+  // Tour 9 : « seul » garanti (risqueSeul > 0) sur l'appli ET l'action (juste1) ; sinon l'ancienne règle sur l'appli.
+  const seuilSeul = R.risqueSeul > 0 ? seuilGaranti(conf, dans.map((c) => c.juste1), R.risqueSeul) : seuilPour(conf, dans.map((c) => c.appliJuste), R.viseSeul);
   const seuilTrois = Math.min(seuilSeul, seuilPour(conf, dans.map((c) => c.appliJuste3 ?? c.juste3), R.viseTrois));
   const avecAction = dans.filter((c) => c.appliJuste && c.action !== null && c.vote.candidats[0]?.action);
   const poidsAction = avecAction.length ? ajusterLogistique(avecAction.map((c) => signesAction(c.vote)), avecAction.map((c) => (c.juste1 ? 1 : 0))) : [];
@@ -1416,10 +1445,10 @@ export async function methodeBanc(o: { home: string }): Promise<{ repondre(phras
   const parId = new Map(mods.map((m) => [m.id, m]));
   const porteur = { modules: () => mods };
   const finder = { find: (need: string) => Valhalla.prototype.find.call(porteur as never, need), module: (id: string) => parId.get(id) };
-  const v = process.env.ODIN_AIGUILLEUR_VARIANTE, variante = v === 'fusion' || v === 'tour5' || v === 'tour6' ? v : 'ngrammes';
+  const v = process.env.ODIN_AIGUILLEUR_VARIANTE, variante = v === 'fusion' || v === 'tour5' || v === 'tour6' || v === 'tour8' ? v : 'ngrammes';
   const mots: MotsFn = (p) => appsFor(finder, p, 5).map((x) => ({ appli: x.m.id, action: x.action?.id ?? null, score: x.score }));
   // L'aiguilleur prêt (aiguilleur-pret.ts) : mêmes réponses, l'index gardé en mémoire vive et sur le disque.
   const { creerAiguilleurPret } = await import('./aiguilleur-pret.ts');
-  const a = creerAiguilleurPret({ modules: mods, home: o.home, mots: variante === 'fusion' ? mots : undefined, usages: USAGES, survol: SURVOL, reglages: variante === 'fusion' ? {} : { poidsMots: 0, ...(variante === 'tour5' ? CALCUL_TOUR5 : variante === 'tour6' ? CALCUL_TOUR6 : {}) } });
+  const a = creerAiguilleurPret({ modules: mods, home: o.home, mots: variante === 'fusion' ? mots : undefined, usages: USAGES, survol: SURVOL, reglages: variante === 'fusion' ? {} : { poidsMots: 0, ...(variante === 'tour5' ? CALCUL_TOUR5 : variante === 'tour6' ? CALCUL_TOUR6 : variante === 'tour8' ? CALCUL_TOUR8 : {}) } });
   return { repondre: (p, c) => a.aiguiller(p, c), bilan: a.bilan };
 }

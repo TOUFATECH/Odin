@@ -585,6 +585,63 @@
       "lancer": [
         null,
         null
+      ],
+      "demarrer": [
+        "bring the stopped database container back up"
+      ],
+      "arreter": [
+        "shut down the wiki container, nobody needs it tonight"
+      ],
+      "executer": [
+        "run 'ls /var/www' inside the web container and show me the output"
+      ],
+      "nouvelles_versions": [
+        "do any of my containers have newer images? don't download anything"
+      ],
+      "mettre_a_jour": [
+        "move the feed reader container to the new image, same settings"
+      ],
+      "supprimer": [
+        "get rid of the test container but keep its data"
+      ],
+      "images": [
+        "which container images are on this machine?"
+      ],
+      "tirer": [
+        "pull the postgres 16 image without starting it"
+      ],
+      "supprimer_image": [
+        "delete the old web server image, it's not used anymore"
+      ],
+      "nettoyer": [
+        "clean out the images no container uses anymore"
+      ],
+      "ports": [
+        "which port does each app in the house answer on?"
+      ],
+      "services": [
+        "how many copies are running for the shop site, and why?"
+      ],
+      "creer_service": [
+        "run the shop site as several copies behind a load balancer"
+      ],
+      "regler_service": [
+        "for the shop, keep at least two copies and never more than six"
+      ],
+      "demarrer_service": [
+        "start the site's service and all its copies again"
+      ],
+      "arreter_service": [
+        "stop the shop service but let current visitors finish"
+      ],
+      "supprimer_service": [
+        "remove the old blog's service entirely"
+      ],
+      "grandir": [
+        "let the database grab more memory when it needs it"
+      ],
+      "commande": [
+        "type 'restart' on the mail container, like in a terminal"
       ]
     },
     "urdr": {
@@ -2247,6 +2304,15 @@
       "cameras": [
         "list cameras",
         "which cameras are connected?"
+      ],
+      "ajouter": [
+        "hook up the new garage camera, here's its stream address"
+      ],
+      "retirer": [
+        "forget the front door camera, I took it down"
+      ],
+      "reglages": [
+        "make the cameras less sensitive and keep clips for one week only"
       ]
     },
     "bragi": {
@@ -2473,6 +2539,18 @@
       "tableaux": [
         "list my dashboards",
         "what dashboards have I got?"
+      ],
+      "modele": [
+        "add a ready-made dashboard to watch the network"
+      ],
+      "retirer_panneau": [
+        "take the temperature chart off the machine dashboard"
+      ],
+      "supprimer": [
+        "delete the sites dashboard, the data can stay"
+      ],
+      "mesures_connues": [
+        "which measurement names do you keep, so I can build a panel?"
       ]
     },
     "dvalinn": {
@@ -3389,6 +3467,27 @@
       "couper": [
         "stop predicting my habits",
         "stop trying to predict my habits, I don't want that anymore"
+      ],
+      "jugees": [
+        "did your recent predictions come true or not?"
+      ],
+      "allumer": [
+        "start learning my habits again so you can anticipate"
+      ],
+      "regler": [
+        "only offer to warn me when you're really sure"
+      ],
+      "purger": [
+        "forget what you noted about my habits more than two months ago"
+      ],
+      "effacer": [
+        "erase everything you learned to anticipate me, I want a fresh start"
+      ],
+      "ouvrir_source": [
+        "also learn from the devices' state to anticipate better"
+      ],
+      "fermer_source": [
+        "stop learning from the devices' state, that's enough"
       ]
     },
     "keryx": {

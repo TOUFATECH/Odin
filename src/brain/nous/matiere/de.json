@@ -584,6 +584,63 @@
       "lancer": [
         "starte das uptime-Image in einem Container",
         "setz einen Container mit dem nextcloud-Image auf"
+      ],
+      "demarrer": [
+        "fahr den gestoppten Datenbank-Container wieder hoch"
+      ],
+      "arreter": [
+        "stopp den Wiki-Container, heute Abend braucht ihn keiner"
+      ],
+      "executer": [
+        "führ im Web-Container „ls /var/www“ aus und zeig mir die Ausgabe"
+      ],
+      "nouvelles_versions": [
+        "gibt es neuere Images für meine Container? nichts herunterladen"
+      ],
+      "mettre_a_jour": [
+        "bring den Feedreader-Container auf das neue Image, gleiche Einstellungen"
+      ],
+      "supprimer": [
+        "wirf den Testcontainer weg, aber behalte seine Daten"
+      ],
+      "images": [
+        "welche Container-Images liegen auf diesem Rechner?"
+      ],
+      "tirer": [
+        "hol das Image postgres 16, ohne es zu starten"
+      ],
+      "supprimer_image": [
+        "lösch das Image des alten Webservers, das wird nicht mehr gebraucht"
+      ],
+      "nettoyer": [
+        "räum die Images weg, die kein Container mehr nutzt"
+      ],
+      "ports": [
+        "auf welchem Port antwortet jede App im Haus?"
+      ],
+      "services": [
+        "wie viele Kopien laufen für die Shopseite, und warum?"
+      ],
+      "creer_service": [
+        "lass die Shopseite in mehreren Kopien hinter einem Lastverteiler laufen"
+      ],
+      "regler_service": [
+        "für den Shop mindestens zwei Kopien und nie mehr als sechs"
+      ],
+      "demarrer_service": [
+        "starte den Dienst der Seite mit allen Kopien neu"
+      ],
+      "arreter_service": [
+        "stopp den Shopdienst, aber lass laufende Besucher fertig werden"
+      ],
+      "supprimer_service": [
+        "lösch den Dienst des alten Blogs komplett"
+      ],
+      "grandir": [
+        "lass die Datenbank mehr Speicher nehmen, wenn sie ihn braucht"
+      ],
+      "commande": [
+        "gib „restart“ für den Mail-Container ein, wie im Terminal"
       ]
     },
     "urdr": {
@@ -2151,7 +2208,7 @@
         "mach oben alle Lichter aus",
         "dreh die Heizung hoch",
         "schalt die smarte Steckdose im Wohnzimmer aus",
-        "mach die Lampe im Arbeitszimmer an",
+        null,
         "schalte die smarte Steckdose vom Boiler aus"
       ],
       "lister": [
@@ -2242,6 +2299,15 @@
       "cameras": [
         "Liste der Kameras",
         "welche Kameras funktionieren?"
+      ],
+      "ajouter": [
+        "bind die neue Garagenkamera ein, hier ist die Stream-Adresse"
+      ],
+      "retirer": [
+        "vergiss die Kamera am Eingang, ich habe sie abgebaut"
+      ],
+      "reglages": [
+        "mach die Kameras unempfindlicher und behalte Clips nur eine Woche"
       ]
     },
     "bragi": {
@@ -2467,6 +2533,18 @@
       "tableaux": [
         "Liste meiner Dashboards",
         "welche Dashboards hab ich?"
+      ],
+      "modele": [
+        "füg ein fertiges Dashboard für das Netzwerk hinzu"
+      ],
+      "retirer_panneau": [
+        "nimm das Temperaturdiagramm aus dem Maschinen-Dashboard"
+      ],
+      "supprimer": [
+        "lösch das Dashboard der Websites, die Messwerte bleiben"
+      ],
+      "mesures_connues": [
+        "welche Messgrößen speicherst du, damit ich ein Panel baue?"
       ]
     },
     "dvalinn": {
@@ -3381,6 +3459,27 @@
       "couper": [
         "hör auf, meine Gewohnheiten vorherzusagen",
         "hör auf, meine Gewohnheiten vorherzusagen, das will ich nicht mehr"
+      ],
+      "jugees": [
+        "sind deine letzten Vorhersagen eingetroffen oder nicht?"
+      ],
+      "allumer": [
+        null
+      ],
+      "regler": [
+        "biete mir Warnungen nur an, wenn du wirklich sicher bist"
+      ],
+      "purger": [
+        "vergiss, was du dir vor mehr als zwei Monaten über meine Gewohnheiten notiert hast"
+      ],
+      "effacer": [
+        "lösch alles, was du zum Vorausdenken gelernt hast, ich will neu anfangen"
+      ],
+      "ouvrir_source": [
+        "lern auch aus dem Gerätezustand, um besser vorauszudenken"
+      ],
+      "fermer_source": [
+        "lern nicht mehr aus dem Gerätezustand, das reicht"
       ]
     },
     "keryx": {

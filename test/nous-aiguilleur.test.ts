@@ -316,7 +316,10 @@ test('« seul » réglé sur l\'appli (G1) : une action juste 9 fois sur 10 n\'e
       vote: { candidats: [{ appli: 'lyre_t', part, action: i % 10 ? 'jouer' : 'pause', partAction: 0.6 }, { appli: 'ciel_t', part: 1 - part, action: null, partAction: 0 }], sim1: part, motsTete: null, motsVide: true, couverture: 1, partHorsChamp: 0 },
     } as unknown as CasValidation;
   });
-  const c = calibrer(cas, REGLAGES);
+  // Tour 9 : avec le risque garanti (défaut), une action fausse une fois sur dix interdit d'agir seul ; l'ancienne règle
+  // (« seul » visé sur l'appli seule, gardée dans CALCUL_TOUR8) est essayée ci-dessous.
+  assert.equal(calibrer(cas, REGLAGES).seuilSeul, 1.01);
+  const c = calibrer(cas, { ...REGLAGES, risqueSeul: 0 });
   assert.ok(c.seuilSeul < 1.01, `seuil « seul » ${c.seuilSeul}`);
   assert.equal(c.seuilAction, 1.01, 'l\'action, juste à 90 %, n\'atteint pas les 95 % visés : elle reste à demander');
 });
@@ -473,7 +476,10 @@ test('matière (tour 4) : 82 actions reçoivent une idée de plus, en phrases s�
   // 112 idées complètes dans les quinze langues avant le tour 4, une de plus par action ensuite. Corrections du tour 5 :
   // le contrôle de ressemblance étendu à tous les champs de tous les jeux a retiré (null, sans réécriture) trois phrases
   // de ces listes (en ullr.analyser#0, fr saga.chercher#2, fr apparence.theme#1) : trois idées ne sont plus complètes.
-  assert.ok(completes >= 112 + 82 - 3, `idées complètes ${completes}`);
+  // Tour 9 (01/12, feu vert de la session) : 10 retraits décidés d'après la ressemblance avec des jeux FIGÉS du banc
+  // d'actions (actions-monde, actions-porte, actions-cache), arrivés après le tour 7 : retirées (null, sans réécriture) : appareils.commander n° 0 et 1 (fr), n° 3
+  // (ar, de, es, fr, it, nl, ru), vidarr.couper_machine n° 0 (es). Trois idées d'appareils.commander ne sont plus complètes.
+  assert.ok(completes >= 112 + 82 - 3 - 3, `idées complètes ${completes}`);
 });
 
 test('matière (tour 4) : aucune phrase des actions complétées n\'est presque une demande d\'un des jeux du banc', async () => {
@@ -557,7 +563,8 @@ test('matière (tour 5) : 300 actions reçoivent une idée, à la même place da
   // phrases de ces idées (fr ymir.demarrer#0, de ymir.arreter#0, ja vidarr.retirer_horaire#0) ; ymir.demarrer, qui en
   // avait onze, en garde dix. 277 idées complètes au tour 5, 275 après ces retraits.
   assert.deepEqual(minces, ['ymir.demarrer (10)'], 'une idée du tour 5 a gardé au moins onze langues (sauf ymir.demarrer, dix)');
-  assert.ok(completes >= 275, `idées du tour 5 complètes dans les quinze langues : ${completes}`);
+  // Tour 9 : vidarr.couper_machine n° 0 (es) retiré (voir le contrôle du tour 4) : 274 idées complètes.
+  assert.ok(completes >= 274, `idées du tour 5 complètes dans les quinze langues : ${completes}`);
 });
 
 test('matière (tour 5) : aucune phrase des actions ajoutées ne ressemble à une demande d\'un des jeux du banc', async () => {

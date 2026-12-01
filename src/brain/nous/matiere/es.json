@@ -584,6 +584,63 @@
       "lancer": [
         "lanza la imagen de uptime en un contenedor",
         "despliega un contenedor con la imagen de nextcloud"
+      ],
+      "demarrer": [
+        null
+      ],
+      "arreter": [
+        "para el contenedor del wiki, nadie lo usa esta noche"
+      ],
+      "executer": [
+        "dentro del contenedor web ejecuta «ls /var/www» y enséñame la salida"
+      ],
+      "nouvelles_versions": [
+        "¿mis contenedores tienen imágenes más nuevas? sin descargar nada"
+      ],
+      "mettre_a_jour": [
+        "pasa el contenedor del lector de noticias a la imagen nueva, mismos ajustes"
+      ],
+      "supprimer": [
+        "borra el contenedor de prueba, pero conserva sus datos"
+      ],
+      "images": [
+        "¿qué imágenes de contenedores tengo en esta máquina?"
+      ],
+      "tirer": [
+        "descarga la imagen de postgres 16 sin arrancarla"
+      ],
+      "supprimer_image": [
+        "borra la imagen del servidor web viejo, ya no se usa"
+      ],
+      "nettoyer": [
+        "limpia las imágenes que ya no usa ningún contenedor"
+      ],
+      "ports": [
+        "¿en qué puerto responde cada aplicación de la casa?"
+      ],
+      "services": [
+        "¿cuántas copias corren para la web de la tienda, y por qué?"
+      ],
+      "creer_service": [
+        "pon la web de la tienda en varias copias detrás de un balanceador"
+      ],
+      "regler_service": [
+        "para la tienda, mantén al menos dos copias y nunca más de seis"
+      ],
+      "demarrer_service": [
+        "vuelve a arrancar el servicio del sitio y todas sus copias"
+      ],
+      "arreter_service": [
+        "para el servicio de la tienda pero deja terminar a los clientes en curso"
+      ],
+      "supprimer_service": [
+        "elimina por completo el servicio del blog viejo"
+      ],
+      "grandir": [
+        "deja que la base de datos tome más memoria cuando la necesite"
+      ],
+      "commande": [
+        "escribe «restart» en el contenedor del correo, como en una terminal"
       ]
     },
     "urdr": {
@@ -1285,7 +1342,7 @@
         "Añade la lista de bloqueo https://listas.ejemplo.org/adultos.txt como control parental"
       ],
       "couper_machine": [
-        "Córtale internet a la tablet 192.168.1.61 ahora mismo"
+        null
       ],
       "retirer_nom": [
         "Elimina el nombre local camara.casa"
@@ -2151,7 +2208,7 @@
         "apaga todas las luces de arriba",
         "sube la calefacción",
         "apaga el enchufe inteligente del salón",
-        "enciende la lámpara del despacho",
+        null,
         "apaga el enchufe inteligente del calentador"
       ],
       "lister": [
@@ -2242,6 +2299,15 @@
       "cameras": [
         "lista de cámaras",
         "¿qué cámaras funcionan?"
+      ],
+      "ajouter": [
+        "conecta la cámara nueva del garaje, aquí está la dirección del vídeo"
+      ],
+      "retirer": [
+        null
+      ],
+      "reglages": [
+        "haz las cámaras menos sensibles y guarda los vídeos solo una semana"
       ]
     },
     "bragi": {
@@ -2467,6 +2533,18 @@
       "tableaux": [
         "lista de mis tableros",
         "¿qué cuadros de mando tengo?"
+      ],
+      "modele": [
+        "añade un panel ya hecho para vigilar la red"
+      ],
+      "retirer_panneau": [
+        "quita el gráfico de temperatura del panel de la máquina"
+      ],
+      "supprimer": [
+        "borra el panel de los sitios, los datos pueden quedarse"
+      ],
+      "mesures_connues": [
+        "¿qué nombres de medidas guardas, para montar un panel?"
       ]
     },
     "dvalinn": {
@@ -3381,6 +3459,27 @@
       "couper": [
         "deja de anticipar mis costumbres",
         "deja de intentar adivinar mis costumbres, ya no lo quiero"
+      ],
+      "jugees": [
+        "tus últimas previsiones, ¿se cumplieron o no?"
+      ],
+      "allumer": [
+        "vuelve a aprender mis costumbres para anticiparte"
+      ],
+      "regler": [
+        "solo ofréceme avisar cuando estés muy seguro"
+      ],
+      "purger": [
+        "olvida lo que anotaste de mis costumbres hace más de dos meses"
+      ],
+      "effacer": [
+        "borra todo lo que aprendiste para anticiparte, quiero empezar de cero"
+      ],
+      "ouvrir_source": [
+        "aprende también del estado de los aparatos para anticiparte mejor"
+      ],
+      "fermer_source": [
+        "deja de aprender del estado de los aparatos, ya basta"
       ]
     },
     "keryx": {
