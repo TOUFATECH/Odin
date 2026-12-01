@@ -6,8 +6,15 @@
 // Quand le fichier contient trop d'anciennes versions, il est réécrit propre (fichier temporaire
 // puis renommage : jamais à moitié écrit). Une ligne abîmée (coupure en pleine écriture) est ignorée.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+/** Écrit un fichier entier puis le force sur le disque avant de rendre la main (un renommage qui suit ne peut pas
+ *  arriver sur le disque avant ses données, même après une coupure de courant). */
+function ecrireDurable(fichier: string, texte: string): void {
+  const fd = openSync(fichier, 'w', 0o600);
+  try { writeSync(fd, texte); fsyncSync(fd); } finally { closeSync(fd); }
+}
 
 export type Row = Record<string, unknown>;
 type Key = string | number;
@@ -97,9 +104,49 @@ export class Table<T extends Row> {
     if (!this.file) return;
     const tmp = `${this.file}.tmp`;
     const lines = [JSON.stringify({ seq: this.seq }), ...[...this.rows].filter(([k]) => !this.volatile.has(k)).map(([, r]) => JSON.stringify({ p: r }))];
-    writeFileSync(tmp, `${lines.join('\n')}\n`, { mode: 0o600 });
+    ecrireDurable(tmp, `${lines.join('\n')}\n`);
     renameSync(tmp, this.file);
     this.ops = this.rows.size + 1;
+  }
+
+  /**
+   * Remplace des lignes déjà là, SANS changer leur place, par une seule réécriture du fichier entier : un fichier
+   * temporaire complet, relu et comparé à ce qui est attendu (même nombre de lignes, mêmes clés dans le même ordre,
+   * seules les lignes prévues diffèrent), puis renommé. Rien n'est ajouté en fin de fichier (une ligne ajoutée
+   * changerait de place au rechargement). Tout ou rien : si une étape échoue, rien ne change, ni sur le disque ni en
+   * mémoire vive, et l'erreur remonte. `avantRenommage` : pour les essais (un arrêt simulé juste avant le renommage).
+   * Rend le nombre de lignes remplacées.
+   */
+  remplacerSurPlace(lignes: T[], o: { avantRenommage?(): void } = {}): number {
+    const nouvelles = new Map<Key, T>();
+    for (const r of lignes) { const k = this.keyOf(r); if (this.rows.has(k) && !this.volatile.has(k)) nouvelles.set(k, r); }
+    if (!nouvelles.size) return 0;
+    const ordre = [...this.rows].filter(([k]) => !this.volatile.has(k));
+    const attendues = [JSON.stringify({ seq: this.seq }), ...ordre.map(([k, r]) => JSON.stringify({ p: nouvelles.get(k) ?? r }))];
+    if (this.file) {
+      const tmp = `${this.file}.tmp`;
+      try {
+        ecrireDurable(tmp, `${attendues.join('\n')}\n`);
+        const relues = readFileSync(tmp, 'utf8').split('\n');
+        if (relues.at(-1) === '') relues.pop();
+        if (relues.length !== attendues.length) throw new Error('réécriture : le nombre de lignes relues diffère');
+        for (let i = 1; i < relues.length; i++) {
+          // (Jamais le texte lu dans un message d'erreur : seulement le numéro de la ligne.)
+          let p: T | undefined;
+          try { p = (JSON.parse(relues[i]) as { p?: T }).p; } catch { throw new Error(`réécriture : ligne ${i + 1} illisible`); }
+          if (!p || this.keyOf(p) !== ordre[i - 1][0]) throw new Error(`réécriture : ordre différent à la ligne ${i + 1}`);
+          if (relues[i] !== attendues[i]) throw new Error(`réécriture : ligne ${i + 1} différente de l'attendue`);
+        }
+        o.avantRenommage?.();
+        renameSync(tmp, this.file);
+      } catch (e) {
+        try { rmSync(tmp, { force: true }); } catch { /* laissé : jamais relu (seul le fichier de la table l'est) */ }
+        throw e;
+      }
+    }
+    for (const [k, r] of nouvelles) this.rows.set(k, r); // (une clé déjà là garde sa place dans l'ordre)
+    this.ops = this.rows.size + 1;
+    return nouvelles.size;
   }
 }
 

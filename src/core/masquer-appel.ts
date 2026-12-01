@@ -4,23 +4,131 @@
 
 const PROFONDEUR_MAX = 12;
 
+// Les noms de champ qui disent « secret », dans les langues que le masqueur connaît déjà (src/heimdall/redact.ts) :
+// la valeur rangée sous un de ces noms est masquée entière, même si elle n'a pas l'air d'un secret (« access_token »,
+// « client_secret », « motDePasse », « pin »…). Comparés sans casse, sans accents, sans séparateurs ; un nom
+// fait de plusieurs mots est reconnu par sa fin (« wifi_password », « refresh_token », « x-api-key »).
+// « key », « clé », « clef », « clave » seuls n'en sont pas : dans les applis, ce sont souvent des identifiants (la clé
+// d'une ligne d'Urdr, d'une envie de Vénus) ; masqués, le modèle ne les retrouverait plus à l'étape suivante. Seuls
+// leurs noms composés le sont (« cle_api », « clé_secrète »). « token » seul, si : un champ qui s'appelle ainsi
+// porte presque toujours un jeton d'accès, et le masquer ne coûte que l'affichage (l'outil reçoit la vraie valeur).
+const NOMS_SECRETS = [
+  'password', 'passwd', 'pwd', 'pass', 'passcode', 'passphrase', 'secret', 'token', 'apikey', 'accesskey', 'secretkey', 'privatekey',
+  'authorization', 'bearer', 'cookie', 'otp', 'totp', 'pin', 'mdp', 'motdepasse', 'motsdepasse', 'cleapi', 'clesecrete', 'clepriv', 'cleprivee', 'contrasena',
+  'passwort', 'kennwort', 'senha', 'wachtwoord', 'haslo', 'hasło', 'пароль', 'sifre', 'katasandi', 'nenosiri',
+  '密码', '密碼', 'パスワード', '비밀번호', 'كلمةالمرور', 'كلمةمرور', 'كلمةالسر',
+  // « jeton » et ses équivalents (« token » se dit souvent tel quel ailleurs).
+  'jeton', 'токен', 'belirtec', 'tokeni', '令牌', 'トークン', '토큰',
+  // Une carte de paiement ou un code de double authentification, seulement sous ces noms précis : « carte » seul est
+  // aussi la carte réseau (Thjalfi), « code » seul le code d'un script (python_run) ou des codes HTTP (Vördr).
+  'cvv', 'cvc', 'cardnumber', 'numerocarte', 'numerodecarte', '2fa', 'mfa',
+];
+// Un nom qui finit par « token » mais n'est pas un secret : un numéro de page ou de suite.
+const PAS_UN_SECRET = new Set(['pagetoken', 'nexttoken', 'continuationtoken', 'cursortoken', 'synctoken']);
+// Des valeurs qui ne sont jamais un secret, même sous un nom de secret.
+const VIDES = new Set(['none', 'null', 'nil', 'undefined', 'true', 'false', 'n/a', 'yes', 'no', 'on', 'off', 'enabled', 'disabled', 'required', 'optional', 'default']);
+const MIN_VALEUR = 4;
+
+const plat = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const SECRETS = new Set(NOMS_SECRETS.map(plat));
+const motsDe = (t: string) => t.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').split(/[\s_.\-:/'’]+/).map(plat).filter(Boolean);
+
+// Le formulaire : un objet dont un champ NOMME ce qu'on remplit (« champ », « name », « label »… ; pas « type », qui dit
+// la sorte d'un contenu : « type: code » à côté d'un texte de programme n'est pas un secret) et dont un
+// autre porte la VALEUR (« valeur », « value »…). Quand le nom rempli est un secret (« Mot de passe Wi-Fi »,
+// « password », « jeton »), la valeur est masquée entière. Dans les langues de la liste ci-dessus.
+const NOMMANTS = new Set(['champ', 'nom', 'name', 'label', 'libelle', 'etiquette', 'field', 'key', 'cle', 'campo', 'nombre', 'etiqueta',
+  'feld', 'bezeichnung', 'nome', 'rotulo', 'veld', 'naam', 'pole', 'nazwa', 'поле', 'имя', 'alan', 'nama', 'jina',
+  '字段', '名称', '名稱', 'フィールド', '名前', '필드', '이름', 'حقل', 'اسم'].map(plat));
+const VALEURS = new Set(['valeur', 'value', 'val', 'wert', 'valor', 'waarde', 'wartość', 'значение', 'değer', 'nilai', 'thamani', '值', '値', '값', 'قيمة'].map(plat));
+
+/** Le nom d'un champ dit-il « secret » ? Pur. */
+export function nomDeSecret(nom: string): boolean {
+  // Les mots du nom : coupés aux séparateurs et aux majuscules (« motDePasse » → mot, de, passe).
+  const mots = motsDe(nom);
+  // Du nom entier vers son dernier mot : « next_page_token » s'arrête sur « pagetoken » avant d'arriver à « token ».
+  for (let i = 0; i < mots.length; i++) {
+    const fin = mots.slice(i).join('');
+    if (PAS_UN_SECRET.has(fin)) return false;
+    if (SECRETS.has(fin)) return true;
+  }
+  return false;
+}
+
+/** Un libellé court (« Mot de passe Wi-Fi », « Jeton d'accès ») nomme-t-il un secret, n'importe où dedans ? Pur. */
+function libelleDeSecret(texte: string): boolean {
+  if (texte.length > 80) return false;
+  const mots = motsDe(texte);
+  for (let i = 0; i < mots.length; i++) for (let j = i + 1; j <= Math.min(mots.length, i + 4); j++) {
+    const m = mots.slice(i, j).join('');
+    if (SECRETS.has(m) && !PAS_UN_SECRET.has(m)) return true;
+  }
+  // Une carte (« Carte », « Numéro de carte ») ou un code de confirmation (« Code », « Code reçu par SMS ») : dans un
+  // formulaire, le libellé seul suffit, sauf ce qui dit autre chose (« carte réseau », « code postal »).
+  if (mots.some((m) => CARTES.has(m)) && !mots.some((m) => PAS_CARTE.has(m))) return true;
+  if (mots.some((m) => CODES.has(m)) && !mots.some((m) => PAS_CODE.has(m)) && (mots.length === 1 || mots.some((m) => CONFIRMATION.has(m)))) return true;
+  return false;
+}
+
+// « carte » et « code » ne sont des secrets que selon le contexte (voir NOMS_SECRETS) : une carte dans un outil de
+// paiement ; un code quand son nom ou le nom de l'outil dit « confirmation » (ou vérification, connexion, SMS, 2FA…).
+// Jamais une carte réseau, graphique ou mémoire, ni un code postal, de pays, d'appareil, de produit, d'erreur, HTTP.
+const CARTES = new Set(['carte', 'card', 'tarjeta', 'karte', 'cartao', 'kaart', 'karta', 'карта', 'kart', 'kartu', 'kadi', '卡', 'カード', '카드', 'بطاقة'].map(plat));
+const PAS_CARTE = new Set(['reseau', 'network', 'graphique', 'graphics', 'video', 'son', 'sound', 'sd', 'memoire', 'memory', 'mere', 'motherboard', 'wifi', 'ethernet', 'nic', 'carte_reseau'].map(plat));
+const PAIEMENT = new Set(['paiement', 'payer', 'payment', 'pay', 'checkout', 'achat', 'acheter', 'purchase', 'buy', 'pago', 'pagar', 'zahlung', 'bezahlen', 'pagamento', 'betaling', 'betalen', 'platnosc', 'оплата', 'odeme', 'pembayaran', 'malipo', '支付', '付款', '決済', '결제', 'دفع'].map(plat));
+const CODES = new Set(['code', 'codigo', 'kode', 'код', 'kod', '验证码', 'コード', '코드'].map(plat));
+const PAS_CODE = new Set(['postal', 'zip', 'postcode', 'pays', 'country', 'appareil', 'device', 'produit', 'product', 'promo', 'erreur', 'error', 'http', 'statut', 'status', 'langue', 'language', 'couleur', 'color', 'source', 'script', 'python', 'barre', 'barcode', 'qr', 'region', 'zone', 'iso'].map(plat));
+const CONFIRMATION = new Set(['confirmation', 'confirmer', 'confirm', 'verification', 'verifier', 'verify', 'validation', 'valider', 'validate', 'securite', 'security', 'sms', 'otp', '2fa', 'mfa',
+  'connexion', 'login', 'signin', 'auth', 'authentification', 'authentication', 'acces', 'access', 'temporaire', 'temporary', 'verificacion', 'confirmacion', 'bestatigung', 'bestatigen',
+  'verifizierung', 'confirmacao', 'verificatie', 'bevestiging', 'weryfikacja', 'подтверждение', 'подтвердить', 'dogrulama', 'onay', 'verifikasi', 'konfirmasi', 'uthibitisho', '验证', '確認', '認証', '인증', '확인', 'تحقق', 'تأكيد'].map(plat));
+
+/** Le nom d'un champ (et le nom de l'outil) disent-ils que sa valeur est une carte de paiement ou un code de confirmation ? Pur. */
+// Un code de confirmation est court et d'un seul tenant : quand seul le nom de l'OUTIL dit « confirmation » (et pas le
+// nom du champ), un texte long ou avec des blancs sous « code » est un programme, pas un code — il reste lisible.
+const CODE_COURT = /^[\p{L}\p{N}-]{4,12}$/u;
+
+export function secretParContexte(nom: string, outil?: string, valeur?: string): boolean {
+  const mots = motsDe(nom), autour = outil ? motsDe(outil) : [];
+  if (CARTES.has(mots.at(-1) ?? '') && !mots.some((m) => PAS_CARTE.has(m)) && autour.some((m) => PAIEMENT.has(m))) return true;
+  if (mots.some((m) => CODES.has(m)) && !mots.some((m) => PAS_CODE.has(m)) && !autour.some((m) => PAS_CODE.has(m))
+    && (mots.some((m) => CONFIRMATION.has(m)) || (autour.some((m) => CONFIRMATION.has(m)) && (valeur === undefined || CODE_COURT.test(valeur.trim()))))) return true;
+  return false;
+}
+
 /**
  * Une copie de `entree` où chaque texte est passé par `masquer`. Un texte rangé sous un nom (« token », « mot de passe »)
  * est aussi lu avec ce nom devant lui, comme il le serait dans une phrase : la valeur seule ne dit pas toujours qu'elle
- * est un secret. Les noms des champs, les nombres et les booléens ne changent pas.
+ * est un secret. Sous un nom de secret (NOMS_SECRETS), la valeur est masquée entière ; dans un formulaire (voir
+ * NOMMANTS), la valeur d'un champ qui nomme un secret aussi. Un nombre de 4 chiffres ou plus rangé sous un nom de
+ * secret est masqué ; un nombre de 6 chiffres ou plus passe aussi par le masqueur, qui masque ce qu'il reconnaît.
+ * Selon le contexte (`o.outil`, le nom de l'outil) : une carte dans un outil de paiement, un code de confirmation
+ * (voir `secretParContexte`). Rien d'autre n'est promis : une valeur que le masqueur ne connaît pas, rangée sous un
+ * nom ordinaire (« note », « texte », « cle0 »), ou une carte écrite dans une phrase, reste lisible. Les noms des
+ * champs et les booléens ne changent pas.
  */
-export function masquerEntree<T>(entree: T, masquer: (texte: string) => string): T {
+export function masquerEntree<T>(entree: T, masquer: (texte: string) => string, o: { outil?: string } = {}): T {
+  const secretSous = (nom: string, valeur: string) => nomDeSecret(nom) || secretParContexte(nom, o.outil, valeur);
   const voir = (v: unknown, nom: string | undefined, profondeur: number): unknown => {
     if (typeof v === 'string') {
+      if (nom && v.length >= MIN_VALEUR && !VIDES.has(v.trim().toLowerCase()) && !v.includes('[SECRET]') && secretSous(nom, v)) return '[SECRET]';
       const seul = masquer(v);
       if (!nom || seul !== v) return seul;
       const devant = `${nom}: `, avecNom = masquer(devant + v);
       return avecNom.startsWith(devant) ? avecNom.slice(devant.length) : seul;
     }
+    if (typeof v === 'number' && Number.isInteger(v)) {
+      const t = String(Math.abs(v));
+      if (nom && t.length >= MIN_VALEUR && secretSous(nom, t)) return '[SECRET]';
+      if (t.length >= 6) { const m = masquer(t); if (m !== t) return m; }
+      return v;
+    }
     if (v === null || typeof v !== 'object') return v;
     if (profondeur >= PROFONDEUR_MAX) return '[…]';
     if (Array.isArray(v)) return v.map((x) => voir(x, nom, profondeur + 1));
-    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, voir(x, k, profondeur + 1)]));
+    const champs = Object.entries(v as Record<string, unknown>);
+    const formulaire = champs.some(([k, x]) => NOMMANTS.has(plat(k)) && typeof x === 'string' && libelleDeSecret(x));
+    const aCacher = (k: string, x: unknown) => formulaire && VALEURS.has(plat(k)) && ((typeof x === 'string' && x.length > 0 && !VIDES.has(x.trim().toLowerCase())) || typeof x === 'number');
+    return Object.fromEntries(champs.map(([k, x]) => [k, aCacher(k, x) ? '[SECRET]' : voir(x, k, profondeur + 1)]));
   };
   return voir(entree, undefined, 0) as T;
 }

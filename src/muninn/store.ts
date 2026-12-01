@@ -187,6 +187,9 @@ export class Mnemosyne {
     this.partages = s.table('personnes_partages', (r) => pk2(r.channel, r.peer));
     this.inconnusParCanal = s.table('personnes_inconnus', (r) => r.channel);
     for (const m of this.messages.values()) this.indexMessage(m);
+    // Chaque conversation dans l'ordre de ses numéros (croissants à l'écriture) : une ligne réécrite plus loin dans le
+    // fichier (ancienne version remplacée) ne change jamais de place dans sa conversation.
+    for (const a of this.bySession.values()) a.sort((x, y) => x.id - y.id);
     for (const m of this.memories.values()) this.memIndex.add(m.id, `${m.content} ${m.tags ?? ''}`);
   }
 
@@ -252,14 +255,35 @@ export class Mnemosyne {
   }
   /** Tous les messages d'une conversation, du premier au dernier (export). */
   allMessages(sessionId: string): MessageRow[] { return [...(this.bySession.get(sessionId) ?? [])]; }
+  /** Toutes les lignes de messages, des copies. Pour une migration au démarrage : avant toute ligne du mode privé (gardée en mémoire vive seulement). */
+  tousLesMessages(): MessageRow[] { return this.messages.filter((m) => m.id > 0); }
+  /**
+   * Remplace des messages déjà gardés (même numéro, même conversation), chacun à sa place, par une seule réécriture
+   * vérifiée du fichier (`Table.remplacerSurPlace` : tout ou rien, les anciennes versions ne restent pas sur le disque).
+   * Ensuite seulement, l'ordre de la conversation et la recherche suivent. Lève si la réécriture échoue (rien n'a
+   * changé). Rend le nombre de lignes remplacées.
+   */
+  remplacerMessages(lignes: MessageRow[], o: { avantRenommage?(): void } = {}): number {
+    const copies = lignes.filter((l) => this.messages.has(l.id)).map((l) => ({ ...l }) as MessageRow & Record<string, unknown>);
+    const n = this.messages.remplacerSurPlace(copies, o);
+    if (!n) return 0;
+    for (const l of copies) {
+      const a = this.bySession.get(l.session_id), i = a ? a.findIndex((m) => m.id === l.id) : -1;
+      if (a && i >= 0) a[i] = l;
+      this.msgIndex.remove(l.id);
+      if (l.role === 'user' || l.role === 'assistant') this.msgIndex.add(l.id, l.content);
+    }
+    return n;
+  }
 
   /** Enregistre une compaction : les messages ≤ uptoRowId sont résumés par `summary`. */
   compact(sessionId: string, uptoRowId: number, summary: string): void { this.sessions.patch(sessionId, { compact_upto: uptoRowId, summary }); }
 
   /** Recherche plein texte dans TOUTES les conversations passées. */
-  searchMessages(query: string, limit = 8): Array<{ session_id: string; role: string; snippet: string; created_at: number }> {
+  /** `masquer` : l'extrait est pris dans le texte déjà masqué (un secret n'est jamais coupé en deux, donc jamais reconnu à moitié). */
+  searchMessages(query: string, limit = 8, masquer?: (texte: string) => string): Array<{ session_id: string; role: string; snippet: string; created_at: number }> {
     return this.msgIndex.search(query, (id) => { const m = this.messages.get(id); return Boolean(m && (m.role === 'user' || m.role === 'assistant')); }, limit)
-      .map(({ id }) => { const m = this.messages.get(id)!; return { session_id: m.session_id, role: m.role, snippet: snippet(m.content, query), created_at: m.created_at }; });
+      .map(({ id }) => { const m = this.messages.get(id)!; return { session_id: m.session_id, role: m.role, snippet: snippet(masquer ? masquer(m.content) : m.content, query), created_at: m.created_at }; });
   }
 
   // ---------- Suppression des conversations (corbeille 7 jours) ----------

@@ -226,7 +226,11 @@ export class Agent {
       const warn = await this.inspect(userText, `message ${channel}:${peer}`, signal);
       if (warn) { content += warn.text; turn.suspicious ||= warn.suspicious; }
     }
-    muninn.addMessage(o.sessionId, { role: 'user', content, tainted: !trusted });
+    // La consigne d'un sous-agent (écrite par le modèle, comme un paramètre d'outil) est gardée masquée ; le sous-agent la
+    // reçoit telle quelle pour son tour seulement (voir `history` plus bas). Les messages d'une personne sont gardés tels
+    // quels (décision du propriétaire, 01/12) : masqués seulement là où ils sont montrés.
+    const gardee = depth > 0 ? redactor.redact(content) : content;
+    muninn.addMessage(o.sessionId, { role: 'user', content: gardee, tainted: !trusted });
 
     // État du tour utile aux outils, prêt avant tout appel à un modèle.
     let tainted = muninn.getSession(o.sessionId)!.tainted === 1;
@@ -385,6 +389,7 @@ export class Agent {
     });
 
     const history: Message[] = repairHistory(muninn.history(o.sessionId).map(({ rowId: _r, ...m }) => m));
+    if (gardee !== content) { const i = history.findLastIndex((m) => m.role === 'user' && m.content === gardee); if (i >= 0) history[i] = { ...history[i], content }; }
     const specs = tools.specs();
     const res: RunResult = { text: '', steps: 0, toolCalls: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, tainted, stopReason: 'done', decisions: [], notices: [] };
     if (depth === 0 && !this.deps.offlineOnly) res.ai = { needed: true, why: aiWhy };
@@ -410,6 +415,8 @@ export class Agent {
     const turnLog: Message[] = [];
     // Les appels dont un paramètre a été masqué avant d'être gardé : ils ne s'apprennent pas (voir l'apprentissage direct).
     const appelsMasques = new Set<string>();
+    // La copie masquée de chaque appel, faite une seule fois : gardée, puis reprise pour les événements de l'outil.
+    const copiesMasquees = new Map<string, ToolCall['input']>();
     let verifyAsked = false, crossAsked = false, triedAsked = false;
     let lastProvider = '';
     // Classement des agents : l'agent local d'Odin classé avant les agents connectés prend le tour d'abord (voir plus bas).
@@ -519,7 +526,7 @@ export class Agent {
       // La charte, puis les accords (un modèle peut oublier qu'Odin est une femme : « je suis prêt » → « prête »).
       const shown = !reply.toolCalls.length && depth === 0 ? accorder(polishReply(tagged.text, tools.all().map((x) => x.name)), genreOdin(cfg)) : tagged.text;
       // Les paramètres des outils sont gardés masqués, comme le texte (l'outil reçoit les vrais, de `reply.toolCalls`).
-      const assistant: Message = { role: 'assistant', content: redactor.redact(shown), toolCalls: reply.toolCalls.length ? reply.toolCalls.map((c) => { const input = masquerEntree(c.input, (x) => redactor.redact(x)); if (JSON.stringify(input) !== JSON.stringify(c.input)) appelsMasques.add(c.id); return { ...c, input }; }) : undefined };
+      const assistant: Message = { role: 'assistant', content: redactor.redact(shown), toolCalls: reply.toolCalls.length ? reply.toolCalls.map((c) => { const input = masquerEntree(c.input, (x) => redactor.redact(x), { outil: c.name }); copiesMasquees.set(c.id, input); if (JSON.stringify(input) !== JSON.stringify(c.input)) appelsMasques.add(c.id); return { ...c, input }; }) : undefined };
       // La réflexion (DeepSeek, Kimi) suit le tour pour le modèle, mais n'est ni montrée ni enregistrée.
       history.push(reply.reasoning ? { ...assistant, reasoning: redactor.redact(reply.reasoning) } : assistant);
       turnLog.push(assistant);
@@ -561,7 +568,7 @@ export class Agent {
         const n = (seen.get(sig) ?? 0) + 1;
         seen.set(sig, n);
         if (n >= 3) return { role: 'tool', toolCallId: call.id, toolName: call.name, content: `Appel identique répété ${n} fois : change d'approche ou explique le blocage à l'utilisateur.` };
-        return this.execTool(call, ctx, o, () => tainted, emit, turn, res.decisions);
+        return this.execTool(call, ctx, o, () => tainted, emit, turn, res.decisions, copiesMasquees.get(call.id));
       };
       const results = allRead ? await Promise.all(reply.toolCalls.map(runOne)) : await sequential(reply.toolCalls, runOne);
       for (const r of results) {
@@ -591,7 +598,7 @@ export class Agent {
     if (depth === 0) {
       try {
         const tools = turnLog.flatMap((m) => (m.toolCalls ?? []).map((c) => ({ name: c.name, input: JSON.stringify(c.input).slice(0, 200), result: turnLog.find((r) => r.role === 'tool' && r.toolCallId === c.id)?.content.slice(0, 300) ?? '' })));
-        muninn.setKv(`trace:${o.sessionId}`, JSON.stringify({ at: Date.now(), question: userText.slice(0, 500), answer: res.text.slice(0, 1500), provider: lastProvider, models: turnSummary(routeContext()?.entries ?? []).line, turnId: routeContext()?.turnId, cost: res.costUsd, tools, memories: memUsed.slice(0, 10), lessons: lessonsUsed.slice(0, 6), decisions: res.decisions.slice(0, 10), timing: decoupage }));
+        muninn.setKv(`trace:${o.sessionId}`, JSON.stringify({ at: Date.now(), question: redactor.redact(userText).slice(0, 500), answer: redactor.redact(res.text).slice(0, 1500), provider: lastProvider, models: turnSummary(routeContext()?.entries ?? []).line, turnId: routeContext()?.turnId, cost: res.costUsd, tools, memories: memUsed.slice(0, 10), lessons: lessonsUsed.slice(0, 6), decisions: res.decisions.slice(0, 10), timing: decoupage }));
       } catch { /* trace facultative */ }
     }
     // Résultat de ce tour pour le fournisseur : réussi, échoué, ou corrigé par toi (le tour d'avant).
@@ -726,21 +733,27 @@ export class Agent {
     return undefined;
   }
 
-  private async execTool(call: ToolCall, ctx: ToolContext, o: RunOptions, isTainted: () => boolean, emit: (e: AgentEvent) => void, turn: { suspicious: boolean; userRequest: string; tour?: string } = { suspicious: false, userRequest: '' }, decisions: RunResult['decisions'] = []): Promise<Message> {
+  private async execTool(call: ToolCall, ctx: ToolContext, o: RunOptions, isTainted: () => boolean, emit: (e: AgentEvent) => void, turn: { suspicious: boolean; userRequest: string; tour?: string } = { suspicious: false, userRequest: '' }, decisions: RunResult['decisions'] = [], masque?: ToolCall['input']): Promise<Message> {
     const base = { role: 'tool' as const, toolCallId: call.id, toolName: call.name };
     const tool = this.deps.tools.get(call.name);
     if (!tool) return { ...base, content: `Outil inconnu : ${call.name}` };
     const errs = validateInput(tool.schema, call.input);
     if (errs.length) return { ...base, content: `Entrée invalide : ${errs.join(' ; ')}` };
+    // Ce qui est gardé, diffusé ou montré (événements, mode essai, décisions, refus) passe par le masquage ; Heimdall et
+    // l'outil, eux, voient la vraie entrée. Le résumé est fait sur l'entrée masquée : l'action reste lisible, pas la clé.
+    const red = (t: string) => this.deps.redactor.redact(t);
+    const vu = masque ?? masquerEntree(call.input, red, { outil: call.name });
+    const resumeVu = () => { try { return red(tool.summarize?.(vu) ?? tool.name); } catch { return tool.name; } };
 
     // Mode essai (réglable d'un clic) : rien n'est modifié. Les scripts tournent « à blanc », les
     // lectures et recherches continuent, toute autre action est décrite au lieu d'être faite.
     if (this.dryRun()) {
-      if (tool.name === 'script_run') call.input.dry_run = true;
+      if (tool.name === 'script_run') call.input.dry_run = vu.dry_run = true;
       else if (tool.risk === 'write' || tool.risk === 'exec' || tool.risk === 'external') {
         if (!['memory_save', 'skill_propose', 'script_save'].includes(tool.name)) {
-          emit({ type: 'decision', tool: tool.name, summary: tool.summarize?.(call.input) ?? tool.name, allowed: false, why: 'mode essai' });
-          return { ...base, content: `[Mode essai] Action NON exécutée : ${tool.summarize?.(call.input) ?? tool.name}. Continue la mission « à blanc » : décris précisément ce que tu aurais fait (commande exacte, fichier, effet attendu, risques), sans prétendre que c'est fait.` };
+          const resume = resumeVu();
+          emit({ type: 'decision', tool: tool.name, summary: resume, allowed: false, why: 'mode essai' });
+          return { ...base, content: `[Mode essai] Action NON exécutée : ${resume}. Continue la mission « à blanc » : décris précisément ce que tu aurais fait (commande exacte, fichier, effet attendu, risques), sans prétendre que c'est fait.` };
         }
       }
     }
@@ -756,18 +769,19 @@ export class Agent {
       maxAutonomy: o.speaker?.role === 'member' ? (o.speaker.autonomy ?? 'prudent') : undefined,
       grantKey: grantKeyFor(tool.name, call.input, tool.command?.(call.input)),
     });
-    const summary = tool.summarize?.(call.input) ?? tool.name;
-    if (decision.allowed && (decision.via === 'mimir' || decision.via === 'grant' || decision.via === 'breaker')) decisions.push({ tool: tool.name, summary, via: decision.via, severity: decision.severity, why: decision.why ?? '' });
+    const summary = resumeVu();
+    if (decision.allowed && (decision.via === 'mimir' || decision.via === 'grant' || decision.via === 'breaker')) decisions.push({ tool: tool.name, summary, via: decision.via, severity: decision.severity, why: red(decision.why ?? '') });
     if (!decision.allowed || decision.severity || decision.via !== 'policy') {
-      emit({ type: 'decision', tool: tool.name, summary, allowed: decision.allowed, via: decision.allowed ? decision.via : undefined, severity: decision.severity, why: decision.allowed ? decision.why ?? '' : decision.reason });
+      emit({ type: 'decision', tool: tool.name, summary, allowed: decision.allowed, via: decision.allowed ? decision.via : undefined, severity: decision.severity, why: red(decision.allowed ? decision.why ?? '' : decision.reason) });
     }
     if (!decision.allowed || !lancer) {
-      const reason = decision.allowed ? 'décision incomplète' : decision.reason;
+      // (La raison d'un refus peut citer la commande : masquée avant d'être diffusée, gardée et renvoyée au modèle.)
+      const reason = decision.allowed ? 'décision incomplète' : red(decision.reason);
       emit({ type: 'blocked', name: tool.name, reason });
       return { ...base, content: `Action refusée par Heimdall : ${reason}. Ne la retente pas telle quelle ; propose une alternative ou demande à l'utilisateur.` };
     }
 
-    emit({ type: 'tool_start', name: tool.name, input: masquerEntree(call.input, (x) => this.deps.redactor.redact(x)) });
+    emit({ type: 'tool_start', name: tool.name, input: vu });
     try {
       // (L'appel est retenu le temps de son exécution : une image qu'il voudrait envoyer est nommée dans la question.)
       const raw = await dansLAppel(tool.name, call.input, () => lancer());

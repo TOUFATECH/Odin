@@ -46,6 +46,8 @@ export interface DepsPersonnes {
   droitsDe?(personaId: string): DroitsPersona | undefined;
   /** Prévient le propriétaire qu'un membre signale une erreur sur sa fiche ; false si personne ne peut être prévenu. */
   prevenir(s: { nom: string; texte: string }): boolean;
+  /** Le masqueur d'Odin : le but d'une mission (le texte d'une demande, gardé tel quel) est montré masqué. */
+  masquer?(texte: string): string;
   maintenant?(): number;
 }
 /**
@@ -190,7 +192,7 @@ export function traiterPersonnes(q: Requete, d: DepsPersonnes): Sortie {
     const lignes = page.map((l) => {
       const m = l.mission ? d.mu.getMission(l.mission) : undefined;
       const dr = proprio && (l.sorte as string) === 'droit' && l.droit ? Object.fromEntries(DROIT_CHAMPS.map((k) => [k, String(l.droit![k] ?? '')])) : undefined;
-      return { id: l.id, t: l.t, sorte: l.sorte, canal: l.canal, preuve: l.preuve, partage: l.partage, resultat: l.resultat ?? null, ...(m?.goal ? { quoi: m.goal.slice(0, 240) } : {}), ...(dr ? { droit: dr } : {}) };
+      return { id: l.id, t: l.t, sorte: l.sorte, canal: l.canal, preuve: l.preuve, partage: l.partage, resultat: l.resultat ?? null, ...(m?.goal ? { quoi: (d.masquer?.(m.goal) ?? m.goal).slice(0, 240) } : {}), ...(dr ? { droit: dr } : {}) };
     });
     const der = page.at(-1);
     return ok({ lignes, total: tous.length, ...(apres.length > n && der ? { suite: `${der.t}-${der.id}` } : {}) });
@@ -253,6 +255,7 @@ export interface DepsRoute {
   mu: Mnemosyne;
   /** l'appli du port direct par lequel la requête arrive (un membre n'ouvre pas le Profil par le port d'une appli) */ direct?: string;
   /** un essai raté */ fail(): void;
+  /** le masqueur d'Odin : le but d'une mission (le texte d'une demande) est montré masqué */ masquer?(texte: string): string;
 }
 const s = (v: unknown) => (v === undefined || v === null ? '' : String(v)).trim();
 function json(res: ServerResponse, code: number, body: unknown): void {
@@ -266,9 +269,9 @@ async function lireCorps(req: IncomingMessage): Promise<Record<string, unknown> 
 }
 
 /** Les dépendances réelles : Persona (lecture seule) et les bulles du propriétaire. */
-export function depsReelles(mu: Mnemosyne): DepsPersonnes {
+export function depsReelles(mu: Mnemosyne, masquer?: (texte: string) => string): DepsPersonnes {
   return {
-    mu,
+    mu, masquer,
     personnesPersona: () => { const ctx = persona(); return ctx ? personnes(ctx).map((p) => ({ id: p.id, login: p.login, name: p.name })) : []; },
     accesDe: (pid) => {
       const ctx = persona(); const p = ctx ? personnes(ctx).find((x) => x.id === pid) : undefined;
@@ -319,6 +322,6 @@ export async function personnesRoute(req: IncomingMessage, res: ServerResponse, 
   if (meth === 'POST' && !bearer && req.headers['x-odin'] !== '1') { json(res, 403, { ok: false, code: 'x_odin' }); return true; }
   let corps: Record<string, unknown> | undefined;
   if (meth === 'POST') { corps = await lireCorps(req); if (!corps) { json(res, 400, { ok: false, code: 'invalide' }); return true; } }
-  const r = traiterPersonnes({ methode: meth, chemin: url.pathname.slice('/api/personnes'.length), query: url.searchParams, corps, demandeur }, deps ?? depsReelles(d.mu));
+  const r = traiterPersonnes({ methode: meth, chemin: url.pathname.slice('/api/personnes'.length), query: url.searchParams, corps, demandeur }, deps ?? depsReelles(d.mu, d.masquer));
   json(res, r.code, r.body); return true;
 }

@@ -233,7 +233,7 @@ async function gateway(openBrowser = false, reloaded = false): Promise<void> {
   const amorce = await amorcerReglages(odinPaths().home);
   // Sans modèle de langue, Odin démarre quand même, en vrai : il répond par ses actions directes, sa mémoire et Soul
   // (la porte du modèle est vide), et tout le reste tourne (Soul, mises à jour, alertes, accès).
-  odin = createOdin({ send });
+  odin = createOdin({ send, service: true });
   if (!odin.modele.pret()) console.log(c.dim(SANS_MODELE_TXT));
   // Les réglages de la mémoire (réveil…) mis d'accord avec la base.
   await amorce.brancherMemoire(odin.muninn);

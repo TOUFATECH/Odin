@@ -71,6 +71,7 @@ import type { Judge } from './mimir/client.ts';
 import { buildJudge } from './mimir/factory.ts';
 import { plafonnerAutonomie, rangerQuestionsGardees } from './migrations/aucun-modele-externe.ts';
 import { fondreConversations } from './migrations/conversation-unique.ts';
+import { masquerHistorique } from './migrations/masquage-historique.ts';
 import { Mimir } from './mimir/decisions.ts';
 import { loadEnvFile } from './settings.ts';
 import { brancherGenre } from './core/genre.ts';
@@ -103,6 +104,9 @@ export interface CreateOptions {
   configOverride?: (c: OdinConfig) => OdinConfig;
   /** Remplace le juge de Mímir (tests). */
   judge?: Judge;
+  /** Le service (la passerelle : « odin gateway », « odin web ») : seul à lancer le masquage de l'ancien historique,
+   *  jamais une commande « odin … » lancée à la main pendant qu'il tourne. */
+  service?: boolean;
 }
 
 /** Vrai si le catalogue Métis contient déjà un modèle de discussion (lecture synchrone, tolérante). Sert seulement à
@@ -163,6 +167,7 @@ export function createOdin(opts: CreateOptions = {}): Odin {
   // démarrage, en mémoire vive seulement (jamais recopiées ailleurs). Coffre fermé ou illisible : il garde ce qu'il
   // connaît sans lui, et le journal le dit, sans aucune valeur.
   for (const cle of chargerClesRecues(paths.home)) redactor.add(cle);
+  let coffreLu = true;
   try {
     const dirThesauros = join(paths.home, 'valhalla', 'brisingamen');
     if (existsSync(join(dirThesauros, 'coffre.bin'))) {
@@ -171,8 +176,16 @@ export function createOdin(opts: CreateOptions = {}): Odin {
         try { for (const v of valeursDuCoffreProprietaire(chargerThesauros({ dir: dirThesauros } as ModCtx))) redactor.addCoffre(v); lu = true; } catch { /* illisible : dit ci-dessous, sans le message d'erreur */ }
       }
       if (!lu) console.error('[masqueur] coffre fermé ou illisible au démarrage : ses valeurs ne sont pas chargées ; je masque ce que je connais sans lui');
+      coffreLu = lu;
     }
-  } catch { /* jamais bloquant */ }
+  } catch { coffreLu = false; /* jamais bloquant */ }
+  // Une fois, depuis le service, coffre lu : les clés restées lisibles dans les paramètres d'outils de l'ancien
+  // historique sont masquées. Avant, le masqueur reçoit aussi les valeurs que les applis lui ajoutent plus tard au
+  // démarrage (les mêmes que `ensureSecrets` de src/valhalla/odin.ts : caméras, serveurs MCP).
+  if (opts.service) {
+    for (const [k, v] of Object.entries(process.env)) if (/^(CAMERA|MCP)_/.test(k) && v) redactor.add(v);
+    masquerHistorique({ mu: muninn, masquer: (t) => redactor.redact(t), coffreLu, langue: cfg.voice?.stt?.language });
+  }
   const heimdall = new Heimdall(cfg.policy, opts.approver ?? denyAll, join(paths.logs, 'audit.jsonl'));
   // La réécriture du code suit le réglage code.validation, lu à chaque décision (changé par la parole ou les Réglages).
   heimdall.setValidationCode(() => cfg.code?.validation);
