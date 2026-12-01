@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). En cours : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés) et un petit lot de Hygie (le réseau des postes suivis ; les températures sous Windows), puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). En cours : un petit lot de Hygie (le réseau des postes suivis ; les températures sous Windows) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille), puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1784,7 +1784,7 @@
       "nom": "Ariane : les règles de détection, suivre une conversation, les statistiques, les journaux",
       "etat": "fait",
       "famille": "Sûreté",
-      "resume": "Ariane a une barre d'outils : ouvrir un fichier de capture, enregistrer la capture en fichier (24 Mo au plus), statistiques (protocoles, conversations, extrémités), journaux par protocole, règles et anomalies. Sept règles de détection écrites pour Odin, plus ton propre fichier de règles : quand un paquet correspond, tu reçois une alerte. Odin repère aussi un balayage de ports ou du réseau et, si tu l'allumes, un service nouveau. « Suivre la conversation » met tout un échange bout à bout, en texte ou en hexadécimal. Le filtre d'affichage dit pourquoi il est faux. Tout cela est pour toi seul (avant, une personne qui avait droit à Ariane pouvait lancer une capture) ; le fichier de capture ne t'est remis que par ta propre demande ; les mots de passe et les jetons sont masqués dans les alertes, les journaux et ce qu'Odin explique. Odin prévient, il ne bloque rien. Pas encore : bloquer, télécharger un jeu de règles public, extraire les fichiers échangés. Essayé sur des paquets fabriqués, jamais sur un vrai réseau.",
+      "resume": "Ariane a une barre d'outils : ouvrir un fichier de capture, enregistrer la capture en fichier (24 Mo au plus), statistiques (protocoles, conversations, extrémités), journaux par protocole, règles et anomalies. Sept règles de détection écrites pour Odin, plus ton propre fichier de règles : quand un paquet correspond, tu reçois une alerte. Odin repère aussi un balayage de ports ou du réseau et, si tu l'allumes, un service nouveau. « Suivre la conversation » met tout un échange bout à bout, en texte ou en hexadécimal. Le filtre d'affichage dit pourquoi il est faux. Tout cela est pour toi seul (avant, une personne qui avait droit à Ariane pouvait lancer une capture) ; le fichier de capture ne t'est remis que par ta propre demande ; les mots de passe et les jetons sont masqués dans les alertes, les journaux et ce qu'Odin explique. Odin prévient, il ne bloque rien tout seul. La suite (plus bas) : mettre à jour les règles, proposer de bannir, les fichiers échangés. Essayé sur des paquets fabriqués, jamais sur un vrai réseau.",
       "fichiers": [
         "src/web/packets.js",
         "src/valhalla/modules/ran.ts",
@@ -1858,6 +1858,25 @@
         "test/cyclope-orphelins.test.ts"
       ],
       "commit": "25711a5e"
+    },
+    {
+      "id": "ariane-suite",
+      "nom": "Ariane : mettre à jour les règles, proposer de bannir, les fichiers échangés",
+      "etat": "fait",
+      "famille": "Sûreté",
+      "resume": "Tes cinq réponses du 01/12. « Mettre à jour les règles » : Odin télécharge un jeu de règles public et gratuit seulement quand tu cliques ; rien ne part tout seul ; la source, la date et la licence sont montrées, ce qui est écarté est compté. « Bannir cette adresse » sur une alerte : par Cerbère, avec ton accord à chaque fois, 1 heure par défaut ; jamais la machine d'Odin, la passerelle, le serveur de noms ni l'adresse d'où tu es connecté ; cela se défait dans Cerbère. Les fichiers échangés sur le web non chiffré : leur empreinte, leur taille, d'où vers où ; le contenu n'est pas gardé ; un fichier incomplet est dit incomplet. Enregistrer une capture de plus de 24 Mo garde les paquets les plus récents, et le dit. « Pause », « Ne plus suivre » et « Alerte de débit » sont à toi seul. Jamais essayé pour de vrai : ni le vrai téléchargement, ni le vrai pare-feu, ni un vrai réseau.",
+      "fichiers": [
+        "src/valhalla/ran-public.ts",
+        "src/valhalla/ran-bannir.ts",
+        "src/valhalla/ran-fichiers.ts",
+        "src/valhalla/ran-regles.ts",
+        "src/valhalla/ran.ts",
+        "src/valhalla/modules/ran.ts",
+        "src/web/packets.js",
+        "test/ran-suite.test.ts",
+        "test/ran-suite-droits.test.ts"
+      ],
+      "commit": "235addc8"
     }
   ]
 }
