@@ -1,6 +1,6 @@
 {
   "note": "L'état de chaque chose d'Odin : « fait » (commité), « en cours » (écrit, pas encore commité, ou en relecture), « à venir » (décrit dans une note, pas encore écrit). Ce fichier est la SEULE source : le guide (site/guide.html) et le README la lisent (npm run guide). Passer un élément à « fait » = changer son « etat » et donner son « commit » ; l'essai test/doc-etat.test.ts refuse « fait » si un de ses fichiers n'est pas commité.",
-  "maj": "2026-11-30",
+  "maj": "2026-12-01",
   "elements": [
     {
       "id": "applis",
@@ -1291,7 +1291,7 @@
       "nom": "Accueil : « Santé de la machine », « Santé des disques », « Stockage », « Réseau » (lecture seule)",
       "etat": "fait",
       "famille": "Odin",
-      "resume": "Le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (non relu = « inconnu », jamais « bon ») ; la place utilisée et libre ; les appareils en ligne et le dernier balayage. Sous Windows, Odin ne sait pas encore lire ces mesures : le widget le dit, sans aucun chiffre. « Réseau » est pour toi seul.",
+      "resume": "Le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (non relu = « inconnu », jamais « bon ») ; la place utilisée et libre ; les appareils en ligne et le dernier balayage. Sous Windows, Odin lit le processeur et la mémoire ; le disque et la température y sont dits non lus, sans aucun chiffre. « Réseau » est pour toi seul.",
       "fichiers": [
         "src/valhalla/widgets/sante.ts",
         "src/valhalla/widgets/stockage.ts",
@@ -1741,6 +1741,43 @@
       "etat": "à venir",
       "famille": "Dépôt",
       "resume": "Dossiers rangés, code mort retiré, puis une revue complète de tout le code."
+    },
+    {
+      "id": "applis-origine",
+      "nom": "Les applis au niveau de leur logiciel d'origine",
+      "etat": "en cours",
+      "famille": "Applis",
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie et Cyclope (plus bas). En cours : Ariane, et le même en-tête au même endroit dans toutes les applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+    },
+    {
+      "id": "hygie-ecran",
+      "nom": "Hygie : l'écran de toute la machine, les courbes, les secrets masqués",
+      "etat": "fait",
+      "famille": "Machines",
+      "resume": "Hygie a son écran : chaque cœur, le processeur, la mémoire, l'échange et la charge ; le réseau, les disques, les capteurs à gauche ; les processus à droite, triés et filtrés, avec « Arrêter » qui dit ce qu'on arrête et demande ton accord. La page se relit toutes les 5 secondes (« Pause »). Les courbes de 1 heure à 1 an, sans trait à travers un moment où Odin était éteint, et les seuils. Les mots de passe et les jetons écrits dans une ligne de commande sont masqués partout (avant, ils pouvaient apparaître dans la liste des processus). Sous Windows, plus de « processeur 0 % » ni de fausse alerte « Mémoire saturée » : le processeur et la mémoire sont vraiment lus, le reste est dit non lu. Pas encore : les conteneurs, plusieurs machines suivies en continu, les disques et le réseau sous Windows. La partie Linux n'a été essayée que sur des données simulées.",
+      "fichiers": [
+        "src/web/pages/eir.js",
+        "src/valhalla/modules/eir.ts",
+        "src/valhalla/eir/collect.ts",
+        "test/eir-tableau.test.ts",
+        "test/eir-droits.test.ts"
+      ],
+      "commit": "40d49b44"
+    },
+    {
+      "id": "cyclope-zones",
+      "nom": "Cyclope : les zones, la ligne du temps des mouvements, les réglages",
+      "etat": "fait",
+      "famille": "Maison",
+      "resume": "Cyclope a sa page, pour toi seul, en trois onglets : « Direct » (la grille des caméras, une caméra en grand), « Événements » (la ligne du temps des mouvements, filtres par caméra, zone et jour, « Vu ») et « Réglages » (zones et masques dessinés sur l'image à la souris, au doigt ou au clavier ; durée de garde ; ajouter une caméra en trois étapes). Un mouvement hors de tes zones ne compte pas, l'alerte nomme la zone. Les événements sont gardés chiffrés ; l'adresse d'une caméra et ses identifiants ne sont jamais affichés ; une horloge déréglée n'efface rien. Une tablette ne reçoit rien de plus qu'avant. Pas encore : reconnaître des objets, des visages ou des plaques, l'enregistrement en continu, lire un clip dans la page. Jamais essayé sur une vraie caméra.",
+      "fichiers": [
+        "src/web/pages/himinbjorg.js",
+        "src/valhalla/himinbjorg/zones.ts",
+        "src/valhalla/himinbjorg/evenements.ts",
+        "src/valhalla/himinbjorg/horloge.ts",
+        "test/cyclope-relecture.test.ts"
+      ],
+      "commit": "98f60be7"
     }
   ]
 }

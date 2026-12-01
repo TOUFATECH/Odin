@@ -342,7 +342,7 @@ Un membre ne voit la liste des alertes que si tu la lui ouvres, et ne voit les s
 - **Le widget d'une appli** : choisis n'importe quelle appli dans le tiroir. La carte porte son nom, sa phrase, une pastille calculée d'après ses vraies alertes (aucune si elles n'ont pas pu être lues) et ses chiffres clés. « Régler » → « L'appli montrée » en change. Ses actions rapides (trois au plus) ne sont offertes qu'à toi ; une action grave redemande ton accord à chaque fois.
 - **Raccourcis d'applis** : tes applis épinglées, en tuiles qui s'ouvrent au toucher. Un membre voit ses propres épingles, jamais une appli qu'il n'a pas le droit de voir.
 - **Automatisations** (toi seul) : tes automatisations de Talos, ce qu'elles font, et leur interrupteur (avec la même confirmation que leur page) ; **Tâches planifiées** : ce qui part encore aujourd'hui, à l'heure d'Odin. « Nouvelle automatisation » ouvre l'éditeur de Talos ; rien ne se crée depuis le widget.
-- **Santé de la machine**, **Santé des disques**, **Stockage** (en lecture) : le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (un disque non relu est « inconnu », jamais « bon ») ; la place utilisée et libre. Sous Windows, Odin ne sait pas encore lire ces mesures : le widget le dit, sans aucun chiffre.
+- **Santé de la machine**, **Santé des disques**, **Stockage** (en lecture) : le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (un disque non relu est « inconnu », jamais « bon ») ; la place utilisée et libre. Sous Windows, Odin lit le processeur et la mémoire ; le disque et la température y sont dits non lus, sans aucun chiffre.
 - **Réseau** (toi seul) : tes appareils en ligne sur ceux qu'Odin connaît, le dernier balayage, le débit seulement quand Odin le mesure. Le widget ne lance aucun balayage.
 - **La maison** (toi seul) : les petits chiffres (appareils et lumières allumés, serrures ouvertes, température, humidité, les watts que mesurent tes prises) ; « Scènes » (un appui lance une scène ; une scène qui ouvre la maison redemande ton accord), « État de la maison », « Ma maison », « Pièces » (allumer ou éteindre une pièce) ; la tuile d'un **appareil**, **Lumière** et **Capteur**, et trois widgets dédiés : **Thermostat** (l'anneau entre − et +), **Rubans LED** (intensité, couleurs, blanc, effets) et **Ventilateur** (marche, crans, modes). À la pose, s'il n'y a qu'un appareil du bon genre il est pris d'office, sinon « Régler » s'ouvre sur le choix. Un appareil retiré : la carte dit « Cet appareil n'existe plus ».
 - **Sécurité** (toi seul) : tes serrures, tes portes (garage, portail) et tes caméras, la plus préoccupante d'abord. « Tout est fermé » ne s'écrit que si tout est lu et fermé. Le widget n'ouvre rien : chaque ligne mène à l'appli. **Caméra** : la vraie image d'une caméra choisie, redemandée toutes les 30 secondes seulement quand la carte est à l'écran. L'image n'est pas gardée : son fichier est effacé aussitôt montrée (ta réponse du 27/11).
@@ -489,6 +489,33 @@ L'historique des positions des téléphones de la famille (OwnTracks), **éteint
 ## Disques (Tirésias)
 
 Chaque disque (HDD, SSD, NVMe, USB) avec son état en clair : **Bon, Attention ou Mauvais**, et la raison. Toutes les valeurs SMART sont expliquées (température, heures, allumages, secteurs réalloués, usure du SSD). Un relevé par jour, des courbes, une alerte quand ça se dégrade, avec quoi faire : sauvegarder d'abord (Phénix), remplacer ensuite. Test de vitesse façon CrystalDiskMark (séquentiel et aléatoire 4 Ko), **dans un fichier de test seulement**, effacé à la fin. Un autre poste Linux ou Mac se lit par SSH (`smartctl` lancé là-bas). Il faut `smartmontools` sur la machine (bouton « Installer smartctl »).
+
+## Hygie : la santé de la machine
+
+Hygie a son écran : toute la machine d'un coup d'œil.
+
+- **En haut** : chaque cœur, le processeur, la mémoire, l'échange et la charge.
+- **À gauche** : le réseau, le débit et la place des disques, les capteurs, le RAID, l'état des disques, la carte graphique, la batterie, les personnes connectées.
+- **À droite** : les processus, triés (automatique, processeur, mémoire, nom, temps) et filtrés. « Arrêter » dit ce qu'on arrête (la commande et le compte) et demande ton accord, comme avant.
+- La page se relit toutes les 5 secondes tant qu'elle est visible ; « Pause » l'arrête.
+- **Les courbes** sur 1 heure, 24 heures, 7 jours, 30 jours et 1 an : l'heure en bas, aucun trait à travers un moment où Odin était éteint. **Les seuils** de chaque mesure sont affichés à côté.
+- Les mots de passe et les jetons écrits dans une ligne de commande sont masqués partout, même séparés par une espace.
+- Sous Windows, Odin lit le processeur et la mémoire ; le reste est dit « non lu », sans aucun chiffre.
+
+Pas encore : les conteneurs dans Hygie, plusieurs machines suivies en continu, les disques et le réseau sous Windows. La partie Linux n'a été essayée que sur des données simulées.
+
+## Cyclope : les caméras
+
+Cyclope a sa page, pour toi seul, en trois onglets.
+
+- **Direct** : la grille de tes caméras, l'image relue toutes les 5 secondes, une caméra en grand, « Photo », « Clip 30 s », « Régler ».
+- **Événements** : la ligne du temps des mouvements, avec des filtres (caméra, zone, jour, non vus), les 24 heures en barres, « Vu » et « Tout marquer vu ».
+- **Réglages** : les zones et les masques, dessinés sur la vraie image à la souris, au doigt ou au clavier ; la détection ; la durée de garde (1 à 365 jours) ; « Ajouter une caméra » en trois étapes.
+- Un mouvement hors de tes zones ne compte pas ; un masque ne compte jamais ; l'alerte nomme la zone.
+- Les événements sont gardés chiffrés. L'adresse d'une caméra et ses identifiants ne sont jamais affichés.
+- Une horloge déréglée n'efface rien : le ménage attend 24 heures d'heure cohérente.
+
+Une tablette ne reçoit rien de plus qu'avant. Pas encore : reconnaître des objets, des visages ou des plaques ; l'enregistrement en continu ; lire un clip dans la page ; trouver seules les caméras du réseau. Rien n'a été essayé sur une vraie caméra.
 
 ## La page d'une appli
 
