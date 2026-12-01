@@ -1,6 +1,7 @@
 // Cyclope (identifiant interne himinbjorg) dans l'interface : quatre onglets, dans cet ordre.
 //   « Direct »      : la grille des caméras, chaque image rafraîchie toutes les 5 s tant que l'onglet est visible ; un appui
-//                     agrandit une caméra (photo, clip de 30 s, réglages).
+//                     agrandit une caméra (photo, clip de 30 s, réglages). « Ranger » : déplacer les caméras, les mettre
+//                     en ordre, changer leur taille (gardé chez Cyclope par une action « propriétaire seul »).
 //   « Événements »  : la ligne du temps d'une journée — à gauche les événements (caméra, heure, zones, part de l'image,
 //                     clip, vu ou pas), à droite les 24 heures en barres ; filtres caméra, zone, jour, non vus ; « Tout
 //                     marquer vu » ; le tri par sorte (« Tout ce qui bouge ») ; la frise de l'enregistrement en continu
@@ -30,7 +31,7 @@
       const r = await fetch('/api/valhalla/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-odin': '1' }, body: JSON.stringify({ module: 'himinbjorg', action, input }) });
       const j = await r.json().catch(() => ({}));
       return { ok: r.ok && j.ok !== false, text: j.text || j.error || (r.ok ? '' : `Refusé (${r.status}).`), data: j.data };
-    } catch (e) { return { ok: false, text: String((e && e.message) || e) }; }
+    } catch (e) { return { ok: false, horsLigne: true, text: String((e && e.message) || e) }; }
   };
   const M = {
     onglets: ['Direct', 'Événements', 'Reconnaissance', 'Réglages'],
@@ -64,12 +65,38 @@
     plaques: 'Plaques', plaquesAide: 'Les plaques que tu connais, nommées par toi (rangées chiffrées). Cyclope dira quand il en voit une.', plaque: 'Plaque', aQui: 'À qui', ajouterPlaque: 'Ajouter la plaque', aucunePlaque: 'Aucune plaque connue.',
     plaquesVues: 'Plaques vues', aucuneVue: 'Aucune plaque vue.', retirerPlaqueQ: (p) => `Retirer la plaque ${p} des plaques connues ?`, raison: 'Pourquoi c\'est désactivé : ',
     refuse: 'Réservé au propriétaire, depuis sa session.',
+    ranger: 'Ranger', termine: 'Terminé', annuler: 'Annuler', remettre: 'Remettre comme avant',
+    rangerAide: 'Glisse une caméra à une autre place (au doigt : appui long), tire son coin pour changer sa taille, ou choisis sa taille. Au clavier, sur la poignée ⠿ : les flèches déplacent, Maj + flèches changent la taille. Échap annule le geste en cours. « Terminé » pour garder.',
+    rangerRefuse: 'Ranger les caméras : réservé au propriétaire, depuis sa session.',
+    poignee: (n) => `Déplacer ${n} (flèches) · Maj + flèches : changer la taille`, tailleDe: (n) => `Taille de ${n}`,
+    tailles: { petite: 'Petite', moyenne: 'Moyenne', grande: 'Grande', large: 'Toute la largeur' },
+    tailleTel: (t, plein) => `${t} (écran étroit : ${plein ? 'toute la largeur' : 'une demi-largeur'})`,
+    place: (n, p, t) => `${n} : place ${p} sur ${t}.`, taille: (n, t) => `${n} : taille ${t}.`,
+    tailleRemise: (n, t) => `Geste annulé : ${n} garde sa taille, ${t}.`, revenu: (n) => `Geste annulé : la caméra ${n} est revenue à sa place.`,
+    plusGrande: (n) => `${n} : c'est déjà la plus grande taille.`, plusPetite: (n) => `${n} : c'est déjà la plus petite taille.`,
+    origineDite: 'Ordre et tailles d\'origine. « Terminé » pour garder.', annule: 'Rangement annulé : la grille gardée est revenue.', range: 'Rangement gardé.',
+    rangeAutre: 'Rangement gardé. Il remplace celui rangé entre-temps depuis une autre fenêtre.',
+    rangerSansReponse: 'Ranger les caméras : Odin ne répond pas pour l\'instant. Rouvre l\'onglet « Direct » pour réessayer.',
+    sansReponse: 'Odin ne répond pas : rien n\'est gardé pour l\'instant. Ton rangement reste à l\'écran ; « Terminé » pour réessayer.',
   };
   const CSS = `
 .cy{display:flex;flex-direction:column;gap:14px}
 .cy-tabs{display:flex;gap:6px;flex-wrap:wrap}.cy-tabs button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}.cy-tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.cy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}@media (max-width:520px){.cy-grid{grid-template-columns:1fr}}
-.cy-tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.cy-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:row dense;gap:12px;align-items:start}.cy-grid>.cy-tile{grid-column:span var(--c,4)}
+@media (max-width:520px){.cy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cy-grid>.cy-tile{grid-column:span var(--pc,2)}}
+.cy-tile{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.cy-act,.cy-rgc{display:contents}.cy-grid:not(.rg) .cy-rgc,.cy-grid.rg .cy-act,.cy-ghost .cy-act{display:none}
+.cy-barre{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.cy-sp{flex:1 1 0}.cy-barre [hidden],.cy-rg-aide[hidden]{display:none}.cy-rg-aide{margin:0}.cy-dit:empty{display:none}.cy>p.cy-dit{margin:0}
+.cy-grid.rg>.cy-tile{box-shadow:0 0 0 2px color-mix(in srgb,#5b8def 55%,transparent);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cy-grid.rg .cy-img{pointer-events:none;cursor:inherit}
+.cy-grip{width:44px;padding:0;font-size:18px;touch-action:none;cursor:grab}
+.cy-taille{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px;font-family:inherit;font-size:13px;max-width:100%}
+.cy-rz{display:none;position:absolute;right:0;bottom:0;width:44px;height:44px;touch-action:none;cursor:nwse-resize}.cy-rz::after{content:'';position:absolute;right:8px;bottom:8px;width:14px;height:14px;border-right:3px solid #5b8def;border-bottom:3px solid #5b8def;border-radius:0 0 4px 0}
+.cy-grid.rg .cy-rz,.cy-ghost .cy-rz{display:block}
+.cy-szb{display:none;position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);padding:6px 12px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:13px;pointer-events:none}.cy-tire .cy-szb{display:block}
+.cy-tenue{opacity:.35;outline:2px dashed var(--muted);outline-offset:-2px}
+.cy-ghost{position:fixed;left:0;top:0;margin:0;z-index:1000;pointer-events:none;box-shadow:0 14px 34px rgba(0,0,0,.32);opacity:.96}
+body.cy-glisse{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .cy-img{position:relative;aspect-ratio:16/9;background:color-mix(in srgb,var(--ink) 8%,var(--panel));display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;border:0;padding:0;width:100%;cursor:pointer}
 .cy-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .cy-cap{display:flex;align-items:center;gap:8px;padding:8px 10px;flex-wrap:wrap}.cy-cap b{font-size:14px;margin-right:auto;overflow-wrap:anywhere}
@@ -103,7 +130,9 @@
 .cy>p.cy-out{margin:0}
 .cy-f select:disabled,.cy-f input:disabled{opacity:.6}
 `;
-  const S = { onglet: 0, cam: '', grand: '', filtre: { camera: '', zone: '', jour: '', nonVus: false, sorte: '' }, continuCam: '', recharger: () => {}, branchee: null };
+  const S = { onglet: 0, cam: '', grand: '', filtre: { camera: '', zone: '', jour: '', nonVus: false, sorte: '' }, continuCam: '', recharger: () => {}, branchee: null,
+    /** La grille « Direct » : le rangement gardé (lu une fois par visite), le mode « Ranger », ce qui est rangé et pas encore gardé. */
+    rang: null, ranger: false, brouillon: null };
   /** Les onglets, par nom (l'ordre est celui de M.onglets). */
   const O = { direct: 0, evts: 1, reco: 2, regl: 3 };
   /** La route de lecture répond-elle ? (elle se signale par son en-tête ; demandé une fois par visite de la page) */
@@ -159,23 +188,306 @@
   }
 
   // ------------------------------------------------------------------ Direct
-  function direct(corps, cams, aller) {
-    arreter();
+  // La grille se range (sa demande du 01/12 : « je peux repositionner, les déplacer, les mettre en ordre, changer la
+  // taille ») avec les mêmes gestes que l'accueil : un mode « Ranger » (hors de ce mode, rien ne bouge et un appui
+  // ouvre la caméra en grand) ; glisser une caméra (souris ; doigt après un appui long ; la poignée ⠿) ; tirer son
+  // coin ; au clavier, sur la poignée, les flèches déplacent et Maj + flèches changent la taille ; Échap annule le
+  // geste. « Terminé » garde le rangement chez Cyclope (action « propriétaire seul »), « Annuler » remet celui gardé.
+  // Les calculs du geste viennent de l'accueil quand la page les a (OdinGestes, OdinGrille, OdinAnimations).
+  /** Les tailles : colonnes sur 12 à l'ordinateur, sur 2 au téléphone (le réglage de l'ordinateur reste gardé). */
+  const TAILLES = ['petite', 'moyenne', 'grande', 'large'], ORIGINE = 'moyenne';
+  const COLS = { petite: 3, moyenne: 4, grande: 6, large: 12 }, COLS_TEL = { petite: 1, moyenne: 2, grande: 2, large: 2 }, TEL = 520;
+  const auTel = () => innerWidth <= TEL;
+  const reduit = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  /** Le geste en cours (un seul à la fois) et l'appui long qui attend ; ceux qui attendent la fin du geste. */
+  let geste = null, appui = null;
+  const apresGeste = [];
+  const finGeste = () => (geste || appui ? new Promise((ok) => apresGeste.push(ok)) : Promise.resolve());
+  const gesteFini = () => { geste = null; if (!appui) for (const f of apresGeste.splice(0)) f(); };
+  // Les règles du geste de l'accueil (pages/accueil-gestes.js et accueil-grille.js), avec les mêmes valeurs si absentes.
+  const MES = () => (window.OdinGestes && window.OdinGestes.MESURES) || { appuiLong: 480, bougeAppui: 8, seuil: 6, bord: 70, pasDefil: 14, echange: 120, seul: 0.9 };
+  const quoiGeste = (pid, v) => {
+    if (window.OdinGrille && window.OdinGrille.geste) return window.OdinGrille.geste(pid, v);
+    if (v.type === 'keydown') return v.key === 'Escape' ? 'annuler' : 'ignorer';
+    if (v.type === 'blur') return 'annuler';
+    if (v.pointerId !== pid) return 'ignorer';
+    if (v.type === 'pointermove') return v.pointerType === 'mouse' && v.buttons === 0 ? 'finir' : 'suivre';
+    return v.type === 'pointerup' || v.type === 'pointercancel' || v.type === 'lostpointercapture' ? 'finir' : 'ignorer';
+  };
+  const appuiTenu = (dx, dy, ecoule) => (window.OdinGestes ? window.OdinGestes.appui({ dx, dy, ecoule }) : Math.hypot(dx, dy) > MES().bougeAppui ? 'annuler' : ecoule >= MES().appuiLong ? 'tenir' : 'attendre');
+  const seule = (r, l) => (window.OdinGestes ? window.OdinGestes.seule(r, l) : r.width >= MES().seul * l);
+  const tuilesDe = (g) => [...g.querySelectorAll(':scope > .cy-tile')];
+  /** Les autres caméras glissent à leur nouvelle place (l'animation choisie sur l'accueil ; rien avec « moins d'animations »). */
+  const animer = (g, f, sauf) => { const A = window.OdinAnimations; if (A && A.jouer) A.jouer(() => tuilesDe(g), f, { sauf }); else f(); };
+  /** Ce qui défile autour de la grille (la colonne de l'appli), sinon la page. */
+  function defileur(n) {
+    for (let p = n && n.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; }
+    return document.scrollingElement || document.documentElement;
+  }
+  /** Les places relues contre les caméras de la vue (la même règle que le serveur : retirées oubliées, nouvelles à la fin). */
+  function placesPour(places, cams) {
+    const noms = cams.map((c) => c.nom), connus = new Set(noms), vus = new Set(), r = [];
+    for (const p of places || []) if (p && connus.has(p.nom) && !vus.has(p.nom)) { vus.add(p.nom); r.push({ nom: p.nom, taille: TAILLES.includes(p.taille) ? p.taille : ORIGINE }); }
+    for (const n of noms) if (!vus.has(n)) { vus.add(n); r.push({ nom: n, taille: ORIGINE }); }
+    return r;
+  }
+  const origine = (cams) => cams.map((c) => ({ nom: c.nom, taille: ORIGINE }));
+  const ordreDe = (g) => tuilesDe(g).map((n) => ({ nom: n.dataset.id, taille: n.dataset.taille }));
+  /** Le rangement gardé, lu une fois par visite (refusé : l'ordre d'origine, et « Ranger » dit pourquoi). */
+  async function lireRang() {
+    if (S.rang) return S.rang;
+    const r = await post('grille_lire');
+    // Sans réponse (réseau coupé) : ni gardé pour la visite, ni dit « réservé au propriétaire » (ce serait faux).
+    if (r.horsLigne) return { places: [], refuse: true, texte: M.rangerSansReponse };
+    S.rang = r.ok && r.data && Array.isArray(r.data.places) ? { places: r.data.places, refuse: false } : { places: [], refuse: true, texte: M.rangerRefuse };
+    return S.rang;
+  }
+  /** Le dernier dessin de « Direct » commencé : un dessin dépassé pendant sa lecture ne pose ni grille ni minuteur. */
+  let tourDirect = 0;
+  const libelleTaille = (t) => (auTel() ? M.tailleTel(M.tailles[t], COLS_TEL[t] === 2) : M.tailles[t]);
+
+  async function direct(corps, cams, aller) {
+    arreter(); const moi = ++tourDirect;
     if (!cams.length) { corps.append(el('div', { class: 'cy-c' }, el('p', {}, M.aucune), el('button', { type: 'button', class: 'cy-b p', onclick: () => aller(O.regl) }, M.ajouterUne))); return; }
-    const liste = S.grand && cams.some((c) => c.nom === S.grand) ? cams.filter((c) => c.nom === S.grand) : cams;
-    const grille = el('div', { class: 'cy-grid', style: S.grand ? 'grid-template-columns:1fr' : '' }), rafraichir = [];
-    for (const c of liste) {
-      const out = el('span', { class: 'cy-out', 'aria-live': 'polite' });
-      const zone = el('button', { type: 'button', class: 'cy-img', 'aria-label': S.grand ? `${c.nom} : ${M.retour}` : c.nom, onclick: () => { S.grand = S.grand ? '' : c.nom; aller(0); } });
-      rafraichir.push(image(c.nom, zone));
-      grille.append(el('div', { class: 'cy-tile' }, zone, el('div', { class: 'cy-cap' }, el('b', {}, c.nom),
-        bouton(M.photo, async () => { const r = await post('photo', { camera: c.nom }); out.replaceChildren(r.text || ''); if (r.ok && r.data && r.data.ref && (await lectureBranchee())) out.append(el('img', { class: 'cy-photo', alt: c.nom, src: lectureUrl(r.data.ref) })); }),
-        bouton(M.clip, async () => { const r = await post('enregistrer', { camera: c.nom, secondes: 30 }); out.textContent = r.text; }),
-        el('button', { type: 'button', class: 'cy-b', onclick: () => { S.cam = c.nom; aller(O.regl); } }, M.regler)), el('div', { style: 'padding:0 10px 8px' }, out)));
+    if (S.grand && !cams.some((c) => c.nom === S.grand)) S.grand = '';
+    const rang = S.grand ? null : await lireRang();
+    if (moi !== tourDirect) return;
+    const places = S.grand ? [{ nom: S.grand, taille: 'large' }] : placesPour(S.ranger && S.brouillon ? S.brouillon : rang.places, cams);
+    const grille = el('div', { class: 'cy-grid' }), rafraichir = [];
+    const dit = el('p', { class: 'cy-out cy-dit', role: 'status', 'aria-live': 'polite' });
+    const dire = (t) => { dit.textContent = t; };
+    const noter = () => { S.brouillon = ordreDe(grille); };
+    const parNom = new Map();
+    for (const p of places) { const t = tuile(p, grille, dire, noter, rafraichir, aller); parNom.set(p.nom, t); grille.append(t); }
+    /** Pose un rangement entier (« Annuler », « Remettre comme avant ») : les caméras glissent à leur place. */
+    const poserTout = (ps) => animer(grille, () => { for (const p of placesPour(ps, cams)) { const n = parNom.get(p.nom); if (n) { tailleDe(n, p.taille); grille.append(n); } } });
+    if (S.grand) {
+      corps.append(el('div', {}, el('button', { type: 'button', class: 'cy-b', onclick: () => { S.grand = ''; aller(O.direct); } }, M.retour)), grille);
+    } else {
+      const ranger = rang.refuse
+        ? el('button', { type: 'button', class: 'cy-b', disabled: true, title: rang.texte, 'aria-describedby': 'cy-rg-refus' }, M.ranger)
+        : el('button', { type: 'button', class: 'cy-b', onclick: () => basculer(true) }, M.ranger);
+      const remettre = el('button', { type: 'button', class: 'cy-b', onclick: () => { if (geste) return; poserTout(origine(cams)); noter(); dire(M.origineDite); } }, M.remettre);
+      const annuler = el('button', { type: 'button', class: 'cy-b', onclick: () => { if (geste) return; poserTout(rang.places); S.brouillon = null; basculer(false); dire(M.annule); } }, M.annuler);
+      const termine = bouton(M.termine, async () => {
+        if (geste) return;
+        const p = ordreDe(grille), aOrigine = JSON.stringify(p) === JSON.stringify(origine(cams));
+        // Deux fenêtres ouvertes : le dernier « Terminé » gagne, et il le dit si l'autre avait rangé entre-temps.
+        const lu = await post('grille_lire'), autre = lu.ok && lu.data && Array.isArray(lu.data.places) && JSON.stringify(placesPour(lu.data.places, cams)) !== JSON.stringify(placesPour(rang.places, cams));
+        const r = aOrigine ? await post('grille_remettre') : await post('grille_ranger', { grille: JSON.stringify(p) });
+        if (!r.ok || !r.data || !Array.isArray(r.data.places)) { dire(r.horsLigne || lu.horsLigne ? M.sansReponse : r.text || M.refuse); return; }
+        S.rang = { places: r.data.places, refuse: false }; rang.places = r.data.places; S.brouillon = null;
+        basculer(false); dire(autre ? M.rangeAutre : M.range);
+      }, 'cy-b p');
+      const aide = el('p', { class: 'cy-off cy-rg-aide' }, M.rangerAide);
+      // Comme la barre de l'accueil : « Ranger » à droite ; en mode, les outils à gauche, « Annuler » et « Terminé » à droite.
+      const outils = el('div', { class: 'cy-barre' }, remettre, el('span', { class: 'cy-sp', 'aria-hidden': 'true' }), ranger, annuler, termine);
+      /** Le mode « Ranger » : rien n'est redessiné (aucune image redemandée), seuls les contrôles changent. */
+      const basculer = (on) => {
+        S.ranger = on; grille.classList.toggle('rg', on);
+        ranger.hidden = on; remettre.hidden = !on; annuler.hidden = !on; termine.hidden = !on; aide.hidden = !on;
+        for (const t of tuilesDe(grille)) { const z = t.querySelector('.cy-img'); if (on) { z.setAttribute('tabindex', '-1'); z.setAttribute('aria-hidden', 'true'); } else { z.removeAttribute('tabindex'); z.removeAttribute('aria-hidden'); } }
+        if (on) { if (!S.brouillon) noter(); const g = grille.querySelector('.cy-grip'); if (g) g.focus({ preventScroll: true }); }
+        else if (ranger.isConnected) ranger.focus({ preventScroll: true });
+      };
+      corps.append(outils, aide, rang.refuse ? el('p', { class: 'cy-off', id: 'cy-rg-refus' }, rang.texte) : '', dit, grille);
+      grille.classList.toggle('rg', Boolean(S.ranger));
+      ranger.hidden = Boolean(S.ranger); remettre.hidden = !S.ranger; annuler.hidden = !S.ranger; termine.hidden = !S.ranger; aide.hidden = !S.ranger;
+      if (S.ranger) for (const t of tuilesDe(grille)) { const z = t.querySelector('.cy-img'); z.setAttribute('tabindex', '-1'); z.setAttribute('aria-hidden', 'true'); }
     }
-    if (S.grand) corps.append(el('div', {}, el('button', { type: 'button', class: 'cy-b', onclick: () => { S.grand = ''; aller(0); } }, M.retour)));
-    corps.append(grille);
-    minuteur = setInterval(() => { if (!grille.isConnected) return arreter(); rafraichir.forEach((f) => f()); }, 5000);
+    // Le minuteur ne s'arrête que lui-même (un ancien ne coupe jamais celui d'une grille plus récente).
+    arreter();
+    const id = setInterval(() => { if (!grille.isConnected) { clearInterval(id); if (minuteur === id) minuteur = 0; return; } rafraichir.forEach((f) => f()); }, 5000);
+    minuteur = id;
+  }
+  /** Pose la taille d'une tuile (colonnes à l'ordinateur et au téléphone, son choix, son étiquette). */
+  function tailleDe(n, t) {
+    n.dataset.taille = t; n.style.setProperty('--c', String(COLS[t])); n.style.setProperty('--pc', String(COLS_TEL[t]));
+    const s = n.querySelector('.cy-taille'); if (s && s.value !== t) s.value = t;
+    const b = n.querySelector('.cy-szb'); if (b) b.textContent = M.tailles[t];
+  }
+  /** Une caméra de la grille : son image (un appui l'ouvre en grand), ses boutons ; en mode « Ranger » : poignée, taille, coin. */
+  function tuile(p, grille, dire, noter, rafraichir, aller) {
+    const c = { nom: p.nom }, out = el('span', { class: 'cy-out', 'aria-live': 'polite' });
+    const zone = el('button', { type: 'button', class: 'cy-img', 'aria-label': S.grand ? `${c.nom} : ${M.retour}` : c.nom, onclick: () => { if (grille.classList.contains('rg') || geste) return; S.grand = S.grand ? '' : c.nom; aller(O.direct); } });
+    rafraichir.push(image(c.nom, zone));
+    const grip = el('button', { type: 'button', class: 'cy-b cy-grip', title: M.poignee(c.nom), 'aria-label': M.poignee(c.nom) }, '⠿');
+    const choix = el('select', { class: 'cy-taille', 'aria-label': M.tailleDe(c.nom) }, ...TAILLES.map((t) => el('option', { value: t }, M.tailles[t])));
+    const rz = el('span', { class: 'cy-rz', 'aria-hidden': 'true' }), szb = el('b', { class: 'cy-szb', 'aria-hidden': 'true' });
+    const n = el('div', { class: 'cy-tile', 'data-id': c.nom }, zone,
+      el('div', { class: 'cy-cap' }, el('span', { class: 'cy-rgc' }, grip), el('b', {}, c.nom),
+        el('span', { class: 'cy-act' },
+          bouton(M.photo, async () => { const r = await post('photo', { camera: c.nom }); out.replaceChildren(r.text || ''); if (r.ok && r.data && r.data.ref && (await lectureBranchee())) out.append(el('img', { class: 'cy-photo', alt: c.nom, src: lectureUrl(r.data.ref) })); }),
+          bouton(M.clip, async () => { const r = await post('enregistrer', { camera: c.nom, secondes: 30 }); out.textContent = r.text; }),
+          el('button', { type: 'button', class: 'cy-b', onclick: () => { S.cam = c.nom; aller(O.regl); } }, M.regler)),
+        el('span', { class: 'cy-rgc' }, choix)),
+      el('div', { style: 'padding:0 10px 8px' }, out), rz, szb);
+    tailleDe(n, p.taille);
+    if (S.grand) { n.style.gridColumn = '1 / -1'; return n; }
+    const enMode = () => grille.classList.contains('rg');
+    const changerTaille = (t, pourquoi) => { if (t === n.dataset.taille) return; animer(grille, () => tailleDe(n, t)); noter(); dire(pourquoi || M.taille(c.nom, libelleTaille(t))); };
+    choix.addEventListener('change', () => { if (enMode() && !geste) changerTaille(choix.value); else choix.value = n.dataset.taille; });
+    // Au clavier, sur la poignée : flèches = une place avant ou après ; Maj + flèches = une taille de plus ou de moins.
+    grip.addEventListener('keydown', (e) => {
+      if (!enMode() || geste || !e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const plus = e.key === 'ArrowRight' || e.key === 'ArrowDown';
+      if (e.shiftKey) {
+        const j = TAILLES.indexOf(n.dataset.taille) + (plus ? 1 : -1);
+        if (j < 0 || j >= TAILLES.length) { dire(plus ? M.plusGrande(c.nom) : M.plusPetite(c.nom)); return; }
+        changerTaille(TAILLES[j]); return;
+      }
+      const cartes = tuilesDe(grille), a = cartes.indexOf(n), b = a + (plus ? 1 : -1);
+      if (b < 0 || b >= cartes.length) { dire(M.place(c.nom, a + 1, cartes.length)); return; }
+      animer(grille, () => grille.insertBefore(n, plus ? cartes[b].nextSibling : cartes[b]));
+      grip.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' });
+      noter(); dire(M.place(c.nom, b + 1, cartes.length));
+    });
+    n.addEventListener('pointerdown', (e) => attraper(e, n, grille, dire, noter));
+    rz.addEventListener('pointerdown', (e) => tirerCoin(e, n, grille, dire, noter));
+    return n;
+  }
+  /** Un appui sur une caméra en mode « Ranger » : la poignée et la souris attrapent ; le doigt attend un appui long. */
+  function attraper(e, n, grille, dire, noter) {
+    if (!grille.classList.contains('rg') || geste || appui || e.button > 0 || e.isPrimary === false) return;
+    const t = e.target; if (!t || !t.closest || t.closest('.cy-rz')) return;
+    const poignee = Boolean(t.closest('.cy-grip'));
+    if (!poignee && t.closest('button,select,input,a,label,option')) return;
+    if (poignee || e.pointerType === 'mouse') glisser(e, n, grille, dire, noter);
+    else appuiLong(e, n, grille, dire, noter);
+  }
+  /** Au doigt : l'appui long (480 ms sans bouger). S'il bouge avant, il fait défiler la page : l'appui est oublié. */
+  function appuiLong(e, n, grille, dire, noter) {
+    const pid = e.pointerId, x0 = e.clientX, y0 = e.clientY, t0 = performance.now(), cible = e.target, etat = { x: x0, y: y0, tenu: false };
+    appui = etat;
+    const bloque = (t) => { if (etat.tenu || geste) t.preventDefault(); }, menu = (t) => { if (appui || geste) t.preventDefault(); };
+    cible.addEventListener('touchmove', bloque, { passive: false }); cible.addEventListener('contextmenu', menu);
+    const liberer = () => { cible.removeEventListener('touchmove', bloque); cible.removeEventListener('contextmenu', menu); };
+    const EV = ['pointermove', 'pointerup', 'pointercancel'];
+    const fini = (tenu) => { clearTimeout(attente); for (const k of EV) removeEventListener(k, ev); removeEventListener('blur', ev); if (appui === etat) appui = null; if (!tenu) { liberer(); gesteFini(); } };
+    function ev(v) {
+      if (v.type === 'blur') { fini(false); return; }
+      if (v.pointerId !== pid) return;
+      if (v.type !== 'pointermove') { fini(false); return; }
+      etat.x = v.clientX; etat.y = v.clientY;
+      if (appuiTenu(etat.x - x0, etat.y - y0, performance.now() - t0) === 'annuler') fini(false);
+    }
+    const attente = setTimeout(() => {
+      if (appuiTenu(etat.x - x0, etat.y - y0, performance.now() - t0) !== 'tenir' || !n.isConnected || !grille.classList.contains('rg')) { fini(false); return; }
+      etat.tenu = true; fini(true);
+      try { navigator.vibrate && navigator.vibrate(18); } catch { /* pas de vibreur */ }
+      glisser({ pointerId: pid, pointerType: e.pointerType, button: 0, clientX: etat.x, clientY: etat.y }, n, grille, dire, noter, { tenu: true, liberer });
+    }, MES().appuiLong);
+    for (const k of EV) addEventListener(k, ev);
+    addEventListener('blur', ev);
+  }
+  /**
+   * Glisser une caméra : une copie suit le pointeur, un cadre en pointillé reste à sa place, elle prend la place de celle
+   * qu'elle survole (selon la moitié), la page défile près du haut ou du bas. Échap, ou la fenêtre qui perd le focus,
+   * remet l'ordre d'avant. Rien n'est gardé avant « Terminé ».
+   */
+  function glisser(e, n, grille, dire, noter, o = {}) {
+    if (geste) { if (o.liberer) o.liberer(); return; }
+    if (e.preventDefault) e.preventDefault();
+    const pid = e.pointerId, x0 = e.clientX, y0 = e.clientY, red = reduit(), ordre0 = tuilesDe(grille).map((t) => t.dataset.id), scr = defileur(grille);
+    let ghost = null, gx = 0, gy = 0, x = x0, y = y0, dernier = 0, raf = 0;
+    geste = { quoi: 'glisser', nom: n.dataset.id };
+    const pose = () => { ghost.style.transform = `translate(${x - gx}px,${y - gy}px)${red ? '' : ' scale(1.02)'}`; };
+    const commencer = () => {
+      const r = n.getBoundingClientRect(); gx = Math.min(r.width, x0 - r.left); gy = Math.min(r.height, y0 - r.top);
+      ghost = n.cloneNode(true); ghost.classList.add('cy-ghost'); ghost.setAttribute('aria-hidden', 'true'); ghost.inert = true;
+      for (const k of ghost.querySelectorAll('[id]')) k.removeAttribute('id');
+      const sg = ghost.querySelector('.cy-taille'); if (sg) sg.value = n.dataset.taille; // une copie ne garde pas le choix en cours
+      ghost.style.width = `${r.width}px`; ghost.style.height = `${r.height}px`;
+      document.body.append(ghost); n.classList.add('cy-tenue'); document.body.classList.add('cy-glisse');
+      try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch { /* rien */ }
+      pose();
+    };
+    const viser = (px, py) => {
+      const t = performance.now(); if (t - dernier < MES().echange) return;
+      const h = document.elementFromPoint(px, py), cible = h && h.closest ? h.closest('.cy-tile') : null;
+      if (!cible || cible === n || cible.parentNode !== grille) return;
+      const cartes = tuilesDe(grille), a = cartes.indexOf(n), r = cible.getBoundingClientRect();
+      const apres = seule(r, grille.clientWidth) ? (py - r.top) / (r.height || 1) > 0.5 : (px - r.left) / (r.width || 1) > 0.5;
+      let to = cartes.indexOf(cible) + (apres ? 1 : 0); if (a < to) to--;
+      if (to === a) return;
+      dernier = t;
+      const reste = cartes.filter((k) => k !== n);
+      animer(grille, () => grille.insertBefore(n, reste[to] || null), n.dataset.id);
+    };
+    const bords = () => { if (scr === document.scrollingElement || scr === document.documentElement) return [0, innerHeight]; const r = scr.getBoundingClientRect(); return [Math.max(0, r.top), Math.min(innerHeight, r.bottom)]; };
+    const defiler = () => {
+      raf = 0; if (!ghost) return;
+      const [hh, bb] = bords(), m = MES(), v = y < hh + m.bord ? -m.pasDefil : y > bb - m.bord ? m.pasDefil : 0; if (!v) return;
+      const avant = scr.scrollTop; scr.scrollTop += v; if (scr.scrollTop === avant) return;
+      viser(x, y); raf = requestAnimationFrame(defiler);
+    };
+    const fin = (annule) => {
+      removeEventListener('pointermove', ev); removeEventListener('pointerup', ev); removeEventListener('pointercancel', ev); removeEventListener('keydown', ev, true); removeEventListener('blur', ev);
+      if (raf) cancelAnimationFrame(raf); raf = 0; if (o.liberer) o.liberer(); document.body.classList.remove('cy-glisse');
+      if (!ghost) { gesteFini(); return; } // un simple clic : rien n'a bougé
+      const nom = n.dataset.id, change = () => tuilesDe(grille).map((t) => t.dataset.id).join('\n') !== ordre0.join('\n');
+      if (annule && change()) { animer(grille, () => { for (const id of ordre0) { const k = tuilesDe(grille).find((t) => t.dataset.id === id); if (k) grille.append(k); } }, nom); dire(M.revenu(nom)); }
+      const r = n.getBoundingClientRect(), g = ghost, enlever = () => { g.remove(); n.classList.remove('cy-tenue'); };
+      if (!red && g.animate) { const a = g.animate([{ transform: g.style.transform }, { transform: `translate(${r.left}px,${r.top}px)` }], { duration: 160, easing: 'ease-out' }); g.style.transform = `translate(${r.left}px,${r.top}px)`; a.onfinish = enlever; a.oncancel = enlever; }
+      else enlever();
+      if (!annule && change()) { const l = tuilesDe(grille); noter(); dire(M.place(nom, l.indexOf(n) + 1, l.length)); }
+      gesteFini();
+    };
+    function ev(v) {
+      const q = quoiGeste(pid, v);
+      // Pendant le glisser, aucune autre touche n'agit (une flèche sur une poignée bougerait la grille sous le geste).
+      if (q === 'ignorer') { if (ghost && v.type === 'keydown') { v.preventDefault(); v.stopPropagation(); } return; }
+      if (q === 'suivre') {
+        x = v.clientX; y = v.clientY;
+        if (!ghost) {
+          const ok = window.OdinGestes ? window.OdinGestes.suite({ dx: x - x0, dy: y - y0 }) : Math.hypot(x - x0, y - y0) >= MES().seuil ? 'commencer' : 'attendre';
+          if (ok !== 'commencer') return;
+          commencer();
+        }
+        if (v.cancelable) v.preventDefault();
+        pose(); viser(x, y); if (!raf) defiler();
+        return;
+      }
+      if (v.type === 'keydown') { v.preventDefault(); v.stopPropagation(); }
+      fin(q === 'annuler');
+    }
+    addEventListener('pointermove', ev); addEventListener('pointerup', ev); addEventListener('pointercancel', ev);
+    addEventListener('keydown', ev, true); addEventListener('blur', ev);
+    if (o.tenu) commencer();
+  }
+  /** Tirer le coin : la taille suit le pointeur, de taille en taille ; Échap remet celle d'avant. */
+  function tirerCoin(e, n, grille, dire, noter) {
+    if (!grille.classList.contains('rg') || geste || appui || e.button > 0 || e.isPrimary === false) return;
+    e.preventDefault(); e.stopPropagation();
+    const pid = e.pointerId, rz = e.currentTarget, t0 = n.dataset.taille, gauche = n.getBoundingClientRect().left, largeur = grille.getBoundingClientRect().width || 1, nom = n.dataset.id;
+    try { rz.setPointerCapture(pid); } catch { /* ancien navigateur */ }
+    geste = { quoi: 'coin', nom }; n.classList.add('cy-tire'); tailleDe(n, t0);
+    let t = t0;
+    /** La taille la plus proche de la largeur tirée ; au téléphone, deux largeurs : petite, ou la taille d'avant. */
+    const vers = (px) => {
+      if (auTel()) { const k = (px / largeur) * 2; return k < 1.5 ? 'petite' : t0 === 'petite' ? ORIGINE : t0; }
+      const k = (px / largeur) * 12; let best = TAILLES[0];
+      for (const s of TAILLES) if (Math.abs(COLS[s] - k) < Math.abs(COLS[best] - k)) best = s;
+      return best;
+    };
+    const EV = ['pointermove', 'pointerup', 'pointercancel'];
+    const fin = (annule) => {
+      for (const k of EV) removeEventListener(k, ev); removeEventListener('keydown', ev, true); removeEventListener('blur', ev); rz.removeEventListener('lostpointercapture', ev);
+      n.classList.remove('cy-tire');
+      if (annule) { if (t !== t0) { animer(grille, () => tailleDe(n, t0)); dire(M.tailleRemise(nom, libelleTaille(t0))); } }
+      else if (t !== t0) { noter(); dire(M.taille(nom, libelleTaille(t))); }
+      gesteFini();
+    };
+    function ev(v) {
+      const q = quoiGeste(pid, v);
+      if (q === 'ignorer') { if (v.type === 'keydown') { v.preventDefault(); v.stopPropagation(); } return; }
+      if (q === 'suivre') { const s = vers(v.clientX - gauche); if (s !== t) { t = s; animer(grille, () => tailleDe(n, s), nom); } return; }
+      if (v.type === 'keydown') { v.preventDefault(); v.stopPropagation(); }
+      fin(q === 'annuler');
+    }
+    for (const k of EV) addEventListener(k, ev);
+    addEventListener('keydown', ev, true); addEventListener('blur', ev); rz.addEventListener('lostpointercapture', ev);
   }
 
   // ------------------------------------------------------------------ Événements
@@ -415,8 +727,13 @@
 
   /** Aller à un onglet (posé à l'ouverture de la page). */
   let aller = async () => {};
-  window.OdinPages.himinbjorg = async ({ host, view, reload }) => {
+  window.OdinPages.himinbjorg = async ({ host, view, reload, quiet }) => {
+    // Pendant un geste (glisser, coin, appui long), la page ne se redessine pas sous le doigt : elle attend sa fin.
+    await finGeste();
     S.recharger = typeof reload === 'function' ? reload : () => {};
+    // Le rangement est relu à chaque dessin de la page ; une nouvelle visite sort du mode « Ranger » sans rien garder.
+    S.rang = null;
+    if (!quiet) { S.ranger = false; S.brouillon = null; }
     if (!document.getElementById('cy-css')) document.head.append(el('style', { id: 'cy-css' }, CSS));
     // Les caméras : celles du tableau de la vue (leurs noms seulement).
     const t = (view && view.sections || []).find((s) => s.kind === 'table' && s.title === 'Caméras');
@@ -431,7 +748,7 @@
         onkeydown: (e) => { const k = e.key, N = M.onglets.length, n2 = k === 'ArrowRight' ? (j + 1) % N : k === 'ArrowLeft' ? (j + N - 1) % N : -1; if (n2 >= 0) { e.preventDefault(); aller(n2).then(() => document.getElementById(`cy-tab-${n2}`)?.focus()); } } }, n)));
       panneau.setAttribute('aria-labelledby', `cy-tab-${i}`);
       const neuf = el('div', { class: 'cy' });
-      if (i === O.direct) direct(neuf, cams, aller); else if (i === O.evts) await evenements(neuf, cams, aller); else if (i === O.reco) await reconnaissance(neuf); else await reglages(neuf, cams, aller);
+      if (i === O.direct) await direct(neuf, cams, aller); else if (i === O.evts) await evenements(neuf, cams, aller); else if (i === O.reco) await reconnaissance(neuf); else await reglages(neuf, cams, aller);
       if (moi === tour) panneau.replaceChildren(neuf);
     };
     corps.append(onglets, panneau);

@@ -11,6 +11,7 @@ import { lireEtat, verdict, type EtatHorloge } from '../himinbjorg/horloge.ts';
 import { arreterContinu, arreterSauf, assurerContinu, etatContinu, frise, JOURS_DEFAUT, listeDeLecture, menageContinu, morceaux, PLAFOND_GO_DEFAUT, PROTOCOLES } from '../himinbjorg/continu.ts';
 import { chiffrerFichier, cleVideos, signerRef } from '../himinbjorg/coffre-video.ts';
 import { enrolerVisage, modeleVision, PAS_ENCORE, plaquesConnues, poserPlaque, retirerPlaque, retirerVisage, SORTES, visagesAllumes, visagesEnroles } from '../himinbjorg/vision.ts';
+import { lireDemande, rangement, TAILLE_ORIGINE, TAILLES } from '../himinbjorg/grille.ts';
 import { Redactor } from '../../heimdall/redact.ts';
 
 export interface Cam { name: string; url: string; motion: boolean; record: boolean; hours?: string; sensitivity: number;
@@ -172,7 +173,12 @@ export const himinbjorg: Module = {
     } },
     { id: 'photo', label: 'Photo', what: 'Prend une photo maintenant', read: true, params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }], words: ['photo', 'montre'], run: async (ctx, i) => { const c = cams(ctx).find((x) => x.name.toLowerCase() === s(i.camera).toLowerCase()); if (!c) throw new Error('caméra inconnue'); const f = await snapshot(ctx, c); return { text: `📸 ${c.name} : photo prise, rangée dans les photos de Cyclope (gardées ${joursGarde(ctx)} jour(s)).`, data: { file: f, ref: refDe('photo', '', basename(f)) } }; } },
     { id: 'enregistrer', label: 'Enregistrer', what: 'Clip de N secondes', params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }, { key: 'secondes', label: 'Secondes', kind: 'number', default: 30 }], run: async (ctx, i) => { const c = cams(ctx).find((x) => x.name.toLowerCase() === s(i.camera).toLowerCase()); if (!c) throw new Error('caméra inconnue'); return { text: `🎞 Clip enregistré.`, data: { file: await clip(ctx, c, Number(i.secondes) || 30) } }; } },
-    { id: 'retirer', label: 'Retirer une caméra', what: 'La caméra est oubliée (les clips restent)', params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }], run: (ctx, i) => { ctx.saveSettings({ cams: cams(ctx).filter((x) => x.name !== s(i.camera)) }); arreterNonVoulus(ctx); return { text: 'Caméra retirée.' }; } },
+    { id: 'retirer', label: 'Retirer une caméra', what: 'La caméra est oubliée (les clips restent)', params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }], run: (ctx, i) => {
+      // Une caméra retirée disparaît aussi du rangement de « Direct » (réajoutée, elle arrive à la fin).
+      const g = ctx.settings.grille;
+      ctx.saveSettings({ cams: cams(ctx).filter((x) => x.name !== s(i.camera)), ...(Array.isArray(g) ? { grille: g.filter((p) => !(p && typeof p === 'object' && (p as { nom?: unknown }).nom === s(i.camera))) } : {}) });
+      arreterNonVoulus(ctx); return { text: 'Caméra retirée.' };
+    } },
     { id: 'reglages', label: 'Réglages', what: 'Sensibilité et rétention', params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }, { key: 'sensibilite', label: 'Sensibilité (1 forte à 5 faible)', kind: 'number', default: 2 }, { key: 'jours', label: 'Garder les clips (jours, toutes caméras)', kind: 'number', default: 7 }, { key: 'secondes', label: 'Durée d\'un clip de mouvement (secondes)', kind: 'number', default: 20 }], run: (ctx, i) => { ctx.saveSettings({ cams: cams(ctx).map((x) => (x.name === s(i.camera) ? { ...x, sensitivity: Math.min(5, Math.max(1, Number(i.sensibilite) || 2)) } : x)), keepDays: Number(i.jours) || 7, clipSeconds: Math.min(300, Math.max(5, Number(i.secondes) || 20)) }); return { text: 'Réglages enregistrés.' }; } },
     // ------------------------------------------------ Réglages lus et réglés par la page (propriétaire seul)
     { id: 'reglages_lire', label: 'Lire les réglages', what: 'Les réglages de chaque caméra, la garde et la durée des clips', read: true, quiet: true, quick: false, proprietaireSeul: true, run: (ctx) => {
@@ -227,6 +233,25 @@ export const himinbjorg: Module = {
         return { text: ms.length ? `${c.name} · ${jour} : ${fr.plages.length} plage(s) enregistrée(s), ${fr.trous.length} trou(s).` : `${c.name} · ${jour} : rien d'enregistré en continu.`,
           data: { camera: c.name, jour, debut: a, fin: z, maintenant: now, continu: c.continu === true, detection: c.motion, tourne, plages: fr.plages, trous: fr.trous,
             morceaux: ms.slice(-2000).map((m) => ({ debut: m.debut, fin: m.fin, octets: m.octets, ...(m.enCours ? { enCours: true } : { ref: refDe('seg', m.cam, m.fichier) }) })) } };
+      } },
+    // ------------------------------------------------ La grille « Direct » : ordre et taille de chaque caméra (propriétaire seul)
+    { id: 'grille_lire', label: 'Rangement des caméras', what: 'L\'ordre et la taille de chaque caméra dans « Direct »', read: true, quiet: true, quick: false, proprietaireSeul: true, run: (ctx) => {
+      const r = rangement(ctx.settings.grille, cams(ctx).map((c) => c.name));
+      return { text: r.places.length ? r.places.map((p, i) => `${i + 1}. ${p.nom} · ${p.taille}`).join('\n') : 'Aucune caméra.', data: { places: r.places, origine: r.origine, tailles: [...TAILLES], tailleOrigine: TAILLE_ORIGINE } };
+    } },
+    { id: 'grille_ranger', label: 'Ranger les caméras', what: 'Garde l\'ordre et la taille de chaque caméra dans « Direct »', quiet: true, quick: false, proprietaireSeul: true,
+      params: [{ key: 'grille', label: 'Rangement ([{"nom":…,"taille":"petite|moyenne|grande|large"}, …])', kind: 'textarea', required: true }],
+      run: (ctx, i) => {
+        const noms = cams(ctx).map((c) => c.name), places = lireDemande(i.grille, noms);
+        ctx.saveSettings({ grille: places });
+        const r = rangement(places, noms);
+        return { text: `Rangement des caméras gardé (${r.places.length} caméra(s)).`, data: { places: r.places, origine: false, tailles: [...TAILLES], tailleOrigine: TAILLE_ORIGINE } };
+      } },
+    { id: 'grille_remettre', label: 'Remettre les caméras comme avant', what: 'L\'ordre de la liste des caméras et la taille d\'origine, dans « Direct »', quiet: true, quick: false, proprietaireSeul: true,
+      run: (ctx) => {
+        ctx.saveSettings({ grille: undefined });
+        const r = rangement(undefined, cams(ctx).map((c) => c.name));
+        return { text: 'Caméras remises dans l\'ordre et à la taille d\'origine.', data: { places: r.places, origine: true, tailles: [...TAILLES], tailleOrigine: TAILLE_ORIGINE } };
       } },
     // ------------------------------------------------ Zones (propriétaire seul : elles montrent la maison)
     { id: 'zones', label: 'Zones d\'une caméra', what: 'Les zones et les masques dessinés sur l\'image', read: true, quiet: true, quick: false, proprietaireSeul: true, params: [{ key: 'camera', label: 'Caméra', kind: 'text', required: true }], run: (ctx, i) => {
