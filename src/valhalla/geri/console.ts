@@ -26,6 +26,9 @@ export interface Detection {
   premier: number; dernier: number; n: number;
   /** acquittée par le propriétaire (elle ne se montre plus par défaut) */ vu?: boolean;
   /** bannie par Cerbère (automatiquement pour une adresse des listes, ou par « Bannir » avec son accord) */ banni?: boolean;
+  /** jusqu'à quand Cerbère l'a bannie, lu chez lui juste après (l'état du moment se relit toujours chez Cerbère) */ jusqua?: number;
+  /** pourquoi la veille ne l'a PAS bannie (adresse protégée, IPv6, débannie par le propriétaire, Cerbère indisponible) */ pasBannie?: string;
+  /** quand le propriétaire l'a débannie depuis Méduse (« Débannir », son accord) */ debannie?: number;
 }
 interface FichierDetections { prochain: number; lignes: Detection[] }
 
@@ -63,13 +66,16 @@ const SUITE_MS = 10 * 60_000;
  * `quand` est l'heure de la machine : elle sert à l'affichage, au tri et à ce regroupement, jamais au ménage (une heure
  * qui recule ou saute fait au pire une ligne de plus, n'efface rien).
  */
-export function noterDetection(dir: string, x: { sorte: SorteDetection; niveau: 'critique' | 'haute'; prog: string; ip: string; port: number; detail: string; banni?: boolean }, quand: number): Detection {
+export function noterDetection(dir: string, x: { sorte: SorteDetection; niveau: 'critique' | 'haute'; prog: string; ip: string; port: number; detail: string; banni?: boolean; jusqua?: number; pasBannie?: string }, quand: number): Detection {
   const d = detectionsAEcrire(dir), prog = court(x.prog, 120), ip = court(x.ip, 64), port = Number.isInteger(x.port) && x.port >= 0 && x.port <= 65535 ? x.port : 0;
   const meme = (y: Detection) => y.sorte === x.sorte && y.prog === prog && y.ip === ip && y.port === port;
+  const jusqua = Number.isSafeInteger(x.jusqua) && x.jusqua! > 0 ? x.jusqua : undefined, pas = x.pasBannie ? court(x.pasBannie, 240) : undefined;
   let l = d.lignes.find((y) => meme(y) && !y.vu) ?? d.lignes.find((y) => meme(y) && y.vu && quand - y.dernier >= 0 && quand - y.dernier <= SUITE_MS);
-  if (l) { l.dernier = quand; l.n = Math.min(l.n + 1, 1e9); if (x.banni) l.banni = true; }
-  else {
-    l = { id: d.prochain++, sorte: x.sorte, niveau: x.niveau, prog, ip, port, detail: court(x.detail, 300), premier: quand, dernier: quand, n: 1, ...(x.banni ? { banni: true } : {}) };
+  if (l) {
+    l.dernier = quand; l.n = Math.min(l.n + 1, 1e9);
+    if (x.banni) { l.banni = true; if (jusqua) l.jusqua = jusqua; delete l.pasBannie; } else if (pas) l.pasBannie = pas;
+  } else {
+    l = { id: d.prochain++, sorte: x.sorte, niveau: x.niveau, prog, ip, port, detail: court(x.detail, 300), premier: quand, dernier: quand, n: 1, ...(x.banni ? { banni: true, ...(jusqua ? { jusqua } : {}) } : pas ? { pasBannie: pas } : {}) };
     d.lignes.push(l);
     if (d.lignes.length > MAX_DETECTIONS) d.lignes.splice(0, d.lignes.length - MAX_DETECTIONS); // les plus anciennes NOTÉES partent (au nombre)
   }

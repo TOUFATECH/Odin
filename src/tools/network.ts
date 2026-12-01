@@ -59,7 +59,7 @@ export const netIdentify: Tool = {
   async run(i, ctx) {
     const ip = s(i.ip).trim();
     // Une adresse d'Internet ou un nom : analyse sans balayage (nom, pays, listes d'adresses malveillantes) par Méduse.
-    if (!isPrivateV4(ip)) { const v = valhallaOf(); if (!v) return 'Adresse privée attendue (192.168…, 10…, 172.16–31…).'; const r = await v.act('geri', 'analyser', { cible: ip }); return { output: wrapUntrusted(`analyse de ${ip.slice(0, 80)}`, r.text), tainted: true }; }
+    if (!isPrivateV4(ip)) { const v = valhallaOf(); if (!v) return 'Adresse privée attendue (192.168…, 10…, 172.16–31…).'; const alone = /^(auto|breaker|journal|cron|mission):/.test(ctx?.sessionId ?? ''); const r = await v.act('geri', 'analyser', { cible: ip }, { qui: ctx?.auteur?.role ?? 'owner', marque: ctx?.isTainted?.() === true, ...(alone || ctx?.automatique ? { by: 'odin' as const, why: 'pendant une tâche sans surveillance' } : {}) }); return { output: wrapUntrusted(`analyse de ${ip.slice(0, 80)}`, r.text), tainted: true }; }
     const d = ctx.inventory?.get(ip);
     const m = ctx.home ? listMachines(ctx.home).find((x) => x.host === ip) : undefined;
     const r = await deepIdentify(ip, { user: m?.user, password: m?.password });

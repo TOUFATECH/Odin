@@ -1,7 +1,8 @@
 // Méduse (identifiant interne geri) dans l'interface : la console de sécurité, cinq onglets sur une seule ligne.
 // - « Alertes » : les alertes de Méduse (adresse malveillante, port de pirate) et d'Ariane (règles, anomalies), sur 1 h,
 //   24 h (par défaut) ou 7 jours, groupées par titre (un groupe s'ouvre) ou une par une. Pour chacune : « Acquitter »
-//   (Méduse), « Bannir » (avec ton accord : Méduse par Cerbère, ou Ariane par son propre bouton), « Détail » : le paquet
+//   (Méduse), « Bannir » (avec ton accord : Méduse par Cerbère, ou Ariane par son propre bouton), « Débannir » quand
+//   l'adresse est bannie en ce moment (relu chez Cerbère, avec la même question que chez lui), « Détail » : le paquet
 //   (Ariane), la machine et l'historique de l'adresse, « Ouvrir une enquête » ou « Ajouter à l'enquête ».
 // - « Enquêtes » : ouvertes d'abord ; une enquête : statut, gravité, commentaires, alertes jointes, adresses, historique.
 // - « Connexions » : qui parle à qui en ce moment, et « Analyser une adresse, un poste ou un lien ».
@@ -67,11 +68,13 @@
 `;
   const css = () => { if (!document.getElementById('me-css')) document.head.append(el('style', { id: 'me-css' }, CSS)); };
   const date = (ms) => { const d = new Date(typeof ms === 'string' ? Date.parse(ms) : ms); return Number.isNaN(d.getTime()) || !ms ? '?' : d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }); };
+  // L'âge des listes, d'après l'heure d'Odin (pas celle de l'appareil qui regarde).
+  const age = (at, maintenant) => { const m = Math.round((Number(maintenant) - Number(at)) / 60_000); if (!Number.isFinite(m) || m < 0) return 'heure à vérifier'; return m < 60 ? `il y a ${m} min` : m < 2880 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} jours`; };
   const niveau = (n) => el('span', { class: `me-pill me-${n}` }, n);
   const erreurDe = (x) => String(x?.text ?? x?.error ?? '').slice(0, 300) || 'Odin n\'a pas répondu.';
 
   window.OdinPages.geri = async ({ host, quiet }) => {
-    if (!quiet) { K.onglet = 'Alertes'; K.detail = ''; K.det = {}; }
+    if (!quiet) { K.onglet = 'Alertes'; K.detail = ''; K.det = {}; K.ancre = null; }
     const a = await post('alertes', { heures: K.heures, acquittees: K.acq });
     // Quelqu'un d'autre que le propriétaire (un membre qui a le droit sur Méduse) : la page générique, comme avant.
     if (!a?.data) {
@@ -82,7 +85,18 @@
     const root = el('div', { class: 'me' }), msg = el('p', { class: 'me-res', role: 'status', hidden: true }), corps = el('div', { role: 'tabpanel', id: 'me-panneau', style: 'display:flex;flex-direction:column;gap:12px' });
     const dire = (t, ok = true) => { msg.hidden = !t; msg.textContent = t || ''; msg.setAttribute('data-ok', String(ok)); };
     const tabs = el('div', { class: 'me-tabs', role: 'tablist', 'aria-label': 'Parties de Méduse' });
-    const choisir = async (n, focus) => { K.onglet = n; dire(''); dessinerTabs(); await charger(); dessiner(); if (focus) tabs.querySelector(`[data-o="${n}"]`)?.focus(); };
+    // Le message d'un geste s'affiche PRÈS du geste (au téléphone, le haut de la page est hors de vue) : dans la ligne de
+    // l'alerte, ou juste après le bouton ou le formulaire ; sinon, en haut. Il suit les redessins.
+    function placerMsg() {
+      const a = K.ancre; let lieu = null;
+      if (a?.ref) lieu = [...corps.querySelectorAll('[data-ref]')].find((n) => n.getAttribute('data-ref') === a.ref) ?? null;
+      if (lieu) { if (msg.parentNode !== lieu) lieu.append(msg); return; }
+      const b = a?.label ? [...corps.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.textContent) === a.label) : null;
+      const pres = b?.closest('form, .me-row, .me-c');
+      if (pres) { if (pres.nextSibling !== msg) pres.after(msg); return; }
+      if (tabs.parentNode && tabs.nextSibling !== msg) tabs.after(msg);
+    }
+    const choisir = async (n, focus) => { K.onglet = n; K.ancre = null; dire(''); dessinerTabs(); await charger(); dessiner(); if (focus) tabs.querySelector(`[data-o="${n}"]`)?.focus(); };
     function dessinerTabs() {
       tabs.replaceChildren(...ONGLETS.map((n, i) => el('button', { type: 'button', class: 'me-tab', role: 'tab', 'data-o': n, 'aria-selected': String(n === K.onglet), 'aria-controls': 'me-panneau', tabindex: n === K.onglet ? '0' : '-1', onclick: () => choisir(n),
         onkeydown: (e) => { const j = e.key === 'ArrowRight' ? (i + 1) % ONGLETS.length : e.key === 'ArrowLeft' ? (i + ONGLETS.length - 1) % ONGLETS.length : e.key === 'Home' ? 0 : e.key === 'End' ? ONGLETS.length - 1 : -1; if (j >= 0) { e.preventDefault(); choisir(ONGLETS[j], true); } } }, n)));
@@ -101,7 +115,9 @@
     // Un geste : un seul à la fois (un double appui ne lance pas deux fois) ; un geste grave demande ton accord.
     async function agir(bouton, action, input, attente, module = 'geri') {
       if (K.occupe) return; K.occupe = true;
-      const texte = bouton?.textContent; if (bouton) { bouton.disabled = true; bouton.textContent = attente || '…'; bouton.setAttribute('aria-busy', 'true'); }
+      const texte = bouton?.textContent;
+      K.ancre = { ref: bouton?.closest('[data-ref]')?.getAttribute('data-ref') ?? null, label: bouton ? bouton.getAttribute('aria-label') || texte : null };
+      if (bouton) { bouton.disabled = true; bouton.textContent = attente || '…'; bouton.setAttribute('aria-busy', 'true'); }
       let fait = false, x = {};
       try {
         x = await post(action, input, false, module);
@@ -113,6 +129,8 @@
         K.occupe = false;
         if (bouton?.isConnected) { bouton.disabled = false; bouton.textContent = texte; bouton.removeAttribute('aria-busy'); }
         if (fait) { const f = bouton ? bouton.getAttribute('aria-label') || texte : null; await charger(); dessiner(); if (f) [...corps.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent) === f)?.focus(); }
+        else placerMsg();
+        if (!msg.hidden && msg.isConnected) msg.scrollIntoView({ block: 'nearest' });
       }
       return x;
     }
@@ -155,10 +173,15 @@
         bouton(ouvert ? 'Fermer le détail' : 'Détail', () => { K.detail = ouvert ? '' : x.ref; dessiner(); }, { attrs: { 'aria-expanded': String(ouvert), 'aria-label': `${ouvert ? 'Fermer le détail' : 'Détail'} de ${x.ref}` } }),
         x.source === 'Méduse' ? bouton(x.vu ? 'Remontrer' : 'Acquitter', (b) => agir(b, 'acquitter', { detection: Number(x.ref.slice(2)), vu: !x.vu }), { attrs: { 'aria-label': `${x.vu ? 'Remontrer' : 'Acquitter'} ${x.ref}` } }) : null,
         x.bannir && !x.banni ? bouton(`Bannir ${x.bannir}`, (b) => (x.source === 'Méduse' ? agir(b, 'bannir', { detection: Number(x.ref.slice(2)) }, 'Bannissement…') : agir(b, 'bannir', { alerte: Number(x.ref.slice(2)) }, 'Bannissement…', 'ran')), { cls: 'd', attrs: { 'aria-label': `Bannir ${x.bannir} (${x.ref})` } }) : null,
-        x.banni ? el('span', { class: 'me-pill me-critique' }, 'bannie par Cerbère') : null);
+        // Bannie en ce moment (relu chez Cerbère) : « Débannir » défait en un geste, avec la même question que dans Cerbère.
+        x.source === 'Méduse' && x.debannir ? bouton(`Débannir ${x.debannir}`, (b) => agir(b, 'debannir', { detection: Number(x.ref.slice(2)) }, 'Débannissement…'), { attrs: { 'aria-label': `Débannir ${x.debannir} (${x.ref})` } }) : null,
+        x.banni ? el('span', { class: 'me-pill me-critique', 'data-etat-ban': 'bannie' }, x.jusqua ? `bannie jusqu'au ${date(x.jusqua)}` : 'bannie par Cerbère') : null,
+        x.etat === 'débannie' ? el('span', { class: 'me-pill', 'data-etat-ban': 'débannie' }, 'débannie') : null,
+        x.etat === 'fini' ? el('span', { class: 'me-pill', 'data-etat-ban': 'fini' }, 'bannissement fini') : null);
       return el('li', { 'data-ref': x.ref },
         el('div', { class: 'me-row', style: 'justify-content:space-between' }, el('span', { class: 't' }, x.titre), el('span', { class: 'me-row' }, niveau(x.niveau), el('span', { class: 'me-pill' }, x.source))),
         el('div', { class: 'me-m' }, el('span', { class: 'me-ip' }, qui), ` · ${x.n > 1 ? `${x.n} fois, ` : ''}${date(x.at)}${x.vu ? ' · acquittée' : ''}`),
+        x.etat === 'pas bannie' && x.pasBannie ? el('div', { class: 'me-m', 'data-etat-ban': 'pas bannie' }, `Pas bannie : ${x.pasBannie}`) : null,
         btns, ouvert ? detail(x) : null);
     }
     function detail(x) {
@@ -261,9 +284,12 @@
       if (!d || d.erreur) return [el('section', { class: 'me-c', role: 'alert', 'data-etat': 'erreur' }, el('h3', {}, 'Détections illisibles'), el('p', {}, d?.erreur ?? 'Odin n\'a pas répondu.'))];
       return [
         el('section', { class: 'me-c', 'data-partie': 'listes' }, el('h3', {}, 'Listes d\'adresses malveillantes (Méduse)'),
-          el('div', { class: 'me-kv' }, el('span', {}, 'Réseaux connus'), el('b', {}, String(d.reseaux)), el('span', {}, 'Mises à jour'), el('b', {}, d.listesAt ? date(d.listesAt) : 'jamais'), el('span', {}, 'Sources'), el('b', {}, d.sources.join(', ')), el('span', {}, 'Quand'), el('b', {}, `${d.auto}, et quand tu le demandes`)),
+          el('div', { class: 'me-kv' }, el('span', {}, 'Réseaux connus'), el('b', {}, String(d.reseaux)), el('span', {}, 'Mises à jour'), el('b', { 'data-partie': 'age-listes' }, d.listesAt ? `${date(d.listesAt)} (${age(d.listesAt, d.maintenant)})` : 'jamais'),
+            ...(d.erreurListes ? [el('span', {}, 'Dernière erreur'), el('b', { 'data-etat': 'erreur-listes', style: 'color:var(--bad)' }, `${d.erreurListes}${d.erreurListesAt ? ` (${date(d.erreurListesAt)})` : ''}`)] : []),
+            el('span', {}, 'Prochain essai'), el('b', {}, d.prochain ? date(d.prochain) : 'au prochain passage de la veille'),
+            el('span', {}, 'Sources'), el('b', {}, d.sources.join(', ')), el('span', {}, 'Quand'), el('b', {}, `${d.auto}, et quand tu le demandes`)),
           el('div', { class: 'me-row', style: 'margin-top:8px' }, bouton('Mettre à jour les listes', (b) => agir(b, 'listes', {}, 'Téléchargement…'), { cls: 'p' })),
-          el('p', { class: 'me-m', style: 'margin-top:6px' }, 'Une connexion vers une adresse de ces listes est bannie 24 heures par Cerbère, tout de suite (comme avant), sauf la machine d\'Odin, la box, le serveur de noms, ton adresse et les adresses spéciales. Un port de pirate : Méduse prévient et propose de bannir, avec ton accord.')),
+          el('p', { class: 'me-m', style: 'margin-top:6px' }, 'Une connexion vers une adresse de ces listes est bannie 24 heures par Cerbère, tout de suite, sauf la machine d\'Odin, la box, le serveur de noms, ton adresse et les adresses spéciales. L\'alerte dit qu\'elle a été bannie et porte « Débannir » ; une adresse que tu as débannie n\'est plus rebannie toute seule. Un port de pirate : Méduse prévient et propose de bannir, avec ton accord.')),
         el('section', { class: 'me-c', 'data-partie': 'comportement' }, el('h3', {}, 'Règles de comportement (Méduse)'), el('p', {}, `${d.regles} règle${d.regles > 1 ? 's' : ''} en service${d.ecartees ? `, ${d.ecartees} écartée${d.ecartees > 1 ? 's' : ''}` : ''}.`), el('p', { class: 'me-m' }, 'Persistance, tâche planifiée, service, processus anormal, connexion : pour les postes suivis par Argos.')),
         el('section', { class: 'me-c', 'data-partie': 'ariane' }, el('h3', {}, 'Règles de détection des paquets (Ariane)'), el('p', { class: d.ariane.ok ? '' : 'me-res', 'data-ok': String(d.ariane.ok) }, d.ariane.texte || 'Ariane n\'a pas répondu.'),
           el('div', { class: 'me-row' }, bouton('Gérer les règles dans Ariane', () => { location.hash = '#app=ran'; }))),
@@ -274,6 +300,7 @@
       corps.setAttribute('aria-label', K.onglet);
       corps.replaceChildren(...(K.onglet === 'Enquêtes' ? ongletEnquetes() : K.onglet === 'Connexions' ? ongletConnexions() : K.onglet === 'Journal' ? ongletJournal() : K.onglet === 'Détections' ? ongletDetections() : ongletAlertes()).filter(Boolean));
       if (f && !root.contains(document.activeElement)) [...corps.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent) === f)?.focus();
+      placerMsg();
     }
     await charger(K.onglet === 'Alertes');
     dessinerTabs(); dessiner();

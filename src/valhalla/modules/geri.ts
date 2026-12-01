@@ -48,12 +48,36 @@ const LISTS = ['https://iplists.firehol.org/files/firehol_level1.netset', 'https
 
 let cache: Array<[number, number]> | undefined;
 function list(ctx: ModCtx): Array<[number, number]> { if (!cache) { const f = join(ctx.dir, 'listes.txt'); cache = existsSync(f) ? parseList(readFileSync(f, 'utf8')) : []; } return [...cache, ...reseauxAttaquants(ctx.home)]; }
-async function refresh(ctx: ModCtx): Promise<number> {
-  let text = '';
-  for (const u of LISTS) { try { const r = await ctx.fetch(u, { signal: AbortSignal.timeout(30_000) }); if (r.ok) text += `${await r.text()}\n`; } catch { /* une liste indisponible */ } }
-  if (!text) return list(ctx).length;
-  writeFileSync(join(ctx.dir, 'listes.txt'), text); cache = parseList(text); ctx.saveSettings({ listsAt: ctx.now().toISOString() });
-  return cache.length;
+const HEURE_MS = 3_600_000, JOUR_MS = 86_400_000;
+const dateDe = (v: unknown) => { const t = Date.parse(String(v ?? '')); return Number.isFinite(t) ? t : 0; };
+/**
+ * La veille retélécharge-t-elle les listes maintenant ? Pur. Une fois par jour ; après un échec, au plus une fois par heure
+ * (sa réponse du 01/12 ; avant : toutes les 45 secondes). Une heure qui recule (date notée « dans le futur ») ou qui saute
+ * en avant ne bloque jamais pour toujours : l'essai part, et sa date (réussite ou échec) devient la nouvelle référence —
+ * jamais de rafale, puisque chaque essai note sa date.
+ */
+export function listesDues(s: Record<string, unknown>, maintenant: number): boolean {
+  const ok = dateDe(s.listsAt), echec = dateDe(s.listsEchecAt);
+  if (ok && maintenant - ok >= 0 && maintenant - ok <= JOUR_MS) return false; // à jour
+  if (echec && maintenant - echec >= 0 && maintenant - echec < HEURE_MS) return false; // échec il y a moins d'une heure
+  return true;
+}
+/** Quand la veille réessaiera (pour la page) : rien = au prochain passage (toutes les 45 s). Pur. */
+export function prochainEssaiListes(s: Record<string, unknown>, maintenant: number): number | null {
+  const ok = dateDe(s.listsAt), echec = dateDe(s.listsEchecAt);
+  const t = Math.max(ok && maintenant - ok >= 0 && maintenant - ok <= JOUR_MS ? ok + JOUR_MS : 0, echec && maintenant - echec >= 0 && maintenant - echec < HEURE_MS ? echec + HEURE_MS : 0);
+  return t || null;
+}
+const raisonEchec = (e: unknown) => { const x = e as Error & { cause?: { code?: string } }; return String(x?.name === 'TimeoutError' ? 'délai dépassé' : x?.cause?.code ?? x?.message ?? 'erreur').slice(0, 80); };
+/** Télécharge les deux listes (mêmes adresses, rien d'envoyé). Note la réussite, ou l'échec et sa raison (pour la page et le rythme de la veille). */
+async function refresh(ctx: ModCtx): Promise<{ n: number; ok: boolean; erreur?: string }> {
+  let text = ''; const pbs: string[] = [];
+  for (const u of LISTS) { try { const r = await ctx.fetch(u, { signal: AbortSignal.timeout(30_000) }); if (r.ok) text += `${await r.text()}\n`; else pbs.push(`${new URL(u).host} : réponse ${r.status}`); } catch (e) { pbs.push(`${new URL(u).host} : ${raisonEchec(e)}`); } }
+  const quand = ctx.now().toISOString(), erreur = pbs.length ? propre(pbs.join(' ; '), 300) : undefined;
+  if (!text) { ctx.saveSettings({ listsEchecAt: quand, listsErreur: erreur ?? 'aucune liste reçue', listsErreurAt: quand }); return { n: list(ctx).length, ok: false, erreur: erreur ?? 'aucune liste reçue' }; }
+  writeFileSync(join(ctx.dir, 'listes.txt'), text); cache = parseList(text);
+  ctx.saveSettings({ listsAt: quand, listsEchecAt: undefined, listsErreur: erreur ? `une liste a manqué : ${erreur}` : undefined, listsErreurAt: erreur ? quand : undefined });
+  return { n: cache.length, ok: true, ...(erreur ? { erreur } : {}) };
 }
 /** Pour la console EDR (Argos) : « cette IP est-elle dans les listes d'adresses malveillantes de Méduse ? », sur les connexions sortantes des postes du parc. Réutilise les mêmes listes, sans doublon. */
 export function estMalveillante(ctx: ModCtx): (ip: string) => boolean { const l = list(ctx); return (ip) => inList(ip, l); }
@@ -186,20 +210,45 @@ const numero = (v: unknown) => { const n = Number(v); return Number.isSafeIntege
 
 export interface LigneAlerte {
   ref: string; source: 'Méduse' | 'Ariane'; sorte: string; niveau: 'critique' | 'haute' | 'moyenne'; titre: string; at: number; premier?: number; n: number;
-  src: string; dst: string; port?: number; prog?: string; paquet?: number; vu?: boolean; banni?: boolean;
+  src: string; dst: string; port?: number; prog?: string; paquet?: number; vu?: boolean;
+  /** bannie EN CE MOMENT (relu chez Cerbère ; la fin d'un bannissement n'est plus « bannie ») */ banni?: boolean;
   /** l'adresse que « Bannir » proposerait (rien : aucune ne peut l'être) */ bannir: string | null;
+  /** l'adresse que « Débannir » libérerait (rien : elle n'est pas bannie en ce moment) */ debannir?: string | null;
+  /** où en est le bannissement de cette alerte de Méduse */ etat?: 'bannie' | 'débannie' | 'fini' | 'pas bannie';
+  /** fin du bannissement (lue chez Cerbère) */ jusqua?: number; /** pourquoi elle n'a pas été bannie */ pasBannie?: string;
 }
+type Ban = { ip: string; until: number };
+/**
+ * Les bannis de Cerbère en ce moment (adresse → fin), lus par son action « bannis » ; rien : Cerbère n'a pas répondu
+ * (désactivé, absent). L'état d'un bannissement se relit toujours chez lui : c'est lui qui le défait à la fin.
+ */
+async function bannisCerbere(ctx: ModCtx, pourquoi: string, interne: boolean): Promise<Map<string, number> | undefined> {
+  const r = await ctx.call('garmr', 'bannis', {}, pourquoi, interne ? { interne: true } : undefined).catch(() => undefined);
+  if (!r || r.ok === false || !Array.isArray(r.data)) return undefined;
+  const m = new Map<string, number>(); for (const b of (r.data as Ban[]).slice(0, 10_000)) if (b && typeof b.ip === 'string' && Number(b.until) > 0) m.set(b.ip, Number(b.until));
+  return m;
+}
+/** Les adresses que le propriétaire a débannies depuis Méduse : la veille ne les rebannit plus d'elle-même (elle propose « Bannir »). */
+const MAX_DEBANNIES = 1000;
+const debannies = (ctx: ModCtx): string[] => (Array.isArray(ctx.settings.debannies) ? (ctx.settings.debannies as unknown[]).filter((x): x is string => typeof x === 'string') : []);
+/** Une durée lisible (« 24 heures », « 4 jours », « 30 minutes »). Pur. */
+export const dureeLisible = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m >= 2880 ? `${Math.round(m / 1440)} jours` : m >= 120 ? `${Math.round(m / 60)} heures` : m >= 60 ? '1 heure' : `${m} minute${m > 1 ? 's' : ''}`; };
 const niveauAriane = (p: unknown) => (Number(p) === 1 ? 'critique' : Number(p) === 2 ? 'haute' : 'moyenne') as LigneAlerte['niveau'];
 type AlerteAriane = { id: number; at: number; paquet: number; sid: number; msg: string; priorite?: number; src: string; sport?: number; dst: string; dport?: number; proto?: string; bannir?: string | null };
 type AnomalieAriane = { sorte: string; src: string; dst: string; detail: string; n: number; debut: number; fin: number };
 
 /** Les alertes de Méduse et d'Ariane (lues par ses actions), sur la période ; les acquittées seulement si demandé. */
 async function alertesConsole(ctx: ModCtx, h: number, acquittees: boolean): Promise<{ lignes: LigneAlerte[]; ariane: string; abime?: string }> {
-  const depuis = ctx.now().getTime() - h * 3_600_000, cb = contexteBannir(ctx.home), lignes: LigneAlerte[] = [], det = lireDetections(ctx.dir);
-  for (const d of det.lignes) {
-    if (d.dernier < depuis || (d.vu && !acquittees)) continue;
+  const maintenant = ctx.now().getTime(), depuis = maintenant - h * 3_600_000, cb = contexteBannir(ctx.home), lignes: LigneAlerte[] = [], det = lireDetections(ctx.dir);
+  const vues = det.lignes.filter((d) => !(d.dernier < depuis || (d.vu && !acquittees)));
+  // L'état de chaque bannissement se relit chez Cerbère (une fois pour toutes les lignes) : la pastille ne ment pas.
+  const ban = vues.some((d) => d.banni || d.debannie) ? await bannisCerbere(ctx, 'quelles adresses sont bannies ? (console de Méduse)', true) : new Map<string, number>();
+  for (const d of vues) {
+    const jusqua = ban ? ban.get(d.ip) : d.banni && !d.debannie && (d.jusqua ?? 0) > maintenant ? d.jusqua : undefined; // Cerbère muet : la fin notée
+    const etat: LigneAlerte['etat'] = jusqua ? 'bannie' : d.debannie ? 'débannie' : d.banni ? 'fini' : d.pasBannie ? 'pas bannie' : undefined;
     lignes.push({ ref: `m:${d.id}`, source: 'Méduse', sorte: d.sorte === 'liste' ? 'adresse malveillante' : 'port de pirate', niveau: d.niveau, titre: titreDetection(d), at: d.dernier, premier: d.premier, n: d.n,
-      src: '', dst: propre(d.ip, 64), port: d.port, prog: propre(d.prog, 120), vu: Boolean(d.vu), banni: Boolean(d.banni), bannir: refusBannir(d.ip, cb) ? null : d.ip });
+      src: '', dst: propre(d.ip, 64), port: d.port, prog: propre(d.prog, 120), vu: Boolean(d.vu), banni: Boolean(jusqua), bannir: jusqua || refusBannir(d.ip, cb) ? null : d.ip,
+      debannir: jusqua ? d.ip : null, ...(etat ? { etat } : {}), ...(jusqua ? { jusqua } : {}), ...(etat === 'pas bannie' ? { pasBannie: propre(d.pasBannie, 240) } : {}) });
   }
   let ariane = '';
   const j = await ctx.call('ran', 'journal', { sorte: 'alertes', minutes: h * 60 }, 'les alertes des règles, pour la console de Méduse', { interne: true }).catch((e) => ({ ok: false, text: String((e as Error).message) }) as ActionResult);
@@ -258,7 +307,7 @@ async function pivot(ctx: ModCtx, ip0: string) {
     },
     historique: {
       connexions: j.map((r) => ({ prog: propre(r.prog, 120), dest: propre(r.dest, 80), n: r.n, premier: r.first, dernier: r.last })),
-      detections: det.map((d) => ({ ref: `m:${d.id}`, titre: titreDetection(d), prog: propre(d.prog, 120), port: d.port, n: d.n, dernier: d.dernier, banni: Boolean(d.banni) })),
+      detections: det.map((d) => ({ ref: `m:${d.id}`, titre: titreDetection(d), prog: propre(d.prog, 120), port: d.port, n: d.n, dernier: d.dernier, banni: Boolean(ban) })), // bannie en ce moment : lu chez Cerbère
       ariane: al.ok === false ? null : ((al.data as { lignes?: AlerteAriane[] } | undefined)?.lignes ?? []).slice(0, 30).map((a) => ({ ref: `a:${numero(a.id)}`, titre: propre(a.msg, 200), at: Number(a.at) || 0, src: propre(a.src, 64), dst: propre(a.dst, 64), paquet: numero(a.paquet) || undefined })),
       sites: [...sites], enquetes: enq,
     },
@@ -287,9 +336,30 @@ const CONSOLE: Action[] = [
       const d = detection(ctx.dir, numero(i.detection)); if (!d) return { ok: false, text: 'Rien n\'est banni : alerte de Méduse introuvable.' };
       const refus = refusBannir(d.ip, contexteBannir(ctx.home)); if (refus) return { ok: false, text: `Rien n'est banni : ${d.ip}, ${refus}.` };
       const m = minutesBan(i), r = await ctx.call('garmr', 'bannir', { ip: d.ip, raison: `alerte de Méduse : ${titreDetection(d)}`.slice(0, 120), source: 'Méduse', minutes: m }, `bannir ${d.ip} (alerte de Méduse)`, { interne: true });
-      if (r.ok !== false) changerDetection(ctx.dir, d.id, (x) => { x.banni = true; });
-      return { ok: r.ok !== false, text: r.ok === false ? `Cerbère n'a pas banni ${d.ip} : ${propre(r.text, 300)}` : `${propre(r.text, 300)} Pour le défaire : Cerbère, « Débannir ».` };
+      if (r.ok !== false) {
+        const fin = (await bannisCerbere(ctx, `jusqu'à quand ${d.ip} est bannie (console de Méduse)`, true))?.get(d.ip);
+        changerDetection(ctx.dir, d.id, (x) => { x.banni = true; delete x.debannie; delete x.pasBannie; if (fin) x.jusqua = fin; });
+        // Rebannie par lui : la veille peut de nouveau la bannir d'elle-même si elle revient (elle était « débannie »).
+        if (debannies(ctx).includes(d.ip)) ctx.saveSettings({ debannies: debannies(ctx).filter((x) => x !== d.ip) });
+      }
+      return { ok: r.ok !== false, text: r.ok === false ? `Cerbère n'a pas banni ${d.ip} : ${propre(r.text, 300)}` : `${propre(r.text, 300)} Pour le défaire : « Débannir ${d.ip} » sur l'alerte.` };
     } }, 'bannir une adresse'),
+  // « Débannir » sur une alerte dont l'adresse est bannie (sa réponse du 01/12 : le bannissement automatique reste, et
+  // l'alerte porte de quoi le défaire en un geste). Passe par l'action « debannir » de Cerbère, sans la modifier : même
+  // question que chez lui (une seule fois), l'adresse relue dans l'alerte gardée par Méduse (jamais prise à la page).
+  reservee({ id: 'debannir', label: 'Débannir l\'adresse d\'une alerte', what: 'Retire du pare-feu, par Cerbère, l\'adresse bannie d\'une alerte de Méduse ; ton accord à chaque fois, comme dans Cerbère', quick: false,
+    params: [{ key: 'detection', label: 'Numéro de l\'alerte de Méduse', kind: 'number', required: true }],
+    grave: (i, ctx) => { const d = ctx ? detection(ctx.dir, numero(i.detection)) : undefined; return d ? `débannir ${d.ip} : cette adresse peut de nouveau joindre la machine (Méduse ne la rebannira plus d'elle-même ; si elle revient, l'alerte proposera « Bannir »). Alerte : ${titreDetection(d)} — ${propre(d.prog, 80)} → ${d.ip}:${d.port}` : `débannir l'adresse de l'alerte de Méduse n° ${numero(i.detection) || '?'} (introuvable)`; },
+    run: async (ctx, i) => {
+      const d = detection(ctx.dir, numero(i.detection)); if (!d) return { ok: false, text: 'Rien n\'est débanni : alerte de Méduse introuvable.' };
+      if (!isIP(d.ip)) return { ok: false, text: 'Rien n\'est débanni : l\'adresse de l\'alerte est illisible.' };
+      const r = await ctx.call('garmr', 'debannir', { ip: d.ip }, `débannir ${d.ip} (alerte de Méduse)`, { interne: true });
+      if (r.ok === false) return { ok: false, text: `Cerbère n'a pas débanni ${d.ip} : ${propre(r.text, 300)}` };
+      const q = ctx.now().getTime();
+      changerDetection(ctx.dir, d.id, (x) => { x.debannie = q; });
+      ctx.saveSettings({ debannies: [...debannies(ctx).filter((x) => x !== d.ip), d.ip].slice(-MAX_DEBANNIES) });
+      return { text: `${d.ip} est débannie : elle peut de nouveau joindre la machine. Méduse ne la rebannira plus d'elle-même ; si elle revient, l'alerte te proposera « Bannir ».`, data: { ip: d.ip } };
+    } }, 'débannir une adresse'),
   reservee({ id: 'enquetes', label: 'Enquêtes de sécurité', what: 'Les enquêtes (ouvertes d\'abord) ; avec un numéro : toute l\'enquête (alertes, adresses, commentaires, historique)', read: true, quiet: true, quick: false, external: true,
     params: [{ key: 'id', label: 'Numéro de l\'enquête (vide : la liste)', kind: 'number', default: 0 }],
     words: ['enquêtes de méduse', 'mes enquêtes de sécurité'],
@@ -325,8 +395,11 @@ const CONSOLE: Action[] = [
     run: async (ctx) => {
       const s = sigma(ctx), at = ctx.settings.listsAt ? Date.parse(String(ctx.settings.listsAt)) : 0;
       const r = await ctx.call('ran', 'regles', {}, 'l\'état des règles d\'Ariane, pour Méduse', { interne: true }).catch((e) => ({ ok: false, text: String((e as Error).message) }) as ActionResult);
-      const data = { reseaux: list(ctx).length, listesAt: at || null, sources: LISTS.map((u) => new URL(u).host), auto: 'une fois par jour, par la veille de Méduse', regles: s.regles.length, ecartees: s.ecartees, ariane: { ok: r.ok !== false, texte: propre(r.text, 600) } };
-      return { text: `${data.reseaux} réseaux malveillants connus (listes du ${at ? new Date(at).toLocaleString() : 'jamais'}), ${data.regles} règle(s) de comportement. Ariane : ${data.ariane.texte}`, data };
+      const maintenant = ctx.now().getTime(), erreurAt = dateDe(ctx.settings.listsErreurAt);
+      const data = { reseaux: list(ctx).length, listesAt: at || null, maintenant, sources: LISTS.map((u) => new URL(u).host), auto: 'une fois par jour, par la veille de Méduse ; après un échec, au plus une fois par heure',
+        erreurListes: ctx.settings.listsErreur ? propre(ctx.settings.listsErreur, 300) : '', erreurListesAt: erreurAt || null, prochain: prochainEssaiListes(ctx.settings, maintenant),
+        regles: s.regles.length, ecartees: s.ecartees, ariane: { ok: r.ok !== false, texte: propre(r.text, 600) } };
+      return { text: `${data.reseaux} réseaux malveillants connus (listes du ${at ? new Date(at).toLocaleString() : 'jamais'}${data.erreurListes ? ` ; dernière erreur : ${data.erreurListes}` : ''}), ${data.regles} règle(s) de comportement. Ariane : ${data.ariane.texte}`, data };
     } }, 'lire l\'état des détections'),
 ];
 
@@ -342,9 +415,16 @@ export const geri: Module = {
       run: (ctx) => { const n = list(ctx).length, nr = sigma(ctx).regles.length, at = ctx.settings.listsAt ? Date.parse(String(ctx.settings.listsAt)) : 0, retard = !at || ctx.now().getTime() - at > 2 * 86_400_000; return { ok: !retard, text: `${retard ? '⚠' : '✓'} ${n} réseaux malveillants connus${nr ? `, ${nr} règle(s) Sigma` : ''} · listes à jour : ${at ? new Date(at).toLocaleString('fr-FR') : 'jamais'}${retard ? ' (en retard : lance « Mettre à jour les listes »)' : ''}.`, data: { reseaux: n, regles: nr } }; } },
     { id: 'connexions', label: 'Connexions en cours', what: 'Qui parle à qui en ce moment', read: true, words: ['connexions', 'qui parle'], run: async (ctx) => { const c = parseSs((await ctx.run('ss', ['-tunpH', 'state', 'established'], { timeoutMs: 10_000 })).out).filter((x) => !isPrivateV4(x.rip)).map((x) => ({ ...x, prog: propre(x.prog, 120) })); return { text: c.map((x) => `- ${x.prog} →${x.rip}:${x.rport}${inList(x.rip, list(ctx)) ? ' ⚠ MALVEILLANTE' : ''}`).join('\n') || 'Aucune connexion vers Internet.', data: c }; } },
     { id: 'journal', label: 'Journal des connexions', what: 'Destinations vues récemment, par programme', read: true, words: ['journal', 'historique'], run: (ctx) => { const j = Object.values(journal(ctx)).sort((a, b) => b.last.localeCompare(a.last)).slice(0, 60).map((r) => ({ ...r, prog: propre(r.prog, 120) })); return { text: j.map((r) => `- ${r.prog} → ${r.dest} · ${r.n} fois · dernière ${r.last.slice(0, 16).replace('T', ' ')}`).join('\n') || 'Journal vide.', data: j }; } },
-    { id: 'listes', label: 'Mettre à jour les listes', what: 'Télécharge les listes d\'adresses malveillantes', run: async (ctx) => ({ text: `🛰 ${await refresh(ctx)} réseaux malveillants connus.` }) },
-    { id: 'analyser', label: 'Analyser une adresse, un poste ou un lien', what: 'Une adresse IP (de la maison ou d\'Internet), un nom de machine ou un lien : ce que c\'est, où c\'est, et si c\'est connu comme dangereux. Sans rien forcer.', read: true, external: true, params: [{ key: 'cible', label: 'Adresse IP, nom ou lien', kind: 'text', required: true, help: 'ex. 10.0.0.20 · 8.8.8.8 · nas.maison · https://exemple.fr' }],
-      words: ['analyse l\'adresse', 'analyse cette adresse', 'analyse cette ip', 'analyse l\'ip', 'analyse ce lien', 'analyse ce poste', 'analyse le poste', 'c\'est quoi cette ip', 'identifie cette adresse'], run: (ctx, i) => analyser(ctx, String(i.cible ?? '')) },
+    // « Mettre à jour les listes » et « Analyser » font sortir Odin sur Internet (le site voit l'adresse de la maison) : au
+    // propriétaire seul, refusés côté serveur aux autres, jamais depuis une tablette (sa réponse du 01/12). La veille, elle,
+    // télécharge les listes sans passer par cette action (une fois par jour ; après un échec, au plus une fois par heure).
+    reservee({ id: 'listes', label: 'Mettre à jour les listes', what: 'Télécharge les listes d\'adresses malveillantes', run: async (ctx) => {
+      const r = await refresh(ctx);
+      return r.ok ? { text: `🛰 ${r.n} réseaux malveillants connus.${r.erreur ? ` (Une liste a manqué : ${r.erreur}.)` : ''}` }
+        : { ok: false, text: `Les listes n'ont pas pu être téléchargées (${r.erreur}). Méduse garde les ${r.n} réseaux déjà connus et réessaiera d'elle-même dans une heure.` };
+    } }, 'mettre à jour les listes d\'adresses (Odin sort sur Internet)'),
+    reservee({ id: 'analyser', label: 'Analyser une adresse, un poste ou un lien', what: 'Une adresse IP (de la maison ou d\'Internet), un nom de machine ou un lien : ce que c\'est, où c\'est, et si c\'est connu comme dangereux. Sans rien forcer.', read: true, external: true, params: [{ key: 'cible', label: 'Adresse IP, nom ou lien', kind: 'text', required: true, help: 'ex. 10.0.0.20 · 8.8.8.8 · nas.maison · https://exemple.fr' }],
+      words: ['analyse l\'adresse', 'analyse cette adresse', 'analyse cette ip', 'analyse l\'ip', 'analyse ce lien', 'analyse ce poste', 'analyse le poste', 'c\'est quoi cette ip', 'identifie cette adresse'], run: (ctx, i) => analyser(ctx, String(i.cible ?? '')) }, 'analyser une adresse ou un lien (Odin ouvre la page : le site voit l\'adresse de la maison)'),
     { id: 'verifier', label: 'Vérifier une adresse', what: 'Est-elle dans les listes ?', read: true, params: [{ key: 'ip', label: 'Adresse IP', kind: 'text', required: true }], run: (ctx, i) => { const ip = String(i.ip).trim(); return { text: inList(ip, list(ctx)) ? `⚠ ${ip} est dans les listes d'adresses malveillantes.` : `✓ ${ip} n'est dans aucune liste.` }; } },
     { id: 'comportement', label: 'Juger un comportement', what: 'Un événement d\'un poste (processus, persistance, registre, tâche planifiée, service, connexion) est comparé aux règles Sigma chargées.', read: true, external: true, params: [{ key: 'evenement', label: 'Événement (JSON : Image, CommandLine…)', kind: 'text', required: true, help: 'ex. {"Image":"powershell.exe","CommandLine":"-enc ..."}' }],
       words: ['comportement', 'sigma', 'juge ce comportement'], run: (ctx, i) => { let ev: Record<string, unknown>; try { ev = JSON.parse(String(i.evenement ?? '{}')); } catch { throw new Error('événement illisible : donne un objet JSON'); } const s = sigma(ctx); const v = verdictComportement(ev, s.regles); return { text: `${v.malveillant ? '⚠' : '✓'} ${v.raison}.${s.regles.length ? ` (${s.regles.length} règle(s) Sigma chargée(s)${s.ecartees ? `, ${s.ecartees} écartée(s)` : ''}.)` : ' (Aucune règle Sigma chargée pour l\'instant.)'}`, data: v as unknown as Record<string, unknown> }; } },
@@ -365,8 +445,8 @@ export const geri: Module = {
     };
   },
   watch: { every: 45, async run(ctx) {
-    const last = ctx.settings.listsAt ? Date.parse(String(ctx.settings.listsAt)) : 0;
-    if (ctx.now().getTime() - last > 86_400_000) await refresh(ctx);
+    // Les listes : une fois par jour ; après un échec, au plus une fois par heure (avant : toutes les 45 secondes).
+    if (listesDues(ctx.settings, ctx.now().getTime())) await refresh(ctx);
     const r = await ctx.run('ss', ['-tunpH', 'state', 'established'], { timeoutMs: 10_000 }); if (r.code) return;
     const j = journal(ctx), now = ctx.now().toISOString();
     let cb: ReturnType<typeof contexteBannir> | undefined; const refus = (ip: string) => refusBannir(ip, cb ??= contexteBannir(ctx.home));
@@ -381,11 +461,29 @@ export const geri: Module = {
         // Jamais une adresse qu'Odin ne doit pas couper (relecture du 01/12) : la machine d'Odin, la box, le serveur de noms,
         // l'adresse d'où le propriétaire est connecté, une adresse spéciale (les listes publiques contiennent aussi des réseaux
         // réservés, comme 100.64.0.0/10 des opérateurs) — Cerbère, lui, ne refuse que le réseau privé et sa liste blanche.
-        const pas = refus(c.rip);
-        ctx.alert({ level: 'critique', title: `${propre(c.prog, 80)} parle à une adresse malveillante`, detail: `${c.rip}:${c.rport} est dans les listes publiques (botnet, serveur de commande…).${pas ? ` Pas bannie : ${pas}.` : ''}`, key: `bad:${c.rip}`, data: { ip: c.rip } });
-        ctx.emit('malveillant', { ip: c.rip, programme: c.prog });
-        const r = pas ? undefined : await ctx.call('garmr', 'bannir', { ip: c.rip, raison: 'adresse malveillante (Méduse)', source: 'Méduse', minutes: 1440 }).catch(() => undefined);
-        try { noterDetection(ctx.dir, { sorte: 'liste', niveau: 'critique', prog: c.prog, ip: c.rip, port: c.rport, detail: 'dans les listes d\'adresses malveillantes', banni: Boolean(r && r.ok !== false) }, ctx.now().getTime()); } catch { /* la console ne gêne jamais la veille */ }
+        // Sa réponse du 01/12 : bannie 24 h tout de suite, et l'alerte dit qu'elle A ÉTÉ bannie, pour combien de temps, avec
+        // « Débannir » pour défaire en un geste ; pas bannie (protégée, IPv6, débannie par lui, Cerbère indisponible) :
+        // l'alerte le dit, sans « Débannir ». Une adresse déjà bannie n'est pas rebannie à chaque passage (avant : la
+        // récidive de Cerbère multipliait la durée toutes les 45 s). Une adresse qu'il a débannie depuis Méduse n'est plus
+        // rebannie d'elle-même : l'alerte propose « Bannir », avec son accord.
+        const ip = c.rip, quand = ctx.now().getTime();
+        let pas = refus(ip), jusqua = 0, deja = false;
+        if (!pas && debannies(ctx).includes(ip)) pas = 'tu l\'as débannie depuis Méduse, elle ne la rebannit plus d\'elle-même';
+        if (!pas) {
+          const avant = (await bannisCerbere(ctx, `${ip} est-elle déjà bannie ? (veille de Méduse)`, false))?.get(ip);
+          if (avant) { jusqua = avant; deja = true; }
+          else {
+            const r = await ctx.call('garmr', 'bannir', { ip, raison: 'adresse malveillante (Méduse)', source: 'Méduse', minutes: 1440 }).catch((e) => ({ ok: false, text: String((e as Error).message) }) as ActionResult);
+            if (r.ok === false) pas = `Cerbère n'a pas pu la bannir (${propre(r.text, 160) || 'pas de réponse'})`;
+            else jusqua = (await bannisCerbere(ctx, `jusqu'à quand ${ip} est bannie (veille de Méduse)`, false))?.get(ip) ?? 0;
+          }
+        }
+        let d: Detection | undefined;
+        try { d = noterDetection(ctx.dir, { sorte: 'liste', niveau: 'critique', prog: c.prog, ip, port: c.rport, detail: 'dans les listes d\'adresses malveillantes', banni: !pas, ...(jusqua ? { jusqua } : {}), ...(pas ? { pasBannie: pas } : {}) }, quand); } catch { /* la console ne gêne jamais la veille */ }
+        const fix = !d ? undefined : !pas ? { module: 'geri', action: 'debannir', label: `Débannir ${ip}`, input: { detection: d.id } } : !refus(ip) ? { module: 'geri', action: 'bannir', label: `Bannir ${ip}`, input: { detection: d.id } } : undefined;
+        const etat = pas ? `Pas bannie : ${pas}.` : `${deja ? 'Déjà bannie' : 'Bannie'} par Cerbère${jusqua ? ` ${deja ? 'encore ' : 'pendant '}${dureeLisible(jusqua - quand)}` : ' (durée non lue chez Cerbère)'}.${d ? ` « Débannir ${ip} » la libère.` : ''}`;
+        ctx.alert({ level: 'critique', title: `${propre(c.prog, 80)} parle à une adresse malveillante`, detail: `${ip}:${c.rport} est dans les listes publiques (botnet, serveur de commande…). ${etat}`, key: pas ? `bad:${ip}:pas` : `bad:${ip}`, data: { ip }, ...(fix ? { fix } : {}) });
+        ctx.emit('malveillant', { ip, programme: c.prog });
       } else if (BAD_PORTS[c.rport]) {
         // Un port de pirate : Méduse prévient et PROPOSE de bannir (son accord à chaque fois), jamais tout seule.
         let fix: { module: string; action: string; label: string; input: Record<string, unknown> } | undefined;
