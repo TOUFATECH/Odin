@@ -581,6 +581,63 @@
       "redemarrer": [
         "redis konteynerine restart at",
         "uygulama konteynerini yeniden başlat"
+      ],
+      "demarrer": [
+        null
+      ],
+      "arreter": [
+        "wiki konteynerini durdur, bu akşam kimse kullanmıyor"
+      ],
+      "executer": [
+        "web konteynerinde «ls /var/www» çalıştır ve çıktıyı göster"
+      ],
+      "nouvelles_versions": [
+        "konteynerlerimin daha yeni imajları var mı? hiçbir şey indirme"
+      ],
+      "mettre_a_jour": [
+        "haber okuyucu konteynerini aynı ayarlarla yeni imaja geçir"
+      ],
+      "supprimer": [
+        "test konteynerini sil ama verilerini sakla"
+      ],
+      "images": [
+        "bu makinede hangi konteyner imajları var?"
+      ],
+      "tirer": [
+        "postgres 16 imajını çalıştırmadan indir"
+      ],
+      "supprimer_image": [
+        "eski web sunucusunun imajını sil, artık kullanılmıyor"
+      ],
+      "nettoyer": [
+        "hiçbir konteynerin kullanmadığı imajları temizle"
+      ],
+      "ports": [
+        "evdeki her uygulama hangi portta cevap veriyor?"
+      ],
+      "services": [
+        "mağaza sitesi için kaç kopya çalışıyor, neden?"
+      ],
+      "creer_service": [
+        "mağaza sitesini bir yük dengeleyicinin arkasında birkaç kopya olarak çalıştır"
+      ],
+      "regler_service": [
+        "mağaza için en az iki, en fazla altı kopya tut"
+      ],
+      "demarrer_service": [
+        "sitenin servisini tüm kopyalarıyla yeniden başlat"
+      ],
+      "arreter_service": [
+        "mağaza servisini durdur ama içerideki ziyaretçiler bitirsin"
+      ],
+      "supprimer_service": [
+        "eski blogun servisini tamamen kaldır"
+      ],
+      "grandir": [
+        "veritabanı ihtiyaç duyunca daha fazla bellek alsın"
+      ],
+      "commande": [
+        "posta konteyneri için terminaldeki gibi «restart» yaz"
       ]
     },
     "urdr": {
@@ -2234,6 +2291,15 @@
       "enregistrer": [
         "kameradan kayda başla",
         "sokak kamerasından beş dakika kaydet"
+      ],
+      "ajouter": [
+        "garajın yeni kamerasını bağla, yayın adresi bu"
+      ],
+      "retirer": [
+        "giriş kapısının kamerasını unut, söktüm"
+      ],
+      "reglages": [
+        "kameraları daha az hassas yap, kayıtları sadece bir hafta tut"
       ]
     },
     "bragi": {
@@ -2451,6 +2517,18 @@
       "panneau": [
         "disk kullanımı göstergesi ekle",
         "panoya bir grafik daha koy"
+      ],
+      "modele": [
+        "ağı izlemek için hazır bir pano ekle"
+      ],
+      "retirer_panneau": [
+        "makine panosundan sıcaklık grafiğini kaldır"
+      ],
+      "supprimer": [
+        "siteler panosunu sil, ölçümler kalabilir"
+      ],
+      "mesures_connues": [
+        "panel kurmam için hangi ölçüm adlarını tutuyorsun?"
       ]
     },
     "dvalinn": {
@@ -3352,6 +3430,27 @@
       "couper": [
         "alışkanlıklarımı tahmin etmeyi bırak",
         "alışkanlıklarımı tahmin etmeye çalışmayı bırak, artık istemiyorum"
+      ],
+      "jugees": [
+        "son tahminlerin tuttu mu tutmadı mı?"
+      ],
+      "allumer": [
+        "beni önceden tahmin etmek için alışkanlıklarımı yeniden öğrenmeye başla"
+      ],
+      "regler": [
+        "beni uyarmayı ancak gerçekten eminsen öner"
+      ],
+      "purger": [
+        "alışkanlıklarım hakkında iki aydan eski notlarını unut"
+      ],
+      "effacer": [
+        "önceden tahmin için öğrendiğin her şeyi sil, sıfırdan başlamak istiyorum"
+      ],
+      "ouvrir_source": [
+        "daha iyi tahmin için cihazların durumundan da öğren"
+      ],
+      "fermer_source": [
+        "cihazların durumundan öğrenmeyi bırak, yeter"
       ]
     },
     "keryx": {

@@ -584,6 +584,63 @@
       "lancer": [
         "avvia l'immagine di uptime in un container",
         "tira su un container con l'immagine di nextcloud"
+      ],
+      "demarrer": [
+        "riavvia il container del database che è fermo"
+      ],
+      "arreter": [
+        "ferma il container del wiki, stasera non serve a nessuno"
+      ],
+      "executer": [
+        "nel container web esegui «ls /var/www» e mostrami il risultato"
+      ],
+      "nouvelles_versions": [
+        "i miei container hanno immagini più recenti? senza scaricare niente"
+      ],
+      "mettre_a_jour": [
+        "aggiorna il container del lettore di feed alla nuova immagine, stesse impostazioni"
+      ],
+      "supprimer": [
+        "elimina il container di prova, tieni solo i suoi dati"
+      ],
+      "images": [
+        "quali immagini di container ho su questa macchina?"
+      ],
+      "tirer": [
+        "scarica l'immagine di postgres 16 senza avviarla"
+      ],
+      "supprimer_image": [
+        "cancella l'immagine del vecchio server web, non serve più"
+      ],
+      "nettoyer": [
+        "fai pulizia delle immagini che nessun container usa più"
+      ],
+      "ports": [
+        "su che porta risponde ogni app di casa?"
+      ],
+      "services": [
+        "quante copie girano per il sito del negozio, e perché?"
+      ],
+      "creer_service": [
+        "metti il sito del negozio in più copie dietro un bilanciatore"
+      ],
+      "regler_service": [
+        "per il negozio tieni almeno due copie e mai più di sei"
+      ],
+      "demarrer_service": [
+        "riavvia il servizio del sito e tutte le sue copie"
+      ],
+      "arreter_service": [
+        "ferma il servizio del negozio ma lascia finire i clienti in corso"
+      ],
+      "supprimer_service": [
+        "elimina del tutto il servizio del vecchio blog"
+      ],
+      "grandir": [
+        "lascia che il database prenda più memoria quando gli serve"
+      ],
+      "commande": [
+        "digita «restart» sul container della posta, come in un terminale"
       ]
     },
     "urdr": {
@@ -2151,7 +2208,7 @@
         "spegni tutte le luci di sopra",
         "alza il riscaldamento",
         "spegni la presa smart del soggiorno",
-        "accendi la lampada dello studio",
+        null,
         "spegni la presa smart dello scaldabagno"
       ],
       "lister": [
@@ -2242,6 +2299,15 @@
       "cameras": [
         "elenco delle telecamere",
         "quali telecamere funzionano?"
+      ],
+      "ajouter": [
+        "collega la nuova telecamera del garage, ecco l'indirizzo del flusso"
+      ],
+      "retirer": [
+        null
+      ],
+      "reglages": [
+        "rendi le telecamere meno sensibili e tieni i video solo una settimana"
       ]
     },
     "bragi": {
@@ -2467,6 +2533,18 @@
       "tableaux": [
         "elenco delle mie dashboard",
         "che cruscotti ho?"
+      ],
+      "modele": [
+        "aggiungi una dashboard già pronta per la rete"
+      ],
+      "retirer_panneau": [
+        "togli il grafico della temperatura dalla dashboard della macchina"
+      ],
+      "supprimer": [
+        "elimina la dashboard dei siti, i dati possono restare"
+      ],
+      "mesures_connues": [
+        "quali nomi di misure tieni, così compongo un pannello?"
       ]
     },
     "dvalinn": {
@@ -3381,6 +3459,27 @@
       "couper": [
         "smetti di anticipare le mie abitudini",
         "smetti di cercare di prevedere le mie abitudini, non lo voglio più"
+      ],
+      "jugees": [
+        "le tue ultime previsioni si sono avverate o no?"
+      ],
+      "allumer": [
+        "ricomincia a imparare le mie abitudini per anticipare"
+      ],
+      "regler": [
+        "proponimi di avvisarmi solo quando sei davvero sicuro"
+      ],
+      "purger": [
+        "dimentica ciò che hai annotato sulle mie abitudini più di due mesi fa"
+      ],
+      "effacer": [
+        "cancella tutto quello che hai imparato per anticipare, voglio ripartire da zero"
+      ],
+      "ouvrir_source": [
+        "impara anche dallo stato dei dispositivi per anticipare meglio"
+      ],
+      "fermer_source": [
+        "non imparare più dallo stato dei dispositivi, basta così"
       ]
     },
     "keryx": {

@@ -47,7 +47,7 @@ test('réglages (tour 7) : plus de candidates au second temps et l\'action par o
   assert.ok(REGLAGES.candidatesSecond > 3 && REGLAGES.candidatesRapport > 0, 'second temps élargi');
   assert.ok(REGLAGES.actionRarete > 0 && REGLAGES.actionModele > 0 && REGLAGES.actionModele < 1, 'action par opposition');
   assert.ok(REGLAGES.viseSeul >= 0.97, '« seul » reste prudent');
-  assert.deepEqual(CALCUL_TOUR6, { candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0 });
+  assert.deepEqual(CALCUL_TOUR6, { candidatesSecond: 3, candidatesRapport: 0, actionRarete: 0, actionModele: 0, risqueSeul: 0 });
   // Le calcul du tour 6 ne dépend pas des réglages du tour 7 qu'il éteint.
   const a = creerAiguilleurSync({ matiere: false, reglages: { ...ESSAI, ...CALCUL_TOUR6 }, modules: MODULES });
   const b = creerAiguilleurSync({ matiere: false, reglages: { ...ESSAI, ...CALCUL_TOUR6, actionTours: 9, actionPas: 0.1 }, modules: MODULES });

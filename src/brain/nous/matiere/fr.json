@@ -652,6 +652,63 @@
       "lancer": [
         null,
         null
+      ],
+      "demarrer": [
+        "relance le conteneur de la base de données qui est à l'arrêt"
+      ],
+      "arreter": [
+        "coupe le conteneur du wiki, personne ne s'en sert ce soir"
+      ],
+      "executer": [
+        "dans le conteneur web, lance « ls /var/www » et montre-moi la réponse"
+      ],
+      "nouvelles_versions": [
+        "est-ce que mes conteneurs ont des images plus récentes, sans rien télécharger ?"
+      ],
+      "mettre_a_jour": [
+        "mets le conteneur du lecteur de flux sur la nouvelle image, mêmes réglages"
+      ],
+      "supprimer": [
+        "jette le conteneur de test, garde juste ses données"
+      ],
+      "images": [
+        "quelles images de conteneurs j'ai sur cette machine ?"
+      ],
+      "tirer": [
+        "télécharge l'image de postgres 16 sans la lancer"
+      ],
+      "supprimer_image": [
+        "efface l'image de l'ancien serveur web, elle ne sert plus"
+      ],
+      "nettoyer": [
+        "fais le ménage dans les images que plus aucun conteneur n'utilise"
+      ],
+      "ports": [
+        "sur quel port répond chaque appli de la maison ?"
+      ],
+      "services": [
+        "combien de copies tournent pour le site de la boutique, et pourquoi ?"
+      ],
+      "creer_service": [
+        "mets le site de la boutique en plusieurs copies derrière un répartiteur"
+      ],
+      "regler_service": [
+        "pour la boutique, garde au moins deux copies et jamais plus de six"
+      ],
+      "demarrer_service": [
+        "redémarre le service du site et toutes ses copies"
+      ],
+      "arreter_service": [
+        "arrête le service de la boutique mais laisse finir les clients en cours"
+      ],
+      "supprimer_service": [
+        "supprime complètement le service du vieux blog"
+      ],
+      "grandir": [
+        "laisse la base de données prendre plus de mémoire quand elle en a besoin"
+      ],
+      "commande": [
+        "tape « restart » sur le conteneur de la messagerie, comme dans un terminal"
       ]
     },
     "urdr": {
@@ -2354,10 +2411,10 @@
         "donne-moi les accès du relais mqtt pour brancher un capteur"
       ],
       "commander": [
-        "allume la lampe du bureau",
-        "mets le radiateur de la chambre à 19 degrés",
+        null,
+        null,
         "éteins la prise connectée du salon",
-        "allume la lampe du bureau",
+        null,
         "éteins la prise connectée du chauffe-eau"
       ],
       "lister": [
@@ -2463,6 +2520,15 @@
       "cameras": [
         "j'ai combien de caméras et lesquelles ?",
         "quelles caméras sont branchées ?"
+      ],
+      "ajouter": [
+        "branche la nouvelle caméra du garage, voilà l'adresse de son flux"
+      ],
+      "retirer": [
+        null
+      ],
+      "reglages": [
+        "rends les caméras moins sensibles et garde les clips une semaine seulement"
       ]
     },
     "bragi": {
@@ -2719,6 +2785,18 @@
       "tableaux": [
         "liste mes tableaux de bord",
         "quels dashboards j'ai ?"
+      ],
+      "modele": [
+        "ajoute un tableau tout prêt pour surveiller le réseau"
+      ],
+      "retirer_panneau": [
+        "enlève le graphique de la température du tableau machine"
+      ],
+      "supprimer": [
+        "supprime le tableau des sites, les mesures peuvent rester"
+      ],
+      "mesures_connues": [
+        "quels noms de mesures tu gardes, que je compose un panneau ?"
       ]
     },
     "dvalinn": {
@@ -3750,6 +3828,27 @@
       "couper": [
         "arrête d'anticiper mes habitudes",
         "arrête d'essayer de prévoir mes habitudes, je n'en veux plus"
+      ],
+      "jugees": [
+        "tes dernières prévisions, elles se sont réalisées ou pas ?"
+      ],
+      "allumer": [
+        "recommence à apprendre mes habitudes pour anticiper"
+      ],
+      "regler": [
+        "ne me propose de prévenir que quand tu es vraiment sûr"
+      ],
+      "purger": [
+        "oublie ce que tu as noté sur mes habitudes il y a plus de deux mois"
+      ],
+      "effacer": [
+        "efface tout ce que tu as appris pour anticiper, je veux repartir à zéro"
+      ],
+      "ouvrir_source": [
+        "apprends aussi de l'état des appareils pour mieux anticiper"
+      ],
+      "fermer_source": [
+        "n'apprends plus de l'état des appareils, ça suffit"
       ]
     },
     "keryx": {

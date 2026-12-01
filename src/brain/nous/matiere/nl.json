@@ -584,6 +584,63 @@
       "lancer": [
         "draai het uptime-image in een container",
         "zet een container op met het nextcloud-image"
+      ],
+      "demarrer": [
+        "start de gestopte databasecontainer weer op"
+      ],
+      "arreter": [
+        "zet de wiki-container stil, niemand gebruikt hem vanavond"
+      ],
+      "executer": [
+        "voer in de webcontainer 'ls /var/www' uit en laat de uitvoer zien"
+      ],
+      "nouvelles_versions": [
+        "hebben mijn containers nieuwere images? niets downloaden"
+      ],
+      "mettre_a_jour": [
+        "zet de feedlezer-container op het nieuwe image, zelfde instellingen"
+      ],
+      "supprimer": [
+        "verwijder de testcontainer, maar houd zijn gegevens"
+      ],
+      "images": [
+        "welke containerimages staan er op deze machine?"
+      ],
+      "tirer": [
+        "haal het image postgres 16 binnen zonder het te starten"
+      ],
+      "supprimer_image": [
+        "verwijder het image van de oude webserver, dat wordt niet meer gebruikt"
+      ],
+      "nettoyer": [
+        "ruim de images op die geen container meer gebruikt"
+      ],
+      "ports": [
+        "op welke poort antwoordt elke app in huis?"
+      ],
+      "services": [
+        "hoeveel kopieën draaien er voor de winkelsite, en waarom?"
+      ],
+      "creer_service": [
+        "zet de winkelsite in meerdere kopieën achter een loadbalancer"
+      ],
+      "regler_service": [
+        "houd voor de winkel minstens twee kopieën en nooit meer dan zes"
+      ],
+      "demarrer_service": [
+        "start de dienst van de site en al zijn kopieën weer"
+      ],
+      "arreter_service": [
+        "stop de winkeldienst maar laat bezoekers die bezig zijn afronden"
+      ],
+      "supprimer_service": [
+        "verwijder de dienst van de oude blog helemaal"
+      ],
+      "grandir": [
+        "laat de database meer geheugen nemen als ze het nodig heeft"
+      ],
+      "commande": [
+        "typ 'restart' op de mailcontainer, zoals in een terminal"
       ]
     },
     "urdr": {
@@ -2151,7 +2208,7 @@
         "doe boven alle lampen uit",
         "zet de verwarming hoger",
         "zet de slimme stekker in de woonkamer uit",
-        "doe de lamp in de werkkamer aan",
+        null,
         "zet de slimme stekker van de boiler uit"
       ],
       "lister": [
@@ -2242,6 +2299,15 @@
       "cameras": [
         "lijst van camera's",
         "welke camera's werken?"
+      ],
+      "ajouter": [
+        "koppel de nieuwe garagecamera, hier is het streamadres"
+      ],
+      "retirer": [
+        "vergeet de camera bij de voordeur, ik heb hem weggehaald"
+      ],
+      "reglages": [
+        "maak de camera's minder gevoelig en bewaar clips maar een week"
       ]
     },
     "bragi": {
@@ -2467,6 +2533,18 @@
       "tableaux": [
         "lijst van mijn dashboards",
         "welke dashboards heb ik?"
+      ],
+      "modele": [
+        "voeg een kant-en-klaar dashboard voor het netwerk toe"
+      ],
+      "retirer_panneau": [
+        "haal de temperatuurgrafiek van het machinedashboard"
+      ],
+      "supprimer": [
+        "verwijder het dashboard van de sites, de metingen mogen blijven"
+      ],
+      "mesures_connues": [
+        "welke meetnamen bewaar je, zodat ik een paneel kan maken?"
       ]
     },
     "dvalinn": {
@@ -3381,6 +3459,27 @@
       "couper": [
         "stop met het voorspellen van mijn gewoontes",
         "stop met mijn gewoontes te voorspellen, dat wil ik niet meer"
+      ],
+      "jugees": [
+        "zijn je laatste voorspellingen uitgekomen of niet?"
+      ],
+      "allumer": [
+        "ga weer mijn gewoontes leren om vooruit te denken"
+      ],
+      "regler": [
+        "stel alleen voor me te waarschuwen als je het echt zeker weet"
+      ],
+      "purger": [
+        "vergeet wat je meer dan twee maanden geleden over mijn gewoontes noteerde"
+      ],
+      "effacer": [
+        "wis alles wat je leerde om vooruit te denken, ik wil opnieuw beginnen"
+      ],
+      "ouvrir_source": [
+        "leer ook van de toestand van de apparaten om beter vooruit te denken"
+      ],
+      "fermer_source": [
+        "leer niet meer van de toestand van de apparaten, het is genoeg"
       ]
     },
     "keryx": {

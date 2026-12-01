@@ -581,6 +581,63 @@
       "redemarrer": [
         "restart kontena ya redis",
         "anzisha upya kontena ya programu"
+      ],
+      "demarrer": [
+        "washa kontena ya hifadhidata iliyosimama"
+      ],
+      "arreter": [
+        "zima kontena ya wiki, hakuna anayeitumia leo jioni"
+      ],
+      "executer": [
+        "ndani ya kontena ya wavuti endesha 'ls /var/www' unionyeshe matokeo"
+      ],
+      "nouvelles_versions": [
+        "je, kontena zangu zina picha mpya zaidi? usipakue chochote"
+      ],
+      "mettre_a_jour": [
+        "hamisha kontena ya kisoma habari kwenye picha mpya, mipangilio ile ile"
+      ],
+      "supprimer": [
+        "futa kontena ya majaribio lakini weka data yake"
+      ],
+      "images": [
+        "kuna picha gani za kontena kwenye mashine hii?"
+      ],
+      "tirer": [
+        "pakua picha ya postgres 16 bila kuiwasha"
+      ],
+      "supprimer_image": [
+        "futa picha ya seva ya wavuti ya zamani, haitumiki tena"
+      ],
+      "nettoyer": [
+        "safisha picha ambazo hakuna kontena inazitumia tena"
+      ],
+      "ports": [
+        "kila programu ya nyumbani inajibu kwenye mlango upi?"
+      ],
+      "services": [
+        "nakala ngapi zinaendesha tovuti ya duka, na kwa nini?"
+      ],
+      "creer_service": [
+        "endesha tovuti ya duka kwa nakala kadhaa nyuma ya kigawa mzigo"
+      ],
+      "regler_service": [
+        "kwa duka, weka nakala mbili angalau na zisizidi sita"
+      ],
+      "demarrer_service": [
+        "washa tena huduma ya tovuti na nakala zake zote"
+      ],
+      "arreter_service": [
+        "zima huduma ya duka lakini waache wageni waliopo wamalize"
+      ],
+      "supprimer_service": [
+        "ondoa kabisa huduma ya blogu ya zamani"
+      ],
+      "grandir": [
+        "acha hifadhidata ichukue kumbukumbu zaidi inapohitaji"
+      ],
+      "commande": [
+        "andika 'restart' kwenye kontena ya barua, kama kwenye terminal"
       ]
     },
     "urdr": {
@@ -2234,6 +2291,15 @@
       "enregistrer": [
         "anza kurekodi kutoka kamera",
         "rekodi dakika tano kutoka kamera ya barabarani"
+      ],
+      "ajouter": [
+        "unganisha kamera mpya ya gereji, hii ndiyo anwani ya video"
+      ],
+      "retirer": [
+        "sahau kamera ya mlangoni, nimeiondoa"
+      ],
+      "reglages": [
+        "punguza usikivu wa kamera na uhifadhi video kwa wiki moja tu"
       ]
     },
     "bragi": {
@@ -2451,6 +2517,18 @@
       "panneau": [
         "ongeza kiashiria cha matumizi ya diski",
         "weka grafu nyingine kwenye dashibodi"
+      ],
+      "modele": [
+        "ongeza dashibodi iliyo tayari ya kufuatilia mtandao"
+      ],
+      "retirer_panneau": [
+        "ondoa chati ya joto kwenye dashibodi ya mashine"
+      ],
+      "supprimer": [
+        "futa dashibodi ya tovuti, vipimo vinaweza kubaki"
+      ],
+      "mesures_connues": [
+        "unahifadhi majina gani ya vipimo ili nitengeneze paneli?"
       ]
     },
     "dvalinn": {
@@ -3352,6 +3430,27 @@
       "couper": [
         "acha kutabiri mazoea yangu",
         "acha kujaribu kutabiri mazoea yangu, sitaki tena"
+      ],
+      "jugees": [
+        "utabiri wako wa hivi karibuni ulitimia au la?"
+      ],
+      "allumer": [
+        "anza tena kujifunza mazoea yangu ili utabiri"
+      ],
+      "regler": [
+        "pendekeza kunionya tu unapokuwa na uhakika kweli"
+      ],
+      "purger": [
+        "sahau ulichoandika kuhusu mazoea yangu zaidi ya miezi miwili iliyopita"
+      ],
+      "effacer": [
+        "futa yote uliyojifunza ili kutabiri, nataka kuanza upya"
+      ],
+      "ouvrir_source": [
+        "jifunze pia kutoka hali ya vifaa ili utabiri vizuri zaidi"
+      ],
+      "fermer_source": [
+        "acha kujifunza kutoka hali ya vifaa, inatosha"
       ]
     },
     "keryx": {

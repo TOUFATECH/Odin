@@ -177,14 +177,20 @@ test('matière du dépôt (M4, P2, P3, P4) : ni logiciel copié, ni nom de sa pr
   assert.deepEqual(fautes.slice(0, 10), [], `${fautes.length} phrases fautives`);
 });
 
-test('l\'aiguilleur du produit avec la matière du dépôt (G1, M3) : il agit seul sur l\'appli, et une langue inconnue n\'a pas de choix', { timeout: 120_000 }, async () => {
+test('l\'aiguilleur du produit avec la matière du dépôt (G1, M3, tour 9) : il n\'agit jamais seul tant que 1 % n\'est pas garanti, il propose ses trois choix, et une langue inconnue n\'a pas de choix', { timeout: 120_000 }, async () => {
   const home = dossier();
   try {
     process.env.ODIN_HOME = home; process.env.ODIN_CLE_DIR = join(home, 'cles'); process.env.ODIN_ESSAI = '1'; process.env.ODIN_NO_VOICE_INSTALL = '1';
     const { methodeBanc } = await import('../src/brain/nous/aiguilleur.ts');
     const a = await methodeBanc({ home });
     const c = a.bilan.calibration;
-    assert.ok(c.seuilSeul < 1.01, `seuil « seul » ${c.seuilSeul} : l'aiguilleur n'agirait jamais seul`);
+    // Tour 9 (décision du propriétaire du 01/12 : « au plus 1 % » quand Soul décide seul, réglé sur la validation croisée
+    // de la matière) : tant que la matière ne garantit pas 1 % sur l'appli ET l'action, le seuil « seul » est 1,01 et
+    // l'aiguilleur n'agit jamais seul ; il propose ses trois premiers choix. (L'ancienne règle : CALCUL_TOUR8.)
+    assert.equal(c.seuilSeul, 1.01, `seuil « seul » ${c.seuilSeul} : si la matière garantit maintenant 1 %, revoir cet essai`);
+    // Ce que fait le produit aujourd'hui : une demande claire donne ses trois choix (ou la main), jamais « seul ».
+    assert.notEqual(a.repondre('mets de la musique dans le salon').decision, 'seul');
+    assert.ok(c.seuilTrois < 1.01, `seuil « trois » ${c.seuilTrois} : l'aiguilleur ne proposerait jamais ses trois choix`);
     assert.ok(c.seuilTrois <= c.seuilSeul);
     // Vietnamien (« mets de la musique dans le salon ») : la matière n'a pas cette langue.
     const vi = a.repondre('mở nhạc trong phòng khách');

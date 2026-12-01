@@ -584,6 +584,63 @@
       "lancer": [
         "roda a imagem do uptime num container",
         "sobe um container com a imagem do nextcloud"
+      ],
+      "demarrer": [
+        "sobe de novo o contêiner do banco de dados que está parado"
+      ],
+      "arreter": [
+        "para o contêiner da wiki, ninguém usa hoje à noite"
+      ],
+      "executer": [
+        "no contêiner web roda «ls /var/www» e me mostra a saída"
+      ],
+      "nouvelles_versions": [
+        "meus contêineres têm imagens mais novas? sem baixar nada"
+      ],
+      "mettre_a_jour": [
+        "atualiza o contêiner do leitor de feeds para a imagem nova, mesmas configurações"
+      ],
+      "supprimer": [
+        "apaga o contêiner de teste, mas guarda os dados dele"
+      ],
+      "images": [
+        "quais imagens de contêiner tenho nesta máquina?"
+      ],
+      "tirer": [
+        "baixa a imagem do postgres 16 sem iniciar"
+      ],
+      "supprimer_image": [
+        "apaga a imagem do servidor web antigo, não é mais usada"
+      ],
+      "nettoyer": [
+        "limpa as imagens que nenhum contêiner usa mais"
+      ],
+      "ports": [
+        "em que porta responde cada app da casa?"
+      ],
+      "services": [
+        "quantas cópias estão rodando para o site da loja, e por quê?"
+      ],
+      "creer_service": [
+        "coloca o site da loja em várias cópias atrás de um balanceador"
+      ],
+      "regler_service": [
+        "pra loja, mantém pelo menos duas cópias e nunca mais de seis"
+      ],
+      "demarrer_service": [
+        "reinicia o serviço do site e todas as cópias"
+      ],
+      "arreter_service": [
+        "para o serviço da loja, mas deixa terminar quem está comprando"
+      ],
+      "supprimer_service": [
+        "remove de vez o serviço do blog antigo"
+      ],
+      "grandir": [
+        "deixa o banco de dados pegar mais memória quando precisar"
+      ],
+      "commande": [
+        "digita «restart» no contêiner do e-mail, como num terminal"
       ]
     },
     "urdr": {
@@ -2242,6 +2299,15 @@
       "cameras": [
         "lista das câmeras",
         "quais câmeras estão funcionando?"
+      ],
+      "ajouter": [
+        "liga a câmera nova da garagem, o endereço do vídeo é este"
+      ],
+      "retirer": [
+        "esquece a câmera da entrada, eu tirei ela"
+      ],
+      "reglages": [
+        "deixa as câmeras menos sensíveis e guarda os vídeos só uma semana"
       ]
     },
     "bragi": {
@@ -2467,6 +2533,18 @@
       "tableaux": [
         "lista dos meus dashboards",
         "que painéis eu tenho?"
+      ],
+      "modele": [
+        "adiciona um painel pronto para acompanhar a rede"
+      ],
+      "retirer_panneau": [
+        "tira o gráfico de temperatura do painel da máquina"
+      ],
+      "supprimer": [
+        "apaga o painel dos sites, os dados podem ficar"
+      ],
+      "mesures_connues": [
+        "quais nomes de medidas você guarda, pra eu montar um painel?"
       ]
     },
     "dvalinn": {
@@ -3381,6 +3459,27 @@
       "couper": [
         "para de prever os meus hábitos",
         "para de tentar prever meus hábitos, não quero mais isso"
+      ],
+      "jugees": [
+        "suas últimas previsões se confirmaram ou não?"
+      ],
+      "allumer": [
+        "volta a aprender meus hábitos para se antecipar"
+      ],
+      "regler": [
+        "só me ofereça avisar quando tiver certeza mesmo"
+      ],
+      "purger": [
+        "esquece o que anotou dos meus hábitos há mais de dois meses"
+      ],
+      "effacer": [
+        "apaga tudo o que aprendeu para se antecipar, quero começar do zero"
+      ],
+      "ouvrir_source": [
+        "aprende também com o estado dos aparelhos para se antecipar melhor"
+      ],
+      "fermer_source": [
+        "para de aprender com o estado dos aparelhos, chega"
       ]
     },
     "keryx": {
