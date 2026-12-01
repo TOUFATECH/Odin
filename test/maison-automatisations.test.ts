@@ -166,7 +166,7 @@ test('navigateur, 1280 px, sa session : l\'entrée à sa place, sa page montre s
   const { a, b } = poser();
   const { ctx, page: p, erreurs } = await ouvrir(1280);
   try {
-    assert.deepEqual(await entrees(p), ['Accueil', 'Famille', 'Caméras', 'Réseau', 'Automatisations', 'Mes applis', 'Boutons', 'Thèmes']);
+    assert.deepEqual(await entrees(p), ['Accueil', 'Famille', 'Caméras', 'Réseau', 'Énergie', 'Automatisations', 'Mes applis', 'Boutons', 'Thèmes'], '(lot 51b) « Énergie » juste avant « Automatisations », comme dans la maquette');
     await allerAutos(p);
     let x = await vue(p);
     assert.equal(x.titre, 'Automatisations'); assert.equal(x.courant, 'Automatisations', 'la section ouverte est dite (aria-current)');
@@ -254,7 +254,8 @@ test('navigateur : aucune automatisation, la page le dit et propose « Nouvelle 
   let { ctx, page: p, erreurs } = await ouvrir(1280);
   try {
     await p.goto(v.url + '/#maison');
-    const cadre = async () => { for (let k = 0; k < 200; k++) { const f = p.frames().find((x: any) => /\/maison$/.test(new URL(x.url()).pathname)); if (f) return f; await p.waitForTimeout(100); } throw new Error('le cadre de l\'écran de la maison'); };
+    const cadre = async () => { for (let k = 0; k < 200; k++) { // Un cadre dont l'adresse est encore vide (il vient d'être créé) n'est pas encore le bon : on attend une adresse lisible.
+      const f = p.frames().find((x: any) => { try { return Boolean(x.url()) && /\/maison$/.test(new URL(x.url()).pathname); } catch { return false; } }); if (f) return f; await p.waitForTimeout(100); } throw new Error('le cadre de l\'écran de la maison'); };
     const f = await cadre();
     await f.waitForSelector('.app main .top', { timeout: 30000 });
     await allerAutos(f, false, '.ma-autos .wt-calme');
@@ -288,7 +289,7 @@ test('navigateur, 390 px : l\'entrée est dans la feuille « Plus », à sa plac
   let { ctx, page: p, erreurs } = await ouvrir(390);
   try {
     await p.tap('.bnav .plus');
-    assert.deepEqual(await feuille(p), ['famille', 'cameras', 'reseau', 'automatisations', 'boutons', 'retour']);
+    assert.deepEqual(await feuille(p), ['famille', 'cameras', 'reseau', 'energie', 'automatisations', 'boutons', 'retour'], '(lot 51b) « Énergie » juste avant « Automatisations »');
     await p.tap('.feuille [data-place=automatisations]');
     await p.waitForSelector('.ma-autos .wt-auto', { timeout: 20000 });
     const x = await vue(p);

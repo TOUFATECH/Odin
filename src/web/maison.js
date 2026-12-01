@@ -12,7 +12,7 @@
   // page « Thèmes » propres à cet écran (le verre et le fond animé y restent sur l'appareil) ; les autres mots du curseur
   // sont ceux de Réglages → Apparence (themes.js). Puis ceux de la page « Automatisations » (sa session seulement) ; les
   // mots de sa liste sont ceux des widgets (pages/widgets-automatisations.js).
-  const MOTS = {automatisations: 'Automatisations', scenes: 'Scènes', etapeOdin: 'une action dans Odin', lancer: 'Lancer', sceneOdin: 'Elle ouvre la maison : à lancer depuis Odin.', autosCharge: 'Un instant…', autosFerme: 'Les automatisations ne s\'ouvrent ici qu\'avec ta session d\'Odin.', maison: 'la maison', semaine: 'semaine', personne: 'personne à la maison', personnes: 'personnes à la maison', a: 'à', tout: 'Tout', pieces: 'Pièces', regler: 'Régler', fermer: 'Fermer', pieceVide: 'Aucun appareil dans cette pièce.', retour: '← Odin', retourTitre: 'Revenir à Odin', titre: 'Home Assistant', sections: 'Sections', epingler: 'Garder la barre ouverte', ouvrir: 'Ouvrir le menu', epinglee: 'La barre reste ouverte.', libre: 'La barre se cache seule ; passe la souris à gauche pour la voir.', veille: 'Odin veille', accueil: 'Accueil', famille: 'Famille', cameras: 'Caméras', reseau: 'Réseau', applis: 'Mes applis', boutons: 'Boutons', themes: 'Thèmes', plus: 'Plus', odin: 'Parler à Odin', plein: 'Plein écran', pleinSortir: 'Quitter le plein écran (Échap)', verreOrigine: 'cartes d’origine', verreAide: 'Les cartes de cet écran, pour le thème {nom}. Gardé pour chaque thème, sur cet appareil seulement.', fond: 'Fond animé derrière les cartes', fondAide: 'Éteint au départ. Allumé, l\'ambiance du thème bouge derrière les cartes de cet écran ; les cartes deviennent plus opaques s\'il le faut, pour que chaque texte reste lisible. Rien ne bouge si l\'appareil demande moins d\'animations. Gardé sur cet appareil seulement.' };
+  const MOTS = {energie: 'Énergie', energieTitre: 'Ce que mesurent tes prises', energieFerme: 'Cette page ne s\'ouvre qu\'avec ta session d\'Odin.', energieEchec: 'La page n\'a pas pu se charger. Nouvel essai dans quelques secondes.', automatisations: 'Automatisations', scenes: 'Scènes', etapeOdin: 'une action dans Odin', lancer: 'Lancer', sceneOdin: 'Elle ouvre la maison : à lancer depuis Odin.', autosCharge: 'Un instant…', autosFerme: 'Les automatisations ne s\'ouvrent ici qu\'avec ta session d\'Odin.', maison: 'la maison', semaine: 'semaine', personne: 'personne à la maison', personnes: 'personnes à la maison', a: 'à', tout: 'Tout', pieces: 'Pièces', regler: 'Régler', fermer: 'Fermer', pieceVide: 'Aucun appareil dans cette pièce.', retour: '← Odin', retourTitre: 'Revenir à Odin', titre: 'Home Assistant', sections: 'Sections', epingler: 'Garder la barre ouverte', ouvrir: 'Ouvrir le menu', epinglee: 'La barre reste ouverte.', libre: 'La barre se cache seule ; passe la souris à gauche pour la voir.', veille: 'Odin veille', accueil: 'Accueil', famille: 'Famille', cameras: 'Caméras', reseau: 'Réseau', applis: 'Mes applis', boutons: 'Boutons', themes: 'Thèmes', plus: 'Plus', odin: 'Parler à Odin', plein: 'Plein écran', pleinSortir: 'Quitter le plein écran (Échap)', verreOrigine: 'cartes d’origine', verreAide: 'Les cartes de cet écran, pour le thème {nom}. Gardé pour chaque thème, sur cet appareil seulement.', fond: 'Fond animé derrière les cartes', fondAide: 'Éteint au départ. Allumé, l\'ambiance du thème bouge derrière les cartes de cet écran ; les cartes deviennent plus opaques s\'il le faut, pour que chaque texte reste lisible. Rien ne bouge si l\'appareil demande moins d\'animations. Gardé sur cet appareil seulement.' };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // ---------- Clé de tablette : lue dans #cle=…, gardée sur l'appareil, retirée de l'adresse ----------
   let key = '';
@@ -44,6 +44,7 @@
     prev: 'M7 6v12M18 6 9 12l9 6z', next: 'M17 6v12M6 6l9 6-9 6z', play: 'M8 5v14l11-7z', pause: 'M8 5h3v14H8zM13 5h3v14h-3z', lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z', open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
     pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', back: 'M15 6l-6 6 6 6', chev: 'M9 6l6 6-6 6',
     auto: 'M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0', more: 'M4 7h16M4 12h16M4 17h16', plein: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', croix: 'M6 6l12 12M18 6 6 18', sortir: 'M9 4v5H4M15 4v5h5M15 20v-5h5M9 20v-5H4',
+    prise: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3',
   };
   const icon = (k, size = 20) => S('svg', { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true', class: 'ic' }, S('path', { d: ICON[k], fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
 
@@ -595,7 +596,7 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
   // ---------- Le téléphone : la barre du bas, Odin au centre, « Plus » ----------
   // Sa réponse : quatre places et Odin au centre, dont « Plus », qui ouvre tout le reste (rien n'est caché). Les places
   // reprennent celles de la maquette qui ont une page ici : Accueil (son « Aperçu »), Mes applis (son « Odin »), Odin au
-  // centre, Thèmes ; « Énergie » n'a pas de page. Les autres sections permises passent dans la feuille « Plus », avec le
+  // centre, Thèmes ; « Énergie » (sa page est arrivée après ce choix, lot 51b) reste dans « Plus ». Les autres sections permises passent dans la feuille « Plus », avec le
   // retour vers Odin. Une tablette « maison » (trois sections) : ses trois sections autour d'Odin, sans « Plus » (il serait vide).
   const BAS = ['accueil', 'applis', 'themes'];
   /** Les places de la barre du bas : [avant Odin, après Odin, dans « Plus »]. */
@@ -667,6 +668,51 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && plein && pleinDemande) basculerPlein(false); });
   }
   ecouterTelephone();
+  // ---------- La page « Énergie » (lot 51b, sa réponse du 01/12 : « Oui, construis-la ») ; sa session seulement ----------
+  // Ce que mesurent ses prises, dessiné par pages/maison-energie.js (chargé ici la première fois, avec le nonce de cette
+  // page). La donnée : l'action « Ce que mesurent tes prises » de Midgard, propriétaire seul (refusée côté serveur à un
+  // membre, une clé, une tablette). Un seul appel à la fois ; relue toutes les 25 s au plus, seulement page ouverte et
+  // visible (aucun minuteur à elle : le redessin de l'écran la relance) ; la carte est gardée tant que rien ne change, et
+  // l'élément qui avait le focus le retrouve.
+  const NONCE = document.currentScript?.nonce || '';
+  // `echec` : l'heure où le script n'a pas pu se charger (la page le dit, et il est redemandé 15 s plus tard au plus tôt).
+  const energie = { r: null, lu: 0, encours: false, choisi: '', sig: '', noeud: null, script: false, echec: 0 };
+  const energieLui = () => Boolean(D) && D.rights === 'complet' && !key;
+  function scriptEnergie() {
+    if (window.OdinMaisonEnergie) return true;
+    if (energie.script || Date.now() - energie.echec < 15_000) return false;
+    energie.script = true;
+    const s = document.createElement('script'); s.src = '/pages/maison-energie.js'; if (NONCE) s.nonce = NONCE;
+    s.onload = () => { if (view === 'energie') draw(); };
+    s.onerror = () => { energie.script = false; energie.echec = Date.now(); s.remove(); if (view === 'energie' && !glisse) draw(); };
+    document.head.append(s);
+    return false;
+  }
+  async function chargerEnergie() {
+    if (energie.encours || !energieLui() || document.hidden) return;
+    energie.encours = true;
+    const choisi = energie.choisi;
+    let r = { panne: true };
+    try { r = await api('/api/valhalla/act', { module: 'midgard', action: 'energie_prises', input: choisi ? { appareil: choisi } : {} }); } catch (e) { r = e?.auth ? { ferme: true } : { panne: true }; } finally { energie.encours = false; energie.lu = Date.now(); }
+    energie.r = r;
+    if (choisi !== energie.choisi) { energie.lu = 0; chargerEnergie(); return; } // une autre prise choisie pendant l'appel
+    if (view === 'energie' && !glisse) draw();
+  }
+  function energieView() {
+    const titre = el('h2', { class: 'sec' }, MOTS.energieTitre);
+    if (!energieLui()) return [titre, el('p', { class: 'muted' }, MOTS.energieFerme)];
+    if (!scriptEnergie()) return [titre, el('p', { class: 'muted', role: 'status' }, energie.echec && !energie.script ? MOTS.energieEchec : MOTS.autosCharge)];
+    if (!energie.encours && Date.now() - energie.lu > 25_000) chargerEnergie();
+    const sig = JSON.stringify([energie.r, energie.choisi]);
+    if (!energie.noeud || sig !== energie.sig) {
+      const avant = document.activeElement?.closest?.('.ma-energie') ? document.activeElement.getAttribute('data-cle') : null;
+      const choisir = (id) => { energie.choisi = id; energie.lu = 0; draw(); chargerEnergie(); };
+      energie.noeud = el('section', { class: 'ma-energie', 'aria-label': MOTS.energie }, window.OdinMaisonEnergie.dessiner(energie.r, { choisi: energie.choisi, choisir }));
+      energie.sig = sig;
+      if (avant) requestAnimationFrame(() => [...energie.noeud.querySelectorAll('[data-cle]')].find((x) => x.getAttribute('data-cle') === avant)?.focus({ preventScroll: true }));
+    }
+    return [titre, energie.noeud];
+  }
   // ---------- La page « Automatisations » (maquette validée ; sa session seulement) ----------
   // Ses vraies automatisations, lues dans la liste de Talos (GET /api/draupnir/automatismes : la route de sa page, qui
   // demande sa session ; jamais avec une clé de tablette), dessinées par le dessin des widgets « Automatisations »
@@ -747,11 +793,11 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     if (!D) return;
     // La carte des automatisations est gardée d'un redessin à l'autre (elle quitte la page dès que la nouvelle est faite) :
     // l'élément qui y avait le focus le retrouve.
-    const autoAvant = document.activeElement && document.activeElement !== document.body && document.querySelector('.ma-autos')?.contains(document.activeElement) ? document.activeElement : null;
+    const autoAvant = document.activeElement && document.activeElement !== document.body && document.activeElement.closest?.('.ma-autos,.ma-energie') ? document.activeElement : null;
     const full = D.rights === 'complet';
     // Les entrées de la barre, dans l'ordre : [section, icône, aussi pour une tablette « maison »]. Une entrée de la maquette
     // s'ajoute ici, d'une ligne, le jour où sa page existe sur cet écran (pas encore : Journal, Médias, Maison 3D, Humeurs
-    // d'Odin ; Énergie n'aura pas de page, ses widgets suffisent) ; aucune entrée qui ne mène nulle part. Son nom est dans
+    // d'Odin) ; aucune entrée qui ne mène nulle part. Son nom est dans
     // MOTS. « Automatisations » (une automatisation peut tout piloter) : pour la session du propriétaire seulement — ni une
     // tablette « maison », ni une clé « complet » (un écran au mur se lit par toute la maison) : sans clé et avec tous les
     // droits, c'est sa session qui a répondu (un membre n'a pas cet écran). Sa place : celle de la maquette, après
@@ -762,6 +808,7 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
       ['famille', 'people', false],
       ['cameras', 'cam', false],
       ['reseau', 'net', false],
+      ['energie', 'prise', false, true], // « Énergie » (lot 51b) : sa session seulement, comme « Automatisations » ; avant elle, comme dans la maquette
       ['automatisations', 'auto', false, true],
       ['applis', 'apps', false],
       ['boutons', 'bolt', true],
@@ -777,7 +824,7 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
           el('label', { class: 'search' }, icon('search', 18), el('input', { type: 'search', placeholder: 'Chercher un appareil, une appli…', 'aria-label': 'Chercher', value: q, oninput: (e) => { q = e.target.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); drawSoon(); } })),
           el('button', { class: 'round', 'aria-label': `Alertes (${unread})`, onclick: () => pet.news() }, icon('bell', 20), unread ? el('span', { class: 'dot' }, String(unread)) : null),
           el('button', { class: 'round', 'aria-label': voice ? 'Couper la voix de la mascotte' : 'Activer la voix de la mascotte', 'aria-pressed': String(voice), onclick: () => { voice = !voice; try { localStorage.setItem('odin.maison.voix', voice ? '1' : '0'); } catch { /* */ } draw(); if (voice) pet.say('Je parlerai à voix haute.', 'ok', 'joie'); } }, icon('sound', 20)), plein ? null : boutonPlein(), pastille)),
-      ...(view === 'accueil' ? home() : view === 'applis' ? appsView() : view === 'famille' ? [el('h2', { class: 'sec' }, 'Famille'), peopleGrid(), el('p', { class: 'muted', style: { marginTop: '12px' } }, 'La position vient de l\'appli de chaque personne (Home Assistant ou OwnTracks), qui la voit sur son téléphone et peut la mettre en pause.')] : view === 'cameras' ? [el('h2', { class: 'sec' }, 'Caméras'), camGrid(true)] : view === 'reseau' ? netView() : view === 'boutons' ? tilesView(true) : view === 'automatisations' ? autosView() : themesView()));
+      ...(view === 'accueil' ? home() : view === 'applis' ? appsView() : view === 'famille' ? [el('h2', { class: 'sec' }, 'Famille'), peopleGrid(), el('p', { class: 'muted', style: { marginTop: '12px' } }, 'La position vient de l\'appli de chaque personne (Home Assistant ou OwnTracks), qui la voit sur son téléphone et peut la mettre en pause.')] : view === 'cameras' ? [el('h2', { class: 'sec' }, 'Caméras'), camGrid(true)] : view === 'reseau' ? netView() : view === 'boutons' ? tilesView(true) : view === 'automatisations' ? autosView() : view === 'energie' ? energieView() : themesView()));
     startCams();
     // La barre de côté : le titre et la punaise, les entrées avec leur nom, le retour vers Odin (même règle qu'en haut), et
     // « Odin veille » en pied (la page n'est dessinée qu'une fois l'état d'Odin reçu). La punaise dit son choix avec les
