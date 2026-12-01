@@ -523,6 +523,21 @@ Cerbère a sa page, pour toi seul, en quatre onglets.
 
 Pas construit : la réputation partagée (Odin n'envoie rien à un service tiers), le pare-feu applicatif web. Sans l'outil de pare-feu de Linux, la page dit « pas disponible sur cette machine ». Jamais essayé sur un vrai pare-feu ni avec le vrai téléchargement du fichier des pays.
 
+## Méduse : la détection d'intrusion
+
+Méduse a sa page, pour toi seul, en cinq onglets.
+
+- **Alertes** : les alertes de Méduse (une adresse des listes dangereuses, un port de pirate) et celles d'Ariane (règles, anomalies), réunies et groupées. D'une alerte, tu vas au paquet, à la machine et à son historique. « Acquitter » range une alerte.
+- **Enquêtes** : un titre, un statut, des alertes jointes, des adresses, des commentaires. Odin n'en efface aucune ; une enquête pleine refuse au lieu d'effacer.
+- **Connexions** et **Journal** : comme avant.
+- **Détections** : les listes de Méduse (leur date, leur âge, la dernière erreur, le prochain essai), ses règles de comportement, et l'état des règles d'Ariane, avec un lien vers Ariane.
+- **Bannir** : proposé sur une alerte, par Cerbère, avec ton accord à chaque fois. Un port de pirate est seulement proposé.
+- **L'exception que tu as choisie** (ta réponse du 01/12) : une connexion vers une adresse des listes dangereuses est bannie 24 heures tout de suite, sans te demander. L'alerte le dit et porte un bouton « Débannir ». Une adresse que tu as débannie n'est plus rebannie toute seule. Ta box, le serveur de noms et l'adresse d'où tu es connecté ne sont jamais bannis.
+- **Les deux listes publiques** se mettent à jour une fois par jour, toutes seules (ta réponse) ; après un échec, au plus une fois par heure. Rien d'Odin n'est envoyé.
+- **Pour toi seul** : lire les alertes, bannir, débannir, les enquêtes, « Mettre à jour les listes » et « Analyser un lien ». « Analyser » ouvre la page pour la regarder : le site apprend l'adresse de ta maison ; Odin refuse d'ouvrir une page de ta maison ou de sa propre machine.
+
+Le blocage « en ligne », qui couperait un paquet au passage, n'est pas construit : Odin propose, tu décides. Les règles de détection et leur jeu public sont dans Ariane. Jamais essayé sur un vrai réseau ni un vrai pare-feu.
+
 ## Hygie : la santé de la machine
 
 Hygie a son écran : toute la machine d'un coup d'œil.
