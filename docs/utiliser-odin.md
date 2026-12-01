@@ -314,7 +314,7 @@ Réponses **en direct**, mot à mot (Anthropic, compatibles OpenAI, Codex). Les 
 
 Le premier écran s'appelle **Accueil** partout. Le menu suit l'ordre de la maquette validée : Accueil, Home Assistant, Applis, Discussion, Cerveau, Thèmes (raccourci vers Réglages → Apparence), Maison (le réseau), « Plus », Réglages. **Home Assistant** ouvre l'écran de la maison (Hestia) dans la page d'Odin (adresse `/#maison`), le menu d'Odin à côté ; toi seul vois cette entrée, et seulement quand Hestia est là. Les tablettes murales ne changent pas.
 
-La maquette validée de l'accueil et de l'écran de la maison est construite : **son plan est fini, 77 livraisons enregistrées sur 80** (voir [l'état](etat.json)). Les trois autres ne seront pas construites : la page « Énergie » (ses widgets suffisent) et « créer ou modifier une scène depuis l'écran de la maison » (cela se fait dans Odin), d'après tes réponses du 25/11, et une vérification qu'une autre livraison couvrait déjà.
+La maquette validée de l'accueil et de l'écran de la maison est construite : **78 livraisons enregistrées sur 80** (voir [l'état](etat.json)). Le 01/12 tu as demandé de finir le reste : la page « Énergie » de l'écran de la maison est faite (plus bas) ; « créer ou modifier une scène depuis l'écran de la maison » est en cours ; la dernière ligne, une vérification qu'une autre livraison couvrait déjà, est en place.
 
 **Ce que tu vois** :
 
@@ -390,6 +390,8 @@ Ce que tu ouvres par l'entrée **Home Assistant** du menu (ou sur une tablette a
 - **La grille de widgets** : ses cartes sont rangées dans la même grille que l'accueil (12 colonnes, 4 au téléphone), d'après un écran de départ calculé sur ce que chacun reçoit déjà, rien de plus. Chaque carte garde exactement ses commandes et ses accords ; une tablette ne commande rien de plus. Les pages de l'accueil marquées « Écran de la maison » passent dans la même grille. La météo et l'heure n'y sont qu'une fois (ta réponse du 30/11 : « Une seule fois ») ; un Odin neuf n'a que l'heure (« L'heure seule »). Au téléphone, la petite carte d'un appareil prend toute la largeur (« Pleine largeur au téléphone ») et son interrupteur se touche sur 44 px. Les onglets de pièces et la recherche filtrent comme avant.
 
 **Pas encore là** : la date et les mots de cet écran dans la langue d'Odin ; la grande météo sur cet écran ; quand cet écran est ouvert dans Odin, la barre du bas d'Odin reste visible en plein écran.
+
+**La page « Énergie »** (pour ta session seulement ; ta demande du 01/12) : « Ce que mesurent tes prises ». Elle montre seulement cela, et le dit toujours en haut : sans compteur, Odin ne connaît pas l'énergie de toute la maison. Trois cartes — maintenant (les watts lus à l'instant), aujourd'hui, 7 jours — et la liste prise par prise, avec la courbe de chaque prise sur 24 heures. Une valeur non lue est dite non lue, un jour sans relevé n'a pas de barre, « pas encore 7 jours » tant qu'ils n'y sont pas ; ni prix, ni part par usage. L'entrée « Énergie » est juste avant « Automatisations » (dans « Plus » au téléphone) ; une tablette au mur ne la voit pas. Jamais essayée sur une vraie prise.
 
 ### La maison : réglages fins, et ouvrir demande toujours ton accord
 
@@ -628,7 +630,9 @@ Tout ce qui change le réseau ou montre un secret est **réservé au propriétai
 - **Réglages du DHCP** : la box ou Odin distribue. Odin refuse de distribuer tant qu'un autre serveur d'adresses répond ; il revérifie chaque minute, se coupe et t'alerte si un autre apparaît, et ne se rallume jamais seul. La page dit ce qui arrive à la maison si Odin s'éteint.
 - **Noms (DNS)** : chaque machine avec son nom et d'où il vient ; ajouter, changer ou retirer un nom. Le nom d'Odin est verrouillé ; un nom piégé est refusé.
 - **Journal du DNS** : qui demande quoi, en direct ; toucher une ligne propose d'autoriser ou de bloquer ce nom. « Tester un nom » dit ce que répond Odin et pourquoi. **Blocage** : les listes, les noms bloqués et autorisés.
+- **Garder et exporter** (dans le Journal, pour toi seul) : garder le journal sur le disque d'Odin ou non, et combien de jours (1, 7, 30, 90 ; de 1 à 365). Baisser la durée te demande ton accord en nommant les jours qui seront effacés ; couper la garde laisse sur le disque ce qui y est déjà. « Exporter » te remet un fichier pour tableur : ce que l'écran montre, ou un jour entier gardé (50 000 lignes et 8 Mo au plus, les plus récentes d'abord, et Odin le dit). Ce fichier dit ce que chaque appareil a demandé : garde-le pour toi. Une tablette ne peut ni exporter ni changer la garde.
 - **Serveurs DNS** : la racine d'abord (ton choix du 25/11) ; si elle ne répond pas, un **secours** par des serveurs publics, jamais pour un nom de la maison. L'onglet le dit et compte les secours du jour ; « Racine seule » retire le secours.
+- **Le cache et les réponses** (dans Serveurs DNS) : la taille du cache, ses durées, servir une réponse expirée quand Internet ne répond plus, la durée d'une réponse bloquée, refuser les questions « ANY ». Tant que tu ne changes rien, le serveur répond exactement comme avant ; une valeur fausse n'écrit rien.
 
 **Vortex** :
 
