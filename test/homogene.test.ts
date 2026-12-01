@@ -14,7 +14,7 @@ import { after, before, test } from 'node:test';
 import { allModules } from '../src/valhalla/odin.ts';
 import { NAME_STORY, SIMILAIRES, SITES_SIMILAIRES, similairesDe } from '../src/valhalla/names.ts';
 import { analyser, debordementsGraves, type PageQ } from './banc/debordements.ts';
-import { ecartsEntetes, entete, manquesEntete, odinPose, sousOdin, type Entete } from './banc/homogene.ts';
+import { ecartsEntetes, entete, interfacePropre, manquesEntete, odinPose, sousOdinPose, type Entete } from './banc/homogene.ts';
 import { T } from './banc/lib.ts';
 import { odinPlein } from './banc/odin-plein.ts';
 import { makeOdin } from './helpers.ts';
@@ -74,19 +74,28 @@ test('la page de chaque appli (1280 et 390 px) : en-tête complet et à la même
         for (const m of applis) {
           const avant = erreurs.length;
           await p.evaluate(`window.OdinNotices.hide(); window.OdinApps.app(${JSON.stringify(m.id)})`);
-          await p.waitForSelector('#v-app.on .va-head h1', { timeout: 15000 }).catch(() => undefined);
+          // La page commune des applis (son en-tête), ou une autre vue : l'appli s'ouvre alors dans sa propre interface.
+          await p.waitForSelector('#v-app.on .va-head h1, .view.on:not(#v-app):not(#v-apps)', { timeout: 15000 }).catch(() => undefined);
           await p.waitForTimeout(250);
           await p.evaluate('window.OdinNotices.closeTalk?.(true); window.OdinNotices.hide()');
           await odinPose(p);
-          const e = await entete(p); if (e) { e.id = m.id; entetes.push(e); }
-          for (const x of manquesEntete(e)) fautes.push(`${m.name} (${m.id}) ${largeur} px : ${x}`);
+          const e = await entete(p); if (e && e.nom && e.nom !== m.name) fautes.push(`${m.name} (${m.id}) ${largeur} px : la page affichée est celle de « ${e.nom} »`);
+          if (e) { e.id = m.id; e.pagePropre = await p.evaluate<boolean>(`!!window.OdinPages?.[${JSON.stringify(m.id)}]`); entetes.push(e); }
+          // Sans la page commune : seule une appli ouverte dans sa propre interface (une autre vue, à son nom, qui montre
+          // vraiment quelque chose) n'a pas l'en-tête commun. Sinon, la page ne s'est pas ouverte.
+          const propre = e ? null : await interfacePropre(p, m.name);
+          if (propre && !(propre.nommee && propre.montree)) fautes.push(`${m.name} (${m.id}) ${largeur} px : sa propre interface (#${propre.vue}) ${propre.nommee ? '' : 'ne porte pas son nom'}${propre.nommee || propre.montree ? '' : ' et '}${propre.montree ? '' : 'ne montre rien'}`);
+          if (!propre) for (const x of manquesEntete(e)) fautes.push(`${m.name} (${m.id}) ${largeur} px : ${x}`);
           for (const d of debordementsGraves((await analyser(p, { contraste: false, focus: false, decor: false, tactile: false, defiler: false })).defauts)) fautes.push(`${m.name} (${m.id}) ${largeur} px : ${d.type} ${d.selecteur} — ${d.mesure}`);
-          const o = await sousOdin(p);
+          const o = await sousOdinPose(p);
           if (o.commandes.length) fautes.push(`${m.name} (${m.id}) ${largeur} px : Odin posé sur ${o.commandes.join(', ')}`);
           if (o.bloque.length) fautes.push(`${m.name} (${m.id}) ${largeur} px : Odin empêche de cliquer sur ${o.bloque.join(', ')}`);
+          // Effacé le temps de changer de place (moins d'une seconde) : jamais pour de bon (sinon il « n'est sur rien » sans être là).
+          const efface = `(() => { const o = document.querySelector('#buddyRoam'); return !!o && !o.hidden && o.classList.contains('slip'); })()`;
+          if (await p.evaluate<boolean>(efface)) { await p.waitForTimeout(1200); if (await p.evaluate<boolean>(efface)) fautes.push(`${m.name} (${m.id}) ${largeur} px : Odin reste effacé`); }
           // Le bouton commun « Exporter / partager » ouvre son dialogue dans chaque appli (même celles qui ne s'exportent pas).
-          if (largeur === 1280) {
-            await p.evaluate(`document.querySelector('#v-app .va-share')?.click()`);
+          if (largeur === 1280 && !propre) {
+            await p.evaluate(`document.querySelector('#v-app .va-exporter')?.click()`);
             let ouvert = false;
             for (let i = 0; i < 25 && !ouvert; i++) { await p.waitForTimeout(200); ouvert = await p.evaluate<boolean>(`!!document.querySelector('dialog[open] #va-pt-t')`); }
             if (!ouvert) fautes.push(`${m.name} (${m.id}) : « Exporter / partager » ne s'ouvre pas`);

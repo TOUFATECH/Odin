@@ -28,7 +28,7 @@
 .tj{--ta:#0b7f7c;--tok:#1f9d55;--tbad:#e5484d;--twarn:#d97706;--tblue:#4f6bed;display:flex;flex-direction:column;gap:14px}
 .tj-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tj-top h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.3px}.tj-top p{margin:2px 0 0;color:var(--muted);font-size:13.5px}
 .tj-face{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffe3a0,#e19b1f);display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 0 18px #ffd16677;flex:none}.tj-face i{display:block;width:5px;height:10px;background:#fff;border-radius:3px}
-.tj-tabs{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}@media (max-width:600px){.tj-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%;min-width:0;padding:2px;margin:-2px}.tj-tabs::-webkit-scrollbar{display:none}.tj-tabs button{flex:none;white-space:nowrap}}.tj-tabs button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--ink);font:600 13.5px inherit;cursor:pointer}
+.tj-tabs{display:flex;gap:8px;margin-left:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;max-width:100%;min-width:0;padding:2px}.tj-tabs button{flex:none;white-space:nowrap}@media (max-width:600px){.tj-tabs{scrollbar-width:none;margin:-2px}.tj-tabs::-webkit-scrollbar{display:none}}.tj-tabs button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--ink);font:600 13.5px inherit;cursor:pointer}
 .tj-tabs button[aria-selected=true]{background:var(--ta);color:#fff;border-color:transparent}
 .tj-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media (max-width:900px){.tj-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tj-k div{border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:12px;border:1px solid var(--line)}.tj-k b{font-size:28px;letter-spacing:-.5px}.tj-k span{font-size:13px;line-height:1.25}
@@ -177,8 +177,17 @@
     const tabs = el('div', { class: 'tj-tabs', role: 'tablist' });
     root.append(el('div', { class: 'tj-top' }, el('span', { class: 'tj-face', 'aria-hidden': 'true' }, el('i'), el('i')), el('div', {}, el('h2', {}, 'Odin te prévient'), el('p', {}, 'Déploiement réseau : chaque machine, de la demande à « c\'est prêt ».')), tabs), body, gen);
     host.append(root);
+    let tabVu = null; // l'onglet dessiné la dernière fois (dans cette page)
     const redraw = async () => {
+      // Une seule rangée qui défile (la maquette) : relue toutes les 5 s, elle garde sa position et le focus du clavier ;
+      // l'onglet choisi vient à l'écran quand on en choisit un autre (pas à chaque relecture : la rangée ne saute pas
+      // pendant qu'on la fait défiler pour voir les autres).
+      const gauche = tabs.scrollLeft, actif = typeof document !== 'undefined' ? document.activeElement : null;
+      const focusTexte = actif && actif.parentNode === tabs ? actif.textContent : null, nouveau = tabVu !== S.tab; tabVu = S.tab;
       tabs.replaceChildren(...[...(window.OdinGeneseSystemes?.onglets ?? []), ...(window.OdinGeneseLogiciels?.onglets ?? []), ...(window.OdinGeneseDeployer?.onglets ?? []), ['odin', 'Odin te prévient'], ...(window.OdinGeneseSuivi?.onglets ?? []), ...(window.OdinGeneseReseau?.onglets ?? []), ...(window.OdinGeneseCle?.onglets ?? []), ['ecran', 'Écran de démarrage'], ['tout', 'Tout']].map(([id, t]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(S.tab === id), onclick: () => { S.tab = id; redraw(); } }, t)));
+      tabs.scrollLeft = gauche;
+      if (focusTexte !== null) [...tabs.children].find((b) => b.textContent === focusTexte)?.focus?.({ preventScroll: true });
+      if (nouveau && typeof tabs.getBoundingClientRect === 'function') { const o = tabs.querySelector?.('[aria-selected=true]'), r = o?.getBoundingClientRect?.(), q = tabs.getBoundingClientRect(); if (r && q.width) { if (r.left < q.left) tabs.scrollLeft -= q.left - r.left + 8; else if (r.right > q.right) tabs.scrollLeft += r.right - q.right + 8; } }
       gen.hidden = S.tab !== 'tout'; body.hidden = S.tab === 'tout';
       if (S.tab === 'tout') return;
       // Suivi des installations (thjalfi-suivi.js) : Installations, Historique, Protection.

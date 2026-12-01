@@ -616,7 +616,8 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     // Au centre, le nid d'Odin : sa rune (la mascotte se promène déjà ailleurs : jamais deux Odin) ; un appui ouvre la petite
     // fenêtre pour lui parler, juste au-dessus du rond ; un second appui, ou Échap, la ferme.
     const nid = el('button', { type: 'button', class: 'nid', 'data-place': 'odin', 'aria-label': MOTS.odin, title: MOTS.odin, 'aria-expanded': String(Boolean(pet.enChat?.())),
-      onclick: () => { if (pet.enChat?.()) pet.fermer?.(); else pet.chat?.('.bnav .nid'); } }, el('span', { class: 'rune', 'aria-hidden': 'true' }, 'ᛟ'));
+      // Odin rangé dans ce rond : le toucher, c'est le toucher lui (le même petit son que partout, coupé si le son d'Odin l'est).
+      onclick: () => { if (document.querySelector('.pet.au-nid')) window.OdinFace?.sound?.('bounce'); if (pet.enChat?.()) pet.fermer?.(); else pet.chat?.('.bnav .nid'); } }, el('span', { class: 'rune', 'aria-hidden': 'true' }, 'ᛟ'));
     const plus = autres.length ? el('button', { type: 'button', class: `nav plus${dedans ? ' cur' : ''}`, 'data-place': 'plus', 'aria-label': dedans ? `${MOTS.plus} · ${dedans[1]}` : MOTS.plus, title: MOTS.plus, 'aria-controls': 'maison-plus', 'aria-expanded': String(plusOuvert),
       onclick: () => ouvrirPlus(!plusOuvert, plusOuvert ? 'plus' : 'feuille') }, icon('more', 22), el('span', {}, MOTS.plus)) : null;
     const bas = el('nav', { class: 'bnav', 'aria-label': MOTS.sections }, ...avant.map((n) => place(n)), nid, ...apres.map((n) => place(n)), plus);

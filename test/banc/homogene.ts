@@ -22,6 +22,8 @@ export interface Entete {
   onglets: { boite: Boite; lignes: number; hauteur: number; n: number } | null;
   /** Taille de police du titre, en px. */
   police: number;
+  /** L'appli a sa propre page : sa fiche reste alors repliée dans l'en-tête, et sa page s'affiche en premier. */
+  pagePropre?: boolean;
 }
 
 /** Mesure l'en-tête de la page d'appli ouverte (#v-app). */
@@ -37,13 +39,32 @@ export async function entete(p: PageE): Promise<Entete | null> {
     const h1 = body.querySelector('.va-head h1');
     return {
       id: '', nom: h1 ? h1.textContent.trim() : '',
-      retour: b('.va-head .va-back'), icone: b('.va-head .va-ic'), titre: b('.va-head h1'), phrase: b('.va-head .va-desc'), partage: b('.va-head .va-share'), fiche: b('.va-head > details.va-plus'),
+      retour: b('.va-head .va-back'), icone: b('.va-head .va-ic'), titre: b('.va-head h1'), phrase: b('.va-head .va-desc'), partage: b('.va-head .va-exporter'), fiche: b('.va-head > details.va-plus'),
       ficheOuverte: Boolean(fiche && fiche.open),
       rubriques: fiche ? [...fiche.querySelectorAll('.va-story > div > h4')].map((h) => h.textContent.trim()) : [],
       similaires: fiche ? [...fiche.querySelectorAll('.va-sim li')].map((l) => l.textContent.trim()) : [],
       onglets, police: h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0,
     };
   })()`);
+}
+
+/**
+ * Une appli qui s'ouvre dans SA propre interface, une autre vue que la page commune des applis (c'est voulu quand le
+ * propriétaire a validé cette interface ; elle n'a alors pas l'en-tête commun) : quelle vue, porte-t-elle le nom de
+ * l'appli (son étiquette, son titre h1 ou celui de son cadre ; pas un titre de carte, que l'accueil porte aussi), et montre-t-elle vraiment quelque chose (un bloc visible d'au moins un quart de la vue) ? Rien (null) si la
+ * vue affichée est la page commune des applis. On attend jusqu'à `ms` que son contenu se montre.
+ */
+export async function interfacePropre(p: PageE, nom: string, ms = 6000): Promise<{ vue: string; nommee: boolean; montree: boolean } | null> {
+  const js = `(() => {
+    const v = document.querySelector('.view.on'); if (!v || v.id === 'v-app' || v.id === 'v-apps') return null;
+    const r = v.getBoundingClientRect(), nom = ${JSON.stringify(nom)};
+    const nommee = (v.getAttribute('aria-label') || '').includes(nom) || [...v.querySelectorAll('h1,iframe[title]')].some((e) => (e.textContent + ' ' + (e.getAttribute('title') || '')).includes(nom));
+    const montree = r.width > 0 && r.height > 0 && [...v.querySelectorAll('*')].some((e) => { const q = e.getBoundingClientRect(), s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05 && q.width * q.height >= r.width * r.height * 0.25; });
+    return { vue: v.id, nommee, montree };
+  })()`;
+  let res = await p.evaluate<{ vue: string; nommee: boolean; montree: boolean } | null>(js);
+  for (let t = 0; res && !(res.nommee && res.montree) && t < ms; t += 250) { await p.waitForTimeout(250); res = await p.evaluate(js); }
+  return res;
 }
 
 /** Les rubriques que la fiche de chaque appli doit montrer en entrant. */
@@ -57,7 +78,7 @@ export function manquesEntete(e: Entete | null): string[] {
   if (!e.titre || !e.nom) m.push('nom de l\'appli absent');
   if (!e.phrase) m.push('phrase « ce qu\'elle fait » absente sous le nom');
   if (!e.fiche) m.push('fiche de l\'appli absente');
-  else if (!e.ficheOuverte) m.push('fiche repliée en entrant');
+  else if (!e.ficheOuverte && !e.pagePropre) m.push('fiche repliée en entrant');
   for (const r of RUBRIQUES) if (!e.rubriques.includes(r)) m.push(`rubrique « ${r} » absente`);
   if (e.onglets && e.onglets.lignes > 1) m.push(`onglets sur ${e.onglets.lignes} lignes`);
   return m;
@@ -138,9 +159,37 @@ export async function sousOdin(p: PageE, sel = '#buddyRoam'): Promise<SousOdin> 
   })()`);
 }
 
-/** Attend qu'Odin et sa bulle aient fini de se déplacer (ils choisissent leur place après chaque changement de page). */
+/**
+ * Ce qu'Odin couvre une fois posé. Sa règle (companion.js) : quand la page change sous lui et met une commande sous son
+ * carré, il repart dès qu'elle est posée (plus rien n'y change depuis 300 ms). `odinPose` attend donc que la page soit
+ * posée depuis 1 s et qu'Odin soit immobile et visible : une commande sous lui à ce moment-là est une faute, sans délai
+ * de grâce. Seulement si la page n'a jamais été posée (elle change sans arrêt), on la mesure une seconde fois 2 s plus
+ * tard (dit dans le journal de l'essai).
+ */
+export async function sousOdinPose(p: PageE, sel = '#buddyRoam'): Promise<SousOdin> {
+  const o = await sousOdin(p, sel);
+  if (!o.commandes.length && !o.bloque.length) return o;
+  const calme = await p.evaluate<number>(`Date.now() - (window.__homMut || 0)`);
+  if (calme >= 1000) return o;
+  await p.waitForTimeout(2000); await odinPose(p);
+  const apres = await sousOdin(p, sel);
+  console.log(`Odin sur ${o.commandes.join(', ')} (page jamais posée) : ${apres.commandes.length ? 'il y reste' : 'reparti en moins de 2 s'}`);
+  return apres;
+}
+
+/**
+ * Attend qu'Odin et sa bulle aient fini de se déplacer (ils choisissent leur place après chaque changement de page) :
+ * la page est posée depuis 1 s (aucun changement hors d'Odin, comme le compte companion.js), Odin est immobile depuis
+ * 450 ms et il n'est plus effacé (classe `slip`). 9 s au plus.
+ */
 export async function odinPose(p: PageE): Promise<void> {
+  await p.evaluate(`(() => { if (window.__homMutObs) return; window.__homMut = Date.now(); window.__homMutObs = new MutationObserver((ms) => { for (const m of ms) { const t = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (t && !t.closest('#buddyRoam,#odinBubble,#odinTip,.odin')) { window.__homMut = Date.now(); return; } } }); window.__homMutObs.observe(document.body, { subtree: true, childList: true, characterData: true }); })()`).catch(() => undefined);
   await p.evaluate(`window.OdinCompanion?.sync?.('hopto')`).catch(() => undefined);
-  const js = `[...document.querySelectorAll('#buddyRoam,#odinBubble')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); }).join('|')`;
-  let avant = '', stable = 0; for (let i = 0; i < 30 && stable < 3; i++) { await p.waitForTimeout(150); const a = await p.evaluate<string>(js); if (a === avant) stable++; else { stable = 0; avant = a; } }
+  const js = `[...document.querySelectorAll('#buddyRoam,#odinBubble')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top) + (e.classList.contains('slip') ? ' efface' : ''); }).join('|')`;
+  let avant = '', stable = 0;
+  for (let i = 0; i < 60; i++) {
+    await p.waitForTimeout(150);
+    const a = await p.evaluate<string>(js); if (a === avant) stable++; else { stable = 0; avant = a; }
+    if (stable >= 3 && !avant.includes('efface') && await p.evaluate<number>(`Date.now() - (window.__homMut || 0)`) >= 1000) break;
+  }
 }

@@ -98,6 +98,12 @@
 .va-essai{margin:0;display:flex;align-items:flex-start;gap:8px;font-size:15px}.va-essai:empty{display:none}.va-essai.ok{color:var(--good)}.va-essai.ko{color:var(--bad)}.va-essai svg{flex:none;margin-top:2px}
 .va-win{font-size:14px}.va-win summary{min-height:44px;display:flex;align-items:center;color:var(--va-lien);font-weight:500;cursor:pointer}.va-win p{margin:4px 0 8px}.va-win pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;background:var(--panel2);border-radius:10px;padding:10px;margin:0 0 8px}
 .va-share{flex:none;min-height:44px;gap:8px;font-size:15px}.va-share.va-busy{opacity:.8}.va-partage{max-width:min(620px,calc(100vw - 32px))}.va-partage .va-cartes label{flex-basis:200px}
+/* Quand tout ne tient pas sur une ligne (téléphone, tablette, petite fenêtre) : 1re ligne, le retour à gauche et les
+   boutons à droite (« Exporter / partager » toujours le dernier) ; 2e ligne, l'icône et le nom (toute la largeur : un nom
+   n'est plus coupé au milieu) ; puis la phrase, l'état, le bandeau et la fiche. Le même dessin pour toutes les applis.
+   1180 px : en dessous, le nom et sa phrase n'ont plus leurs 320 px à côté des trois boutons (ils passaient sous le nom). */
+@media (max-width:1180px){.va-head::before{content:'';order:1;flex:1 1 100%;height:0;margin-bottom:-14px}.va-head>*{order:2}.va-head>.va-back,.va-head>.va-share{order:0}.va-head>.va-back{margin-right:auto}.va-head>.va-ic,.va-head>.va-tt{order:1}}
+@media (max-width:700px){.va-head::before{margin-bottom:-8px}.va-head>.va-tt>h1{order:1}}
 @media (max-width:700px){.va-desc,.va-etat,.va-plus{order:2}.va-share{width:44px;padding:0;justify-content:center}.va-share>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 .va-fin{display:flex;flex-wrap:wrap;align-items:center;gap:14px}.va-fin p{margin:0;flex:1 1 280px;min-width:0}
 #v-apps[data-vue=carte]>.body{padding:0;overflow:hidden;display:flex;flex-direction:column}#v-apps[data-vue=carte] .head .sub{display:none}
@@ -309,7 +315,9 @@
       const W = 640, H = 180, P = 34, max = Math.max(1, ...s.series.flatMap((x) => x.points)), n = Math.max(2, s.labels.length);
       const X = (i) => P + (i * (W - P - 8)) / (n - 1), Y = (v) => H - 22 - (v / max) * (H - 34);
       const col = { bon: 'var(--good)', attention: 'var(--warn)', mauvais: 'var(--bad)', neutre: '#5b8fd9' };
-      const fmt = (v) => (s.unit ? `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${s.unit}` : String(Math.round(v)));
+      // Les nombres dans le format de la langue de la page (« 49,0 % » en français, « 49.0 % » en anglais).
+      const nf = (d) => { try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: d, maximumFractionDigits: d }); } catch { return { format: (v) => v.toFixed(d) }; } };
+      const f0 = nf(0), f1 = nf(1), fmt = (v) => (s.unit ? `${v >= 100 ? f0.format(v) : f1.format(v)} ${s.unit}` : f0.format(Math.round(v)));
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${s.title} : ${s.series.map((x) => `${x.name} ${fmt(x.points.at(-1) ?? 0)}`).join(', ')}`); svg.style.width = '100%';
       let inner = `<g fill="var(--muted)" font-size="10">${[0, 0.5, 1].map((k) => `<text x="0" y="${Y(max * k) + 3}">${fmt(max * k)}</text><line x1="${P}" x2="${W - 8}" y1="${Y(max * k)}" y2="${Y(max * k)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('')}`;
       const step = Math.max(1, Math.ceil(n / 6)); s.labels.forEach((l, i) => { if (i % step === 0) inner += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${l}</text>`; }); inner += '</g>';
@@ -722,7 +730,11 @@
     if (plus) { plus.open = plusOuvert[id] ?? (o?.replie ? false : ficheOuverte()); plus.addEventListener('toggle', () => { plusOuvert[id] = plus.open; if (!o?.replie) ficheOuverte(plus.open); }); }
     const A = window.OdinActivation, off = !titre && A?.estEteinte(id);
     return el('div', { class: `va-head${off ? ' va-off' : ''}` }, el('button', { class: 'btn va-back', type: 'button', id: 'vaRetour', title: `Retour : ${retour.label}`, onclick: retour.go }, ico(I.retour), el('span', {}, retour.label)), titre ? null : ic,
-      el('div', { class: 'va-tt' }, el('h1', {}, titre?.titre ?? r.name), el('p', { class: 'va-desc' }, titre?.texte ?? r.what), !titre && v.subtitle && v.subtitle !== r.what ? el('p', { class: 'va-etat', role: 'status' }, v.subtitle) : null), titre ? null : boutonPartage(id, r), titre ? null : window.OdinEpingles?.bouton(`appli:${id}`, r.name) ?? null, titre || off ? null : A?.boutonPage(id, r.name) ?? null,
+      el('div', { class: 'va-tt' }, el('h1', {}, titre?.titre ?? r.name), el('p', { class: 'va-desc' }, titre?.texte ?? r.what), !titre && v.subtitle && v.subtitle !== r.what ? el('p', { class: 'va-etat', role: 'status' }, v.subtitle) : null),
+      // Ses boutons, de gauche à droite : « Désactiver » (seulement pour une appli qui peut l'être), « Épingler au menu », puis
+      // « Exporter / partager », toujours le dernier à droite : chacun reste au même endroit d'une appli à l'autre, que
+      // « Désactiver » existe ou non (seule la place laissée au nom change).
+      titre || off ? null : A?.boutonPage(id, r.name) ?? null, titre ? null : window.OdinEpingles?.bouton(`appli:${id}`, r.name) ?? null, titre ? null : boutonPartage(id, r),
       // Désactivée : un bandeau dit ce que cela veut dire, avec « Activer » (le propriétaire) ; le contenu dort.
       titre ? null : A?.bandeau(id, r.name) ?? null, plus);
   }
@@ -732,7 +744,7 @@
    */
   const exportEtat = {};
   function boutonPartage(id, r) {
-    const etat = exportEtat[id], b = el('button', { class: `btn va-share${etat?.k === 'cours' ? ' va-busy' : ''}`, type: 'button', 'aria-haspopup': 'dialog', title: etat?.t ?? 'Exporter ou partager cette page', onclick: () => dialoguePartage(id, r) },
+    const etat = exportEtat[id], b = el('button', { class: `btn va-share va-exporter${etat?.k === 'cours' ? ' va-busy' : ''}`, type: 'button', 'aria-haspopup': 'dialog', title: etat?.t ?? 'Exporter ou partager cette page', onclick: () => dialoguePartage(id, r) },
       ico(etat?.k === 'fini' ? I.ok : etat?.k === 'erreur' ? I.non : '<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 15V3M7 8l5-5 5 5"/>'), el('span', {}, etat?.k === 'cours' ? 'Export…' : 'Exporter / partager'));
     return b;
   }
@@ -747,7 +759,7 @@
     const st = el('p', { class: 'va-essai', role: 'status' }), dit = (ok, t) => { st.className = `va-essai ${ok ? 'ok' : 'ko'}`; st.textContent = t; };
     const portee = onglet ? el('select', { class: 'va-champ', id: 'va-pt-portee' }, el('option', { value: onglet }, `L'onglet « ${onglet} »`), el('option', { value: '' }, 'Toute la page')) : null;
     const ou = () => ({ ...(viewQ[id] ?? {}), ...(portee?.value ? { onglet: portee.value } : {}), ...(poste ? { poste } : {}) });
-    const majBouton = () => { const h = document.querySelector('#v-app .va-share'); if (h && cur === id) h.replaceWith(boutonPartage(id, r)); };
+    const majBouton = () => { const h = document.querySelector('#v-app .va-exporter'); if (h && cur === id) h.replaceWith(boutonPartage(id, r)); };
     const exporter = async (f, btn) => {
       btn.disabled = true; exportEtat[id] = { k: 'cours', t: `Export en ${f.nom}…` }; majBouton(); dit(true, `Export en ${f.nom}…`); st.className = 'va-essai';
       try {

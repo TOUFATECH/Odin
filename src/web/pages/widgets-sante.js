@@ -26,6 +26,8 @@
       niveaux: { ok: 'bon', suivre: 'à suivre', attention: 'attention', grave: 'grave' },
       dit: (nom, valeur, niveau) => `${nom} : ${valeur}, ${niveau}`,
       temperature: (t) => `Température ${t}`,
+      // Le processeur se lit sur deux relevés : avant le second, il n'est pas encore lu (jamais un 0 % ni une case vide).
+      pasLu: 'pas encore lu', ditPasLu: (nom) => `${nom} : pas encore lu`,
       // `n` : le nom de l'appli tel que le catalogue le donne ('' s'il manque).
       pasEncore: (n) => (n ? `${n} n'a encore rien mesuré : ses mesures arrivent chaque minute.` : 'Rien n\'a encore été mesuré : les mesures arrivent chaque minute.'),
       pasEncoreBref: 'Rien de mesuré pour l\'instant.', ouvrir: (n) => (n ? `Ouvrir ${n}` : 'Ouvrir l\'appli'),
@@ -101,6 +103,7 @@
 .ws-rond svg{display:block;width:100%;height:100%}.ws-rond circle{fill:none;stroke-width:4}
 .ws-fond{stroke:var(--line,currentColor)}.ws-part{stroke:var(--ws-c,var(--accent,currentColor))}
 .ws-v{position:absolute;inset:0;display:grid;place-items:center;font-size:min(13px,6cqi);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink,inherit)}
+.ws-nonlu{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.ws-nonlu-v{display:grid;place-items:center;min-height:min(var(--ws-r),28cqi);max-width:100%;font-size:12px;line-height:1.2;color:var(--muted,inherit);overflow-wrap:anywhere}.ws-s3 .ws-nonlu-v{min-height:0}
 .ws-nom{max-width:100%;font-size:12px;color:var(--muted,inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ws-niv{max-width:100%;font-size:11.5px;font-weight:650;line-height:1.2;color:var(--ws-c,inherit);overflow-wrap:anywhere}
 /* Les étapes du resserrement : des anneaux plus petits, puis la valeur seule (sans anneau), son nom et son niveau écrit. */
@@ -247,6 +250,13 @@
       b.append(anneau(m.pct, valeur), n);
       if (m.niveau === 'attention' || m.niveau === 'grave') { const w = el('span', 'ws-niv', niveau); w.setAttribute('aria-hidden', 'true'); b.append(w); }
       rang.append(b);
+    }
+    // Le processeur pas encore lu (d'autres mesures le sont) : il le dit en clair, à sa place, sans anneau ni chiffre.
+    if (!lues.some(([k]) => k === 'cpu')) {
+      const nom = T.machine.noms.cpu, b = el('div', 'ws-nonlu'); b.dataset.mesure = 'cpu';
+      b.setAttribute('role', 'img'); b.setAttribute('aria-label', T.machine.ditPasLu(nom)); b.title = T.machine.ditPasLu(nom);
+      const v = el('span', 'ws-nonlu-v', T.machine.pasLu), n = el('span', 'ws-nom', nom); v.setAttribute('aria-hidden', 'true'); n.setAttribute('aria-hidden', 'true');
+      b.append(v, n); rang.prepend(b);
     }
     // La température se lit dans le sous-titre (sousMachine), seulement si elle est lue.
     c.append(rang);

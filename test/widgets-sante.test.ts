@@ -412,6 +412,9 @@ for (const [largeur, sombre] of [[1280, false], [390, true]] as const) {
       // Une mesure absente : pas d'anneau ; pas de température : rien en tête ; « grave » dans la couleur du thème.
       assert.deepEqual(a.machineGrave.anneaux.map((x: string[]) => x[0]), ['mem', 'disque']); assert.ok(!/°/.test(a.machineGrave.sous));
       assert.deepEqual(a.machineGrave.niveaux, ['grave', 'grave']); assert.equal(a.machineGrave.couleurGrave, a.machineGrave.bad);
+      // Le processeur pas encore lu (la mémoire et le disque le sont) : il le dit en clair, sans anneau ni chiffre.
+      assert.match(a.machineGrave.texte, /Processeur/); assert.match(a.machineGrave.texte, /pas encore lu/); assert.ok(!/Processeur : d/.test(a.machineGrave.texte));
+      assert.ok(!/pas encore lu/.test(a.machineOk.texte), 'lu : son anneau, pas la phrase');
       assert.match(a.machineVide.texte, /rien mesuré/); assert.equal(a.machineVide.bouton, 'Ouvrir Hygie');
       assert.match(a.machineAncien.pastille, /20 min/, 'la mesure ancienne est marquée');
       // Les disques : le mauvais d'abord, le non lu jamais « Bon » ; « et N de plus ». Hors téléphone, la carte en montre

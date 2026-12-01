@@ -121,7 +121,7 @@
   const CSS = `
 .sa{display:flex;flex-direction:column;gap:14px;min-width:0;color:var(--ink)}
 .sa *{box-sizing:border-box}
-.sa-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.sa-tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;min-width:0;max-width:100%;padding:2px;margin:-2px}.sa-tabs>.sa-tab{flex:none;white-space:nowrap}@media (max-width:600px){.sa-tabs{scrollbar-width:none}.sa-tabs::-webkit-scrollbar{display:none}}
 .sa-tab{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 14px inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .sa-tab[aria-selected="true"]{background:var(--ink);color:var(--bg,#fff);border-color:var(--ink)}
 .sa-pastille{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--warn);color:var(--bg,#fff)}
@@ -411,11 +411,14 @@
     const ids = () => [...ECRANS.map((e) => e.id), 'tout'];
     const aller = async (id, viser, quoi) => {
       choisi = id; vivant = null;
+      const gauche = tabs.scrollLeft; // une seule rangée qui défile (la maquette) : elle garde sa position
       tabs.replaceChildren(...ids().map((k) => { const e = ECRANS.find((x) => x.id === k); return el('button', { type: 'button', role: 'tab', class: 'sa-tab', id: `sa-tab-${k}`, 'aria-selected': String(k === choisi), tabindex: k === choisi ? '0' : '-1', onclick: () => aller(k, true),
         onkeydown: (ev) => { const l = ids(), i = l.indexOf(k), j = ev.key === 'ArrowRight' ? (i + 1) % l.length : ev.key === 'ArrowLeft' ? (i + l.length - 1) % l.length : ev.key === 'Home' ? 0 : ev.key === 'End' ? l.length - 1 : -1; if (j >= 0) { ev.preventDefault?.(); aller(l[j], true); } } }, e ? e.titre() : mot('tout')); }));
+      tabs.scrollLeft = gauche;
       corps.setAttribute('aria-labelledby', `sa-tab-${id}`);
       gen.hidden = id !== 'tout'; corps.hidden = id === 'tout';
-      if (viser) for (const b of tabs.children) if (b.getAttribute('aria-selected') === 'true') b.focus();
+      // L'onglet choisi vient en entier à l'écran (le focus seul laisse un onglet à moitié coupé au bord de la rangée).
+      if (viser) for (const b of tabs.children) if (b.getAttribute('aria-selected') === 'true') { b.focus(); b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
       if (id === 'tout') return;
       const n = el('div', { class: 'sa' }); corps.replaceChildren(n);
       const v = ECRANS.find((x) => x.id === id).dessiner(n, quoi); vivant = v ?? null;

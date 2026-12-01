@@ -39,10 +39,13 @@
   // `pose` : sa pose (assis, dort, boude) ; `lastTap` : ton dernier toucher ; `seulGeste`, `seulVoir` : le battement sans moteur de vie.
   let lastKey = 0, plan = null, pose = '', lastTap = 0, caresseT = 0, seulGeste = 0, seulVoir = 0;
   // `mutAt` : la dernière fois que la page a changé ; `pageT` : il attend que la page soit posée avant de s'y placer ; `chercheLe` : sa dernière recherche de place.
-  let mutAt = 0, pageT = 0, chercheLe = 0, zoneN = 0;
+  let mutAt = 0, pageT = 0, chercheLe = 0, zoneN = 0, calmeT = 0;
   // `nid` : où il est rangé (null : dehors ; 'barre' : le rond de la barre du bas ; 'rond' : le rond flottant) ;
   // `montre` : il a sa place sur cette page (pas dans la Discussion, pas caché par tes 10 clics).
   let nid = null, montre = false;
+  // `appli` : l'appli ouverte dans la page des applis. Passer d'une appli à l'autre change toute la page sans changer
+  // de vue : pour lui, c'est un changement de page (il se replace quand la nouvelle page est posée, jamais sur ses boutons).
+  let appli = '';
   const places = [], zonesLive = new WeakMap();
   /** Rien à faire : il est déjà là où l'étape « aller » voulait l'emmener. */
   const ICI = { ici: true };
@@ -234,7 +237,8 @@
     const A = area(); if (!A) return null;
     const step = Math.max(8, Math.round(baseSize() / 5));
     const key = `${A.left}|${A.top}|${A.right}|${A.bottom}|${step}`;
-    if (gridMemo && gridMemo.key === key && Date.now() - gridMemo.at < 400) return gridMemo;
+    // Une carte faite avant le dernier changement de la page ne vaut plus rien (un bouton a pu venir sous lui) : on la refait.
+    if (gridMemo && gridMemo.key === key && gridMemo.at > mutAt && Date.now() - gridMemo.at < 400) return gridMemo;
     const cols = Math.floor((A.right - A.left) / step) + 1, rows = Math.floor((A.bottom - A.top) / step) + 1;
     if (cols < 2 || rows < 2) return null;
     const kind = new Uint8Array(cols * rows);
@@ -549,18 +553,19 @@
   }
   function sync() {
     if (!bud) bud = make(); if (!bud) return;
-    const v = currentView(), show = shouldShow();
+    // `v` : la page pour lui (« app:<id> » dans la page des applis) ; `vue` : la vue affichée.
+    const vue = currentView(), show = shouldShow(), v = vue === 'app' && appli ? `app:${appli}` : vue;
     montre = show;
     // Rangé dans le rond de la barre du bas : c'est le rond qui le montre (une seule mascotte à l'écran).
     bud.hidden = !show || nid === 'barre';
     if (!show || nid !== 'rond') rondFlottant().hidden = true;
-    if (!show) { if (v && v !== view) window.OdinVie?.noter?.({ k: 'page', id: v }); view = v; clearTimeout(pageT); pageT = 0; stopWalk(); bud.classList.remove('slip', 'v-vite'); arreter(); untip(); return; }
+    if (!show) { if (vue && v !== view) window.OdinVie?.noter?.({ k: 'page', id: vue }); view = v; clearTimeout(pageT); pageT = 0; stopWalk(); bud.classList.remove('slip', 'v-vite'); arreter(); untip(); return; }
     if (drag || walking) return;
     // Changement de page : le moteur de vie le sait (c'est lui qui décide s'il regarde autour de lui), et il se replace
     // quand la page est posée : en fondu, jamais à pied à travers une page qui se charge.
     if (v !== view) {
       view = v; pinnedUntil = 0; arreter();
-      if (window.OdinVie?.noter) window.OdinVie.noter({ k: 'page', id: v }); else window.OdinFace?.flash(bud, 'regarde', 1600);
+      if (window.OdinVie?.noter) window.OdinVie.noter({ k: 'page', id: vue }); else window.OdinFace?.flash(bud, 'regarde', 1600);
       attendrePage();
       return;
     }
@@ -577,8 +582,11 @@
     const urgent = !mine && (u.c || u.z || bu.c || bu.z);
     // Du texte apparu sous lui (ou sous sa pastille) : il s'écarte, sans rechercher à chaque seconde s'il n'y a pas mieux.
     const soft = free && (u.t || bu.t);
-    // Sur une commande faute de mieux : dès que la page a changé depuis sa dernière recherche, il recherche (1,5 s au plus, jamais 6).
+    // Sur une commande : la page a changé depuis sa dernière recherche (un bouton est venu sous lui) et elle est posée
+    // (300 ms sans changement) : il recherche tout de suite ; si elle bouge encore, 1,5 s au plus, jamais 6.
     if (urgent && mutAt > chercheLe) retryAt = Math.min(retryAt, chercheLe + 1500);
+    // (« >= » : un changement arrivé dans la même milliseconde que sa recherche compte aussi ; il a pu venir juste après elle.)
+    if (urgent && mutAt >= chercheLe && now - mutAt >= 300) retryAt = 0;
     if (out || (urgent && now >= retryAt) || (soft && (fresh || now >= retryAt)) || Math.abs(size - baseSize()) > 30) {
       chercheLe = now;
       const before = `${Math.round(pos.x)},${Math.round(pos.y)}`;
@@ -651,6 +659,8 @@
     // La page vient de changer (pas lui, ni une autre mascotte) : il le retient, pour attendre qu'elle soit posée avant de s'y placer.
     for (const m of ms) { const t = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (t && !t.closest?.(`${OWN},.odin`)) { mutAt = now; break; } }
     if (!bud || bud.hidden) return;
+    // Une fois la page posée, il regarde si ce qui a changé est venu sous lui (une commande : il part, voir sync).
+    if (mutAt === now) { clearTimeout(calmeT); calmeT = setTimeout(sync, 350); }
     const V = vie();
     if (!V && (drag || walking || now < pinnedUntil)) return;
     for (const m of ms) {
@@ -916,6 +926,7 @@
     sync();
     const views = new MutationObserver(() => { stopWalk(); sync(); });
     for (const v of document.querySelectorAll('.view')) views.observe(v, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('odin:appli', (e) => { appli = String(e.detail?.id ?? ''); if (!drag) stopWalk(); setTimeout(sync, 0); });
     live.observe(document.body, { subtree: true, childList: true, characterData: true });
     // Nouvelle taille d'écran : une place libre, sinon son nid (celui de ce nouvel écran).
     let rs = 0; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { pinnedUntil = 0; stopWalk(); arreter(); if (!montre) return; const p = choose(null); if (!p || p.corner) { nid = null; nicherIci(); } else if (nid) sortirNid(p); else slip(p); }, 200); });
