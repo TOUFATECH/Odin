@@ -1291,7 +1291,7 @@
       "nom": "Accueil : « Santé de la machine », « Santé des disques », « Stockage », « Réseau » (lecture seule)",
       "etat": "fait",
       "famille": "Odin",
-      "resume": "Le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (non relu = « inconnu », jamais « bon ») ; la place utilisée et libre ; les appareils en ligne et le dernier balayage. Sous Windows, Odin lit le processeur et la mémoire ; le disque et la température y sont dits non lus, sans aucun chiffre. « Réseau » est pour toi seul.",
+      "resume": "Le processeur, la mémoire, le disque le plus plein et la température, avec les niveaux de Hygie ; l'état de chaque disque (non relu = « inconnu », jamais « bon ») ; la place utilisée et libre ; les appareils en ligne et le dernier balayage. Sous Windows, Odin lit le processeur et la mémoire ; le disque et la température y sont dits non lus, sans aucun chiffre. Tant que le processeur n'est pas encore lu, le widget l'écrit (« pas encore lu »). « Réseau » est pour toi seul.",
       "fichiers": [
         "src/valhalla/widgets/sante.ts",
         "src/valhalla/widgets/stockage.ts",
@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie et Cyclope (plus bas). En cours : Ariane, et le même en-tête au même endroit dans toutes les applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). À suivre : la suite d'Hygie (les disques, le réseau et les processus sous Windows, plusieurs machines suivies) et de Cyclope (l'enregistrement en continu, lire un clip dans la page), d'après tes réponses du 01/12, puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1778,6 +1778,44 @@
         "test/cyclope-relecture.test.ts"
       ],
       "commit": "98f60be7"
+    },
+    {
+      "id": "ariane-regles",
+      "nom": "Ariane : les règles de détection, suivre une conversation, les statistiques, les journaux",
+      "etat": "fait",
+      "famille": "Sûreté",
+      "resume": "Ariane a une barre d'outils : ouvrir un fichier de capture, enregistrer la capture en fichier (24 Mo au plus), statistiques (protocoles, conversations, extrémités), journaux par protocole, règles et anomalies. Sept règles de détection écrites pour Odin, plus ton propre fichier de règles : quand un paquet correspond, tu reçois une alerte. Odin repère aussi un balayage de ports ou du réseau et, si tu l'allumes, un service nouveau. « Suivre la conversation » met tout un échange bout à bout, en texte ou en hexadécimal. Le filtre d'affichage dit pourquoi il est faux. Tout cela est pour toi seul (avant, une personne qui avait droit à Ariane pouvait lancer une capture) ; le fichier de capture ne t'est remis que par ta propre demande ; les mots de passe et les jetons sont masqués dans les alertes, les journaux et ce qu'Odin explique. Odin prévient, il ne bloque rien. Pas encore : bloquer, télécharger un jeu de règles public, extraire les fichiers échangés. Essayé sur des paquets fabriqués, jamais sur un vrai réseau.",
+      "fichiers": [
+        "src/web/packets.js",
+        "src/valhalla/modules/ran.ts",
+        "src/valhalla/ran.ts",
+        "src/valhalla/ran-regles.ts",
+        "src/valhalla/ran-filtre.ts",
+        "src/valhalla/ran-masque.ts",
+        "test/ran-analyse.test.ts",
+        "test/ran-relecture.test.ts"
+      ],
+      "commit": "4d86f602"
+    },
+    {
+      "id": "entete-commun",
+      "nom": "Le même en-tête au même endroit dans toutes les applis",
+      "etat": "fait",
+      "famille": "Applis",
+      "resume": "Sur la page de chaque appli, les boutons sont toujours dans le même ordre et au même endroit : « Désactiver » (quand l'appli peut l'être), « Épingler au menu », puis « Exporter / partager », le dernier à droite. Quand tout ne tient pas sur une ligne (téléphone, tablette, petite fenêtre), le retour et les boutons sont sur la première ligne et le nom de l'appli dessous, en entier. Odin se replace quand tu passes d'une appli à l'autre : il ne reste plus posé sur un bouton, même quand le contenu de la page arrive juste après lui. Les onglets de Sphinx et de Genèse tiennent sur une seule rangée qui défile, comme dans leurs maquettes. Le widget « Santé de la machine » écrit « Processeur : pas encore lu » au lieu d'une case vide. L'essai qui compare toutes les applis à l'écran relevait 88 fautes : il n'en relève plus. Pas encore : le même petit son sur le rond d'Odin de la page principale au téléphone (la question t'est posée).",
+      "fichiers": [
+        "src/web/valhalla.js",
+        "src/web/companion.js",
+        "src/web/pages/thjalfi.js",
+        "src/web/pages/sphinx-appareils.js",
+        "src/web/pages/widgets-sante.js",
+        "src/web/maison.js",
+        "test/homogene.test.ts",
+        "test/entete-largeurs.test.ts",
+        "test/onglets-rangee.test.ts",
+        "test/odin-page-arrive.test.ts"
+      ],
+      "commit": "dc126675"
     }
   ]
 }
