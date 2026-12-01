@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). En cours : un petit lot de Hygie (le réseau des postes suivis ; les températures sous Windows) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille), puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). Faits aussi : un petit lot de Hygie (le réseau des postes suivis ; sous Windows, la température, la file d'attente du processeur, le compte des processus) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille). En cours : Sphinx (l'export du journal, les réglages du cache), en relecture ; puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1824,7 +1824,7 @@
       "nom": "Hygie : Windows en entier, plusieurs machines suivies",
       "etat": "fait",
       "famille": "Machines",
-      "resume": "Sous Windows, Hygie lit aussi la place et le débit des disques, le réseau et les processus, sans rien installer ; « Arrêter » un processus y marche, sans forcer, avec le même accord (jamais Odin lui-même ni le cœur de Windows). Plusieurs machines suivies : « Suivre ce poste » (pour toi seul), et Odin relit ce poste toutes les 5 minutes par SSH, sans rien y installer ; ses courbes et ses alertes sont gardées ; un poste muet est dit « pas joignable depuis… ». Une carte « Administrer la machine » renvoie vers Satellites et Chroniques. Pas de raccourcis clavier (ta réponse). Corrigé à la relecture : une action rendait les lignes de commande de Windows sans masquer les mots de passe. Pas encore : le réseau et le débit des disques des postes suivis, les températures, la charge et le compte de chaque processus sous Windows (lot en cours), les conteneurs. Les postes suivis n'ont jamais été essayés sur une vraie machine distante ; la lecture de Windows, si.",
+      "resume": "Sous Windows, Hygie lit aussi la place et le débit des disques, le réseau et les processus, sans rien installer ; « Arrêter » un processus y marche, sans forcer, avec le même accord (jamais Odin lui-même ni le cœur de Windows). Plusieurs machines suivies : « Suivre ce poste » (pour toi seul), et Odin relit ce poste toutes les 5 minutes par SSH, sans rien y installer ; ses courbes et ses alertes sont gardées ; un poste muet est dit « pas joignable depuis… ». Une carte « Administrer la machine » renvoie vers Satellites et Chroniques. Pas de raccourcis clavier (ta réponse). Corrigé à la relecture : une action rendait les lignes de commande de Windows sans masquer les mots de passe. Ajoutés ensuite : le réseau et le débit des disques des postes suivis ; sous Windows, le compte de chaque processus, la température d'une zone thermique quand elle bouge, et la file d'attente du processeur à la place de la charge, qui n'existe pas sous Windows. Pas encore : les conteneurs. Les postes suivis n'ont jamais été essayés sur une vraie machine distante ; la lecture de Windows, si.",
       "fichiers": [
         "src/valhalla/eir/windows.ts",
         "src/valhalla/eir/suivi.ts",
@@ -1832,9 +1832,11 @@
         "src/valhalla/modules/eir.ts",
         "src/web/pages/eir.js",
         "test/eir-suite.test.ts",
-        "test/eir-droits.test.ts"
+        "test/eir-droits.test.ts",
+        "test/eir-suite-2.test.ts",
+        "test/eir-suite-2-relecture.test.ts"
       ],
-      "commit": "41145332"
+      "commit": "03c29142"
     },
     {
       "id": "cyclope-continu",
@@ -1877,6 +1879,22 @@
         "test/ran-suite-droits.test.ts"
       ],
       "commit": "235addc8"
+    },
+    {
+      "id": "cyclope-ranger",
+      "nom": "Cyclope : ranger les caméras (les déplacer, leur ordre, leur taille)",
+      "etat": "fait",
+      "famille": "Maison",
+      "resume": "Ta demande du 01/12. Dans « Direct », le bouton « Ranger » : glisser une caméra à une autre place (au doigt : appui long), tirer son coin ou choisir sa taille (petite, moyenne, grande, toute la largeur), et tout se fait aussi au clavier. « Terminé » garde ton rangement, « Remettre comme avant » rend l'ordre d'origine. Hors de ce mode, rien ne bouge et un appui ouvre toujours la caméra en grand. Le rangement est gardé pour toi seul ; ranger ne demande aucune image de plus. Jamais essayé sur une vraie caméra ni un vrai téléphone.",
+      "fichiers": [
+        "src/valhalla/himinbjorg/grille.ts",
+        "src/valhalla/modules/himinbjorg.ts",
+        "src/web/pages/himinbjorg.js",
+        "test/cyclope-grille.test.ts",
+        "test/cyclope-grille-page.test.ts",
+        "test/cyclope-grille-relecture.test.ts"
+      ],
+      "commit": "149e620a"
     }
   ]
 }
