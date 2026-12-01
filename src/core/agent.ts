@@ -19,6 +19,7 @@ const FORMAT_EXTERIEUR = /\.(eml|msg|mbox|ics|ical|vcs|vcf|html?|mht(ml)?|xml|rs
 import type { Mimir } from '../mimir/decisions.ts';
 import type { Heimdall } from '../heimdall/policy.ts';
 import type { Redactor } from '../heimdall/redact.ts';
+import { masquerEntree } from './masquer-appel.ts';
 import type { Mnemosyne } from '../muninn/store.ts';
 import type { Embedder } from '../muninn/embed.ts';
 import type { Router } from '../providers/router.ts';
@@ -407,6 +408,8 @@ export class Agent {
     const cheapOpts = { minTier: 'local' as Tier };
     const seen = new Map<string, number>();
     const turnLog: Message[] = [];
+    // Les appels dont un paramètre a été masqué avant d'être gardé : ils ne s'apprennent pas (voir l'apprentissage direct).
+    const appelsMasques = new Set<string>();
     let verifyAsked = false, crossAsked = false, triedAsked = false;
     let lastProvider = '';
     // Classement des agents : l'agent local d'Odin classé avant les agents connectés prend le tour d'abord (voir plus bas).
@@ -515,7 +518,8 @@ export class Agent {
       if (tagged.mood) modelMood = tagged.mood;
       // La charte, puis les accords (un modèle peut oublier qu'Odin est une femme : « je suis prêt » → « prête »).
       const shown = !reply.toolCalls.length && depth === 0 ? accorder(polishReply(tagged.text, tools.all().map((x) => x.name)), genreOdin(cfg)) : tagged.text;
-      const assistant: Message = { role: 'assistant', content: redactor.redact(shown), toolCalls: reply.toolCalls.length ? reply.toolCalls : undefined };
+      // Les paramètres des outils sont gardés masqués, comme le texte (l'outil reçoit les vrais, de `reply.toolCalls`).
+      const assistant: Message = { role: 'assistant', content: redactor.redact(shown), toolCalls: reply.toolCalls.length ? reply.toolCalls.map((c) => { const input = masquerEntree(c.input, (x) => redactor.redact(x)); if (JSON.stringify(input) !== JSON.stringify(c.input)) appelsMasques.add(c.id); return { ...c, input }; }) : undefined };
       // La réflexion (DeepSeek, Kimi) suit le tour pour le modèle, mais n'est ni montrée ni enregistrée.
       history.push(reply.reasoning ? { ...assistant, reasoning: redactor.redact(reply.reasoning) } : assistant);
       turnLog.push(assistant);
@@ -621,7 +625,8 @@ export class Agent {
         const reads = (c: ToolCall) => { const tool = tools.get(c.name); return Boolean(tool && (tool.risk === 'read' || tool.risk === 'network' || tool.lookup?.(c.input))); };
         const calls = turnLog.flatMap((m, k) => (m.toolCalls ?? []).filter((c) => !(check >= 0 && k > check && reads(c))));
         // Une demande à rédiger ou à raisonner ne se rejoue pas (la réponse de l'IA compte) ; plusieurs demandes en une, si.
-        if (calls.length >= 1 && calls.length <= MAX_STEPS && (!think || think === MANY) && calls.every((c) => LEARNABLE[c.name] && !/^(Erreur|Action refusée|Refusé|\[Mode essai\])/.test(outOf(c.id)) && (c.name !== 'valhalla' || c.input.action === 'action'))) {
+        // Un appel qui portait un secret ne s'apprend pas : il serait rejoué avec le texte masqué à la place de la valeur.
+        if (calls.length >= 1 && calls.length <= MAX_STEPS && !calls.some((c) => appelsMasques.has(c.id)) && (!think || think === MANY) && calls.every((c) => LEARNABLE[c.name] && !/^(Erreur|Action refusée|Refusé|\[Mode essai\])/.test(outOf(c.id)) && (c.name !== 'valhalla' || c.input.action === 'action'))) {
           const v = valhallaOf(), found = calls.map((c) => (c.name === 'valhalla' ? v?.action(String(c.input.appli ?? ''), String(c.input.quoi ?? '')) : undefined));
           // Une action grave (ouvrir la porte, supprimer, éteindre une machine) s'apprend aussi, mais au rejeu l'outil
           // repose la question à CHAQUE fois : Heimdall demande toujours ton accord, avec ou sans IA. On le dit en l'apprenant.
@@ -762,7 +767,7 @@ export class Agent {
       return { ...base, content: `Action refusée par Heimdall : ${reason}. Ne la retente pas telle quelle ; propose une alternative ou demande à l'utilisateur.` };
     }
 
-    emit({ type: 'tool_start', name: tool.name, input: call.input });
+    emit({ type: 'tool_start', name: tool.name, input: masquerEntree(call.input, (x) => this.deps.redactor.redact(x)) });
     try {
       // (L'appel est retenu le temps de son exécution : une image qu'il voudrait envoyer est nommée dans la question.)
       const raw = await dansLAppel(tool.name, call.input, () => lancer());

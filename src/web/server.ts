@@ -125,6 +125,7 @@ import { applySettings, loadEnvFile, SECRET_NAMES, providerFor, settingsView, te
 import { exportConversations, type ExportFormat } from '../muninn/export.ts';
 import { TTS_DEFAULTS, forSpeech, hear, listVoices, pronounce, speak, speakAudio, sttReady, ttsIsLocal, ttsReady, voixFrancaise } from '../voice/voice.ts';
 import { genreOdin } from '../core/genre.ts';
+import { masquerEntree } from '../core/masquer-appel.ts';
 import { voixCloner, voixCopies, voixRetirer } from './voix-api.ts';
 import { resumeVoiceInstall, voiceBlocked } from '../voice/local.ts';
 import { pasEntraine } from '../langue/pas-entraine.ts';
@@ -1980,10 +1981,10 @@ export class WebChannel implements Channel {
         const m = muninn.getMission(String(b.id)); if (!m) return { ok: false, error: 'mission introuvable' };
         const end = m.ended_at ?? Date.now();
         const items = muninn.messagesBetween(m.session_id, m.started_at - 1000, end + 1000).flatMap((x) => {
-          if (x.role === 'assistant' && x.tool_calls) return (JSON.parse(x.tool_calls) as Array<{ name: string; input: Record<string, unknown> }>).map((c) => ({ at: x.created_at, kind: 'outil', text: `${c.name} ${JSON.stringify(c.input).slice(0, 160)}` }));
+          if (x.role === 'assistant' && x.tool_calls) return (JSON.parse(x.tool_calls) as Array<{ name: string; input: Record<string, unknown> }>).map((c) => ({ at: x.created_at, kind: 'outil', text: `${c.name} ${this.odin.redactor.redact(JSON.stringify(masquerEntree(c.input ?? {}, (t) => this.odin.redactor.redact(t)))).slice(0, 160)}` }));
           if (x.role === 'tool') return [{ at: x.created_at, kind: 'résultat', text: `${x.tool_name ?? ''} → ${this.odin.redactor.redact(x.content).slice(0, 220)}` }];
           if (x.role === 'assistant' && x.content) return [{ at: x.created_at, kind: 'réponse', text: x.content.slice(0, 300) }];
-          if (x.role === 'user') return [{ at: x.created_at, kind: 'demande', text: x.content.slice(0, 200) }];
+          if (x.role === 'user') return [{ at: x.created_at, kind: 'demande', text: this.odin.redactor.redact(x.content).slice(0, 200) }];
           return [];
         });
         const undos = undoList(this.odin.paths.home).filter((u) => u.sessionId === m.session_id && u.at >= m.started_at - 1000 && u.at <= end + 1000);
