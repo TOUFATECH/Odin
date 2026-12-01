@@ -123,6 +123,24 @@
       "mes_scripts": [
         "welke scripts heb ik opgeslagen?",
         "toon mijn scripts met hun datums"
+      ],
+      "voir_script": [
+        "leg uit wat mijn script voor het hernoemen van foto's doet"
+      ],
+      "supprimer": [
+        "gooi het testscript van gisteren weg, ik heb het niet meer nodig"
+      ],
+      "versions": [
+        "laat de oudere versies van mijn opruimscript zien"
+      ],
+      "revenir": [
+        "mijn script werkte eerst beter, ga terug naar de vorige versie"
+      ],
+      "proposer_amelioration": [
+        "kijk of je mijn archiveerscript sneller kunt maken"
+      ],
+      "appliquer_amelioration": [
+        "je verbeterde versie van het script is goed, zet die erin"
       ]
     },
     "eir": {
@@ -495,6 +513,27 @@
       "statistiques": [
         "welke wachtwoorden hebben de aanvallers geprobeerd?",
         "statistieken van de vallen per land"
+      ],
+      "eteindre": [
+        "zet de nep-ssh-val uit, er komt te veel lawaai op af"
+      ],
+      "tout_allumer": [
+        "zet alle lokaas aan om indringers te vangen"
+      ],
+      "tout_eteindre": [
+        "schakel alle lokaas uit terwijl ik aan de server werk"
+      ],
+      "rejeu": [
+        "speel de sessie van de indringer stap voor stap af"
+      ],
+      "graphe": [
+        "geef me de verbanden tussen aanvallers, landen en vallen"
+      ],
+      "resume_jour": [
+        "wat hebben de vallen sinds gisteren gevangen?"
+      ],
+      "reglages": [
+        "houd aanvallers een week geblokkeerd en meld het me alleen 's avonds"
       ]
     },
     "argos": {
@@ -710,6 +749,39 @@
       "ouvrir": [
         "vertaal het gesprek met mijn schoonmoeder die Engels spreekt",
         "open een vertaald gesprek tussen Nederlands en Japans"
+      ],
+      "mots": [
+        "welke speciale woorden ken je voor mijn dictaat?"
+      ],
+      "retirer_mot": [
+        "haal het woord 'Dinges' uit mijn dicteerlijst"
+      ],
+      "apprendre": [
+        "ik heb je dictaat verbeterd, onthoud de woorden die ik veranderde"
+      ],
+      "historique": [
+        "zoek op wat ik vanochtend gedicteerd heb"
+      ],
+      "regler": [
+        "zet hoofdletters bij het dicteren en bewaar geen geschiedenis"
+      ],
+      "dictee_gardees": [
+        "heb je het dictaat van vorige week over de vergadering bewaard?"
+      ],
+      "dictee_effacer": [
+        "wis alle bewaarde dictaten, ik wil opnieuw beginnen"
+      ],
+      "conv_regler": [
+        "ik ga volgende week naar Korea, stel de gespreksvertaling in"
+      ],
+      "conv_historique": [
+        "wat zeiden de verkoper en ik gisteren, vertaald?"
+      ],
+      "conv_effacer": [
+        "wis het vertaalde gesprek met de dokter"
+      ],
+      "conv_exporter": [
+        "exporteer het gesprek met de verhuurder als tekstbestand"
       ]
     },
     "svalinn": {
@@ -735,6 +807,32 @@
         "doe een snelheidstest",
         "hoeveel megabit komt er echt binnen?",
         "check of mijn provider de snelheid levert waarvoor ik betaal"
+      ],
+      "relier_box": [
+        "koppel mijn router zodat je hem kunt beheren"
+      ],
+      "corriger": [
+        "voer de verbetering voor de wifi door die je vond"
+      ],
+      "tout_corriger": [
+        "los alle problemen van de router in één keer op"
+      ],
+      "annuler": [
+        "de laatste wijziging aan de router heeft alles stukgemaakt, draai hem terug"
+      ],
+      "qr_invites": [
+        "toon de QR-code van de gastenwifi voor mijn bezoek"
+      ],
+      "appareils": [
+        null,
+        null,
+        "hoeveel apparaten zitten er nu op de router?"
+      ],
+      "regler": [
+        "verander het wachtwoord van de gastenwifi"
+      ],
+      "resume": [
+        "in het kort, hoe staat de router ervoor?"
       ]
     },
     "ymir": {
@@ -960,6 +1058,47 @@
       "restaurer": [
         "zet de map Facturen terug uit de back-up van dinsdag",
         "haal mijn documenten terug uit de back-up van gisteren"
+      ],
+      "plans": [
+        null,
+        null,
+        "wat maak ik eigenlijk een back-up van, en wanneer?"
+      ],
+      "commandes": [
+        "stop de databasedienst voor elke back-up"
+      ],
+      "machines": [
+        "maak een snapshot van mijn virtuele machines voor de back-up"
+      ],
+      "instantanes": [
+        "van welke data heb ik kopieën van mijn foto's?"
+      ],
+      "chercher": [
+        "in welke back-up zit mijn bestand budget.xlsx nog?"
+      ],
+      "parcourir": [
+        "open de back-up van zondag zodat ik erin kan rondkijken"
+      ],
+      "telecharger": [
+        "haal alleen de factuur van augustus uit de back-up"
+      ],
+      "verifier": [
+        "controleer of mijn back-ups echt terug te lezen zijn"
+      ],
+      "purger": [
+        "maak ruimte vrij door de heel oude kopieën weg te gooien"
+      ],
+      "agent_plan": [
+        "stel automatische back-ups in voor de laptop van mijn dochter"
+      ],
+      "restaurer_pc": [
+        "zet de bestanden van eergisteren terug op de pc in de woonkamer"
+      ],
+      "image_plan": [
+        "maak elke week een volledige schijfkopie van de receptiecomputer"
+      ],
+      "image_restaurer": [
+        "de schijf van de werkplaats-pc is kapot, zet zijn image op de nieuwe"
       ]
     },
     "brisingamen": {
@@ -987,6 +1126,11 @@
       ],
       "ajouter": [
         "zet de pincode van de simkaart van de router in de kluis: 7314"
+      ],
+      "fuites": [
+        null,
+        null,
+        "is een van mijn wachtwoorden in een datalek opgedoken?"
       ]
     },
     "gjoll": {
@@ -1081,7 +1225,8 @@
         "De blokkeerlijsten zijn verouderd, haal de nieuwste versies op"
       ],
       "historique": [
-        "Wat is er vorige maand op het netwerk gebeurd?"
+        "Wat is er vorige maand op het netwerk gebeurd?",
+        "wat gebeurde er vorige maand op het netwerk?"
       ],
       "dhcp_chercher": [
         "Deelt er al iets anders IP-adressen uit op mijn netwerk, zoals de router?"
@@ -1511,6 +1656,82 @@
       ],
       "dossier": [
         "bewaar de installatie-images op de tweede harde schijf"
+      ],
+      "etat": [
+        "hoe staan mijn gevolgde iso-images ervoor?"
+      ],
+      "catalogue": [
+        null,
+        null,
+        "welke iso's kun je van de officiële sites halen?"
+      ],
+      "ne_plus_suivre": [
+        "volg de Fedora-iso niet meer, maar houd het bestand"
+      ],
+      "mettre_a_jour": [
+        null,
+        null,
+        "download nu meteen alle nieuwe iso's"
+      ],
+      "annuler": [
+        "stop de lopende iso-download, de verbinding kruipt"
+      ],
+      "programmer": [
+        "zoek op zaterdag om 3 uur 's nachts naar nieuwe iso's"
+      ],
+      "garder": [
+        "bewaar alleen de nieuwste versie van elke iso"
+      ],
+      "resume": [
+        "stuur me elke avond om 20 uur het iso-overzicht"
+      ],
+      "debit": [
+        "beperk de iso-downloads tot 5 MB/s"
+      ],
+      "ajouter_source": [
+        "volg ook de iso die in de github-repo van dit project staat"
+      ],
+      "retirer_source": [
+        "haal de iso die ik met de hand toevoegde van de lijst"
+      ],
+      "controler": [
+        "bereken de checksums van mijn iso's opnieuw om te zien of er een kapot is"
+      ],
+      "store": [
+        "laat de iso-winkel zien, alleen linux"
+      ],
+      "telecharger_en_ligne": [
+        "haal die iso uit de online index, eerst door de virusscanner"
+      ],
+      "disponibles": [
+        "welke iso's in mijn map zijn verouderd?"
+      ],
+      "surveilles": [
+        "som de iso's op die je voor mij bijhoudt"
+      ],
+      "tournee": [
+        "doe nu een ronde langs alle bewaakte iso's"
+      ],
+      "historique": [
+        "welke iso's zijn deze maand gedownload of vervangen?"
+      ],
+      "envoyer_hydre": [
+        "geef de Ubuntu-iso aan Hydra om een virtuele machine te maken"
+      ],
+      "verification_iso": [
+        "controleer mijn iso's elke twee weken in plaats van maandelijks"
+      ],
+      "verifier_isos": [
+        "haal nu al mijn iso's door de virusscanner en de checksum"
+      ],
+      "veille_windows": [
+        "heeft Microsoft een nieuwere Windows uitgebracht? kijk even"
+      ],
+      "windows_microsoft": [
+        "wat is de huidige Windows-versie bij Microsoft, en de edities?"
+      ],
+      "reglage_windows": [
+        "voor de Windows-iso: Pro in het Engels en alleen een melding"
       ]
     },
     "fjalar": {
@@ -1538,6 +1759,83 @@
       ],
       "surveilles": [
         "welke installatiebestanden houd je nu voor me bij?"
+      ],
+      "etat": [
+        "hoe staan de programma's die je voor me volgt ervoor?"
+      ],
+      "dossier": [
+        "zet de installatiebestanden op de nas-share in plaats van op de schijf"
+      ],
+      "ne_plus_suivre": [
+        "volg Firefox niet meer, laat het installatiebestand staan"
+      ],
+      "verifier": [
+        "zijn er nieuwere versies van mijn programma's? download niets"
+      ],
+      "mettre_a_jour": [
+        null,
+        null,
+        "haal nu alle nieuwe versies van mijn programma's binnen"
+      ],
+      "annuler": [
+        "onderbreek de download van het installatiebestand, ik ga later verder"
+      ],
+      "programmer": [
+        "zoek elke maandag om 6 uur naar programma-updates en download ze zelf"
+      ],
+      "garder": [
+        "bewaar drie versies van elk installatiebestand"
+      ],
+      "resume": [
+        "geef me om 18 uur een dagelijks software-overzicht"
+      ],
+      "debit": [
+        "gebruik niet meer dan 2 MB/s voor programma-downloads"
+      ],
+      "ajouter_source": [
+        "volg ook de releases van dit programma op github"
+      ],
+      "retirer_source": [
+        "haal het programma weg dat ik zelf had toegevoegd"
+      ],
+      "controler": [
+        "controleer dat geen installatiebestand is gewijzigd sinds de download"
+      ],
+      "store": [
+        "toon de softwarecatalogus voor windows, rubriek kantoor"
+      ],
+      "telecharger_en_ligne": [
+        "haal dit programma uit de homebrew-index, eerst controleren"
+      ],
+      "disponibles": [
+        "welke van mijn installatiebestanden hebben een nieuwere versie?"
+      ],
+      "tournee": [
+        "start meteen de ronde langs de gevolgde programma's"
+      ],
+      "historique": [
+        "welke programma's zijn vorige week bijgewerkt?"
+      ],
+      "bibliotheque_logiciels": [
+        "laat alle programma's in mijn map zien"
+      ],
+      "fiche_logiciel": [
+        "geef alle details over het installatiebestand van het kantoorpakket"
+      ],
+      "importer_logiciel": [
+        "voeg het installatiebestand op mijn usb-stick toe aan de bibliotheek"
+      ],
+      "verification_logiciels": [
+        "controleer mijn softwarebibliotheek elke week"
+      ],
+      "plan_verification_logiciels": [
+        "wanneer staat de volgende softwarecontrole gepland?"
+      ],
+      "verifier_logiciels": [
+        "scan nu al mijn installatiebestanden op virussen"
+      ],
+      "comptes_rendus": [
+        "laat de verslagen van de laatste softwarecontroles zien"
       ]
     },
     "thjalfi": {
@@ -1825,6 +2123,17 @@
       "reconnecter": [
         "verbind de notitie-MCP opnieuw",
         "herstart die server en lees zijn tools opnieuw in"
+      ],
+      "retirer": [
+        "koppel de weer-MCP-server los, ik gebruik hem niet meer"
+      ],
+      "outils": [
+        null,
+        null,
+        "wat kan ik met de kalender-MCP-server doen?"
+      ],
+      "appeler": [
+        "roep zelf de zoektool van de notitie-MCP-server aan"
       ]
     },
     "appareils": {
@@ -2047,6 +2356,20 @@
       "stop": [
         "stop de muziek",
         "zet de radio uit"
+      ],
+      "indexer": [
+        "ik heb albums gekopieerd, lees mijn muziekmappen opnieuw in"
+      ],
+      "dossier": [
+        "neem ook de nummers op de externe schijf mee in de muziek"
+      ],
+      "liste": [
+        "maak een lijst van al mijn jazznummers"
+      ],
+      "radio": [
+        null,
+        null,
+        "voeg de radiozender van mijn stad toe, hier is het streamadres"
       ]
     },
     "frigg": {
@@ -2077,6 +2400,23 @@
       "prestation": [
         "voeg kleuren toe aan mijn lijst met behandelingen",
         "nieuwe dienst op de lijst: manicure, 45 minuten, 30 euro"
+      ],
+      "confirmer": [
+        "accepteer de afspraakaanvraag van mevrouw Diallo"
+      ],
+      "annuler": [
+        "de klant van morgenochtend komt niet, schrap haar afspraak"
+      ],
+      "horaires": [
+        "ik ontvang dinsdag tot zaterdag van 9 tot 17 uur"
+      ],
+      "page": [
+        "geef me de link waarmee mijn klanten boeken"
+      ],
+      "rendez_vous": [
+        null,
+        null,
+        "zet vrijdag om 14 uur de garage in mijn agenda, met herinnering"
       ]
     },
     "kvasir": {
@@ -2336,6 +2676,35 @@
       "box": [
         "welke poorten heeft UPnP op de router opengezet?",
         "open poorten op het modem"
+      ],
+      "fermer_port": [
+        null,
+        null,
+        "er mag niets meer binnenkomen via poort 3389, sluit hem"
+      ],
+      "allumer": [
+        "zet de firewall van deze machine aan"
+      ],
+      "eteindre": [
+        "zet de firewall uit, ik moet een verbinding testen"
+      ],
+      "fermer_box": [
+        "verwijder de poortopening die de router voor de spelconsole maakte"
+      ],
+      "ports_directs": [
+        "op welke poorten antwoorden de apps rechtstreeks?"
+      ],
+      "port_direct": [
+        "geef de muziekapp een eigen poort"
+      ],
+      "ouvrir_port_direct": [
+        "laat de tablet de fotopagina via haar eigen poort openen"
+      ],
+      "fermer_port_direct": [
+        "de poort van de notitie-app mag alleen hier bereikbaar zijn"
+      ],
+      "retirer_port_direct": [
+        "de voorraad-app heeft haar eigen poort niet meer nodig, haal hem weg"
       ]
     },
     "ivaldi": {
@@ -2433,6 +2802,15 @@
       "rapport": [
         "rapport over het surfgedrag van mijn zoon",
         "wat is er deze week geblokkeerd op de tablet?"
+      ],
+      "reprendre": [
+        "de pauze is voorbij, geef de kinderen hun internet terug"
+      ],
+      "profils": [
+        "laat de profielen van de kinderen en hun apparaten zien"
+      ],
+      "retirer": [
+        "mijn zoon is nu groot, verwijder zijn controleprofiel"
       ]
     },
     "leikvangr": {
@@ -2917,6 +3295,64 @@
       "absorber": [
         "lees de hele site example.org",
         "neem deze site helemaal op"
+      ],
+      "tour": [
+        null,
+        null,
+        "ga nu wat leren over wat je nog niet weet"
+      ],
+      "retirer": [
+        "je hoeft niets meer over vulkanen te leren, haal het van je lijst"
+      ],
+      "interdire": [
+        "ik wil niet dat je iets van dat forum leest"
+      ],
+      "permettre": [
+        "je mag de map met recepten weer lezen"
+      ],
+      "allumer": [
+        "zet je zelfstandig leren weer aan"
+      ],
+      "pause": [
+        "stop voorlopig met leren, de verbinding is traag"
+      ],
+      "reprendre": [
+        "oké, je mag verder met leren"
+      ],
+      "regler": [
+        "leer alleen 's nachts, tussen 1 en 6 uur"
+      ],
+      "ouvrir_dossier": [
+        null,
+        null,
+        "je mag de boeken in mijn bibliotheekmap lezen"
+      ],
+      "fermer_dossier": [
+        "lees mijn belastingmap niet meer"
+      ],
+      "effacer": [
+        "vergeet wat je gisteren van die site leerde, het klopte niet"
+      ],
+      "corriger": [
+        "je hebt de verkeerde datum voor het feest onthouden, het is de 12e en niet de 21e"
+      ],
+      "etat_site": [
+        "ben je klaar met het lezen van de site van het gemeentehuis?"
+      ],
+      "pause_site": [
+        "stop even met het lezen van de kooksite"
+      ],
+      "reprendre_site": [
+        "ga weer verder met de kooksite"
+      ],
+      "retirer_site": [
+        "haal die blog van je leeslijst en vergeet wat je er leerde"
+      ],
+      "rythme_site": [
+        "lees niet meer dan vijftig pagina's per dag van die site"
+      ],
+      "ou_trouver": [
+        "waar las je dat het zwembad in augustus dicht is? laat de pagina zien"
       ]
     },
     "pronoia": {

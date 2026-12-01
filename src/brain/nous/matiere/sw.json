@@ -123,6 +123,24 @@
       "creer": [
         "unda skripti inayozima taa saa sita usiku",
         "tengeneza skripti mpya ya kukagua nafasi kwenye diski"
+      ],
+      "voir_script": [
+        "nieleze script yangu ya kubadilisha majina ya picha inafanya nini"
+      ],
+      "supprimer": [
+        "futa ile script ya majaribio niliyoandika jana, sitaki tena"
+      ],
+      "versions": [
+        "nionyeshe matoleo ya zamani ya script yangu ya kusafisha"
+      ],
+      "revenir": [
+        "script yangu ilikuwa bora kabla, rudisha toleo lililotangulia"
+      ],
+      "proposer_amelioration": [
+        "angalia kama unaweza kuifanya script yangu ya kuhifadhi iwe ya haraka zaidi"
+      ],
+      "appliquer_amelioration": [
+        "toleo lako lililoboreshwa la script ni sawa, liweke badala yake"
       ]
     },
     "eir": {
@@ -492,6 +510,27 @@
       "statistiques": [
         "takwimu za mitego",
         "tumenasa mashambulizi mangapi mwezi huu?"
+      ],
+      "eteindre": [
+        "zima mtego wa ssh wa uongo, una kelele nyingi"
+      ],
+      "tout_allumer": [
+        "washa mitego yote ili kunasa wavamizi"
+      ],
+      "tout_eteindre": [
+        "zima mitego yote wakati ninashughulikia seva"
+      ],
+      "rejeu": [
+        "rudia kipindi cha mvamizi hatua kwa hatua"
+      ],
+      "graphe": [
+        "nipe uhusiano kati ya washambulizi, nchi na mitego"
+      ],
+      "resume_jour": [
+        "mitego imenasa nini tangu jana?"
+      ],
+      "reglages": [
+        "wazuie washambulizi kwa wiki moja na uniambie jioni tu"
       ]
     },
     "argos": {
@@ -713,6 +752,39 @@
       "ouvrir": [
         "tafsiri mazungumzo yangu na mtalii",
         "washa tafsiri ya mazungumzo ya lugha mbili"
+      ],
+      "mots": [
+        "ni maneno gani maalum unajua kuandika ninapoamuru?"
+      ],
+      "retirer_mot": [
+        "ondoa neno 'Kidude' kwenye orodha yangu ya kuamuru"
+      ],
+      "apprendre": [
+        "nimesahihisha uliyoandika, jifunze maneno niliyobadilisha"
+      ],
+      "historique": [
+        "tafuta nilichoamuru asubuhi hii"
+      ],
+      "regler": [
+        "ninapoamuru weka herufi kubwa na usihifadhi historia"
+      ],
+      "dictee_gardees": [
+        "je, ulihifadhi maandishi ya wiki iliyopita kuhusu mkutano?"
+      ],
+      "dictee_effacer": [
+        "futa maandishi yote yaliyohifadhiwa, nataka kuanza upya"
+      ],
+      "conv_regler": [
+        "naenda Korea wiki ijayo, weka tafsiri ya mazungumzo"
+      ],
+      "conv_historique": [
+        "mimi na muuzaji tuliambiana nini jana, kwa tafsiri?"
+      ],
+      "conv_effacer": [
+        "futa mazungumzo yaliyotafsiriwa na daktari"
+      ],
+      "conv_exporter": [
+        "toa mazungumzo na mwenye nyumba kama faili la maandishi"
       ]
     },
     "svalinn": {
@@ -732,12 +804,34 @@
       ],
       "appareils": [
         "nani yuko kwenye wifi yangu?",
-        "orodha ya vifaa kwenye mtandao wa wifi"
+        "orodha ya vifaa kwenye mtandao wa wifi",
+        "vifaa vingapi vimeunganishwa kwenye ruta sasa?"
       ],
       "tester_debit": [
         "jaribu kasi ya wifi",
         "angalia kasi sebuleni",
         "hakikisha kama mtoa huduma ananipa kasi ninayolipia"
+      ],
+      "relier_box": [
+        "unganisha ruta yangu ili uweze kuisimamia"
+      ],
+      "corriger": [
+        "tumia marekebisho uliyoyapata ya wifi"
+      ],
+      "tout_corriger": [
+        "rekebisha matatizo yote ya ruta kwa mara moja"
+      ],
+      "annuler": [
+        "mabadiliko ya mwisho kwenye ruta yameharibu kila kitu, yarudishe"
+      ],
+      "qr_invites": [
+        "onyesha msimbo wa QR wa wifi kwa wageni wangu"
+      ],
+      "regler": [
+        "badilisha nenosiri la wifi ya wageni"
+      ],
+      "resume": [
+        "kwa ufupi, ruta iko hali gani?"
       ]
     },
     "ymir": {
@@ -964,7 +1058,44 @@
       ],
       "plans": [
         "kuna mipango gani ya kuhifadhi nakala?",
-        "onyesha ratiba za nakala za akiba"
+        "onyesha ratiba za nakala za akiba",
+        "ninahifadhi nakala ya nini hasa, na lini?"
+      ],
+      "commandes": [
+        "kabla ya kila nakala ya akiba, simamisha huduma ya hifadhidata"
+      ],
+      "machines": [
+        "piga picha ya hali ya mashine zangu pepe kabla ya kuzihifadhi"
+      ],
+      "instantanes": [
+        "nina nakala za picha zangu za tarehe gani?"
+      ],
+      "chercher": [
+        "faili langu la budget.xlsx bado liko kwenye nakala ipi?"
+      ],
+      "parcourir": [
+        "fungua nakala ya Jumapili niangalie ndani"
+      ],
+      "telecharger": [
+        "nitolee ankara ya Agosti tu kutoka kwenye nakala"
+      ],
+      "verifier": [
+        "hakikisha nakala zangu zinaweza kusomwa kweli"
+      ],
+      "purger": [
+        "tengeneza nafasi kwa kutupa nakala za zamani sana"
+      ],
+      "agent_plan": [
+        "weka nakala za kiotomatiki kwa kompyuta ndogo ya binti yangu"
+      ],
+      "restaurer_pc": [
+        "rudisha kwenye kompyuta ya sebuleni faili zake za juzi"
+      ],
+      "image_plan": [
+        "chukua picha kamili ya diski ya kompyuta ya mapokezi kila wiki"
+      ],
+      "image_restaurer": [
+        "diski ya kompyuta ya karakana imekufa, andika picha yake kwenye mpya"
       ]
     },
     "brisingamen": {
@@ -994,7 +1125,8 @@
       ],
       "fuites": [
         "kagua kama nywila zangu zimevuja",
-        "nywila nilizohifadhi zimo kwenye uvujaji wa data?"
+        "nywila nilizohifadhi zimo kwenye uvujaji wa data?",
+        "je, nenosiri langu lolote limevuja mahali?"
       ],
       "ajouter": [
         "weka PIN ya kadi ya SIM ya ruta kwenye sefu: 7314"
@@ -1097,7 +1229,8 @@
         "Orodha za kuzuia zimepitwa na wakati, pakua matoleo yao mapya"
       ],
       "historique": [
-        "Nini kilitokea kwenye mtandao mwezi uliopita?"
+        "Nini kilitokea kwenye mtandao mwezi uliopita?",
+        "nini kilitokea kwenye mtandao mwezi uliopita?"
       ],
       "dhcp_chercher": [
         "Je, kuna kifaa kingine kwenye mtandao wangu kinachogawa anwani za IP tayari, kama ruta?"
@@ -1515,7 +1648,8 @@
       ],
       "catalogue": [
         "picha gani zinaweza kupakuliwa?",
-        "onyesha katalogi ya ISO"
+        "onyesha katalogi ya ISO",
+        "ni iso gani unaweza kuleta kutoka tovuti rasmi?"
       ],
       "telecharger": [
         "pakua iso ya Fedora",
@@ -1523,10 +1657,77 @@
       ],
       "mettre_a_jour": [
         "sasisha picha zote",
-        "leta matoleo mapya ya ISO"
+        "leta matoleo mapya ya ISO",
+        "pakua sasa hivi iso zote mpya"
       ],
       "dossier": [
         "weka picha za diski za usakinishaji kwenye diski kuu ya pili"
+      ],
+      "etat": [
+        "picha za iso ninazofuatilia ziko hali gani?"
+      ],
+      "ne_plus_suivre": [
+        "acha kufuatilia iso ya Fedora lakini weka faili"
+      ],
+      "annuler": [
+        "simamisha upakuaji wa iso unaoendelea, mtandao unasuasua"
+      ],
+      "programmer": [
+        "angalia iso mpya kila Jumamosi saa tisa usiku"
+      ],
+      "garder": [
+        "hifadhi toleo la mwisho tu la kila iso"
+      ],
+      "resume": [
+        "nitumie muhtasari wa iso kila jioni saa mbili usiku"
+      ],
+      "debit": [
+        "weka kikomo cha upakuaji wa iso kuwa MB 5 kwa sekunde"
+      ],
+      "ajouter_source": [
+        "fuatilia pia iso iliyochapishwa kwenye hazina ya github ya mradi huu"
+      ],
+      "retirer_source": [
+        "ondoa kwenye orodha iso niliyoongeza kwa mkono"
+      ],
+      "controler": [
+        "hesabu upya alama za iso zangu kuona kama moja imeharibika"
+      ],
+      "store": [
+        "nionyeshe duka la iso, linux pekee"
+      ],
+      "telecharger_en_ligne": [
+        "pakua iso ile kutoka orodha ya mtandaoni, ipitishe kwenye kingavirusi kwanza"
+      ],
+      "disponibles": [
+        "kati ya iso kwenye folda yangu, zipi zimepitwa na wakati?"
+      ],
+      "surveilles": [
+        "orodhesha iso unazonisasishia"
+      ],
+      "tournee": [
+        "pitia sasa iso zote zinazofuatiliwa"
+      ],
+      "historique": [
+        "ni iso gani zilipakuliwa au kubadilishwa mwezi huu?"
+      ],
+      "envoyer_hydre": [
+        "mpe Hydra iso ya Ubuntu ili atengeneze mashine pepe"
+      ],
+      "verification_iso": [
+        "kagua iso zangu kila wiki mbili badala ya kila mwezi"
+      ],
+      "verifier_isos": [
+        "pitisha sasa iso zangu zote kwenye kingavirusi na alama"
+      ],
+      "veille_windows": [
+        "je, Microsoft imetoa Windows mpya? angalia"
+      ],
+      "windows_microsoft": [
+        "toleo la sasa la Windows kwa Microsoft ni lipi, na matoleo yake?"
+      ],
+      "reglage_windows": [
+        "kwa iso ya Windows chagua Pro ya Kiingereza na uniarifu tu"
       ]
     },
     "fjalar": {
@@ -1550,10 +1751,83 @@
       ],
       "mettre_a_jour": [
         "sasisha visakinishi vyote",
-        "angalia na upakue matoleo mapya ya programu"
+        "angalia na upakue matoleo mapya ya programu",
+        "leta sasa matoleo yote mapya ya programu zangu"
       ],
       "surveilles": [
         "ni visakinishi gani unavyonisasishia kwa sasa?"
+      ],
+      "etat": [
+        "programu unazonifuatilia ziko hali gani?"
+      ],
+      "dossier": [
+        "weka visakinishi kwenye folda ya nas badala ya diski"
+      ],
+      "ne_plus_suivre": [
+        "acha kufuatilia Firefox, acha kisakinishi kilipo"
+      ],
+      "verifier": [
+        "kuna matoleo mapya ya programu zangu? usipakue chochote"
+      ],
+      "annuler": [
+        "katiza upakuaji wa kisakinishi, nitaendelea baadaye"
+      ],
+      "programmer": [
+        "tafuta masasisho ya programu kila Jumatatu saa kumi na mbili na upakue mwenyewe"
+      ],
+      "garder": [
+        "hifadhi matoleo matatu ya kila kisakinishi"
+      ],
+      "resume": [
+        "nipe muhtasari wa kila siku wa programu saa kumi na mbili jioni"
+      ],
+      "debit": [
+        "usitumie zaidi ya MB 2 kwa sekunde kupakua programu"
+      ],
+      "ajouter_source": [
+        "fuatilia pia matoleo ya programu hii kwenye github"
+      ],
+      "retirer_source": [
+        "ondoa programu niliyoiongeza mwenyewe"
+      ],
+      "controler": [
+        "hakikisha hakuna kisakinishi kilichobadilishwa tangu kipakuliwe"
+      ],
+      "store": [
+        "onyesha orodha ya programu za windows, sehemu ya ofisi"
+      ],
+      "telecharger_en_ligne": [
+        "niletee programu hii kutoka orodha ya homebrew, ikague kwanza"
+      ],
+      "disponibles": [
+        "ni visakinishi vyangu vipi vina toleo jipya zaidi?"
+      ],
+      "tournee": [
+        "anzisha sasa hivi mzunguko wa programu zinazofuatiliwa"
+      ],
+      "historique": [
+        "ni programu gani zilisasishwa wiki iliyopita?"
+      ],
+      "bibliotheque_logiciels": [
+        "nionyeshe programu zote zilizo kwenye folda yangu"
+      ],
+      "fiche_logiciel": [
+        "nipe maelezo yote kuhusu kisakinishi cha programu za ofisi"
+      ],
+      "importer_logiciel": [
+        "ongeza kwenye maktaba kisakinishi nilicho nacho kwenye flash"
+      ],
+      "verification_logiciels": [
+        "kagua maktaba yangu ya programu kila wiki"
+      ],
+      "plan_verification_logiciels": [
+        "ukaguzi ujao wa programu ni lini?"
+      ],
+      "verifier_logiciels": [
+        "pitisha sasa visakinishi vyangu vyote kwenye kingavirusi"
+      ],
+      "comptes_rendus": [
+        "onyesha ripoti za ukaguzi wa mwisho wa programu"
       ]
     },
     "thjalfi": {
@@ -1840,7 +2114,14 @@
       ],
       "outils": [
         "seva hii ina zana gani?",
-        "onyesha zana za MCP"
+        "onyesha zana za MCP",
+        "naweza kufanya nini na seva ya MCP ya kalenda?"
+      ],
+      "retirer": [
+        "ondoa seva ya MCP ya hali ya hewa, siitumii tena"
+      ],
+      "appeler": [
+        "endesha mwenyewe zana ya kutafuta ya seva ya MCP ya maelezo"
       ]
     },
     "appareils": {
@@ -2062,7 +2343,17 @@
       ],
       "radio": [
         "ongeza kituo cha redio",
-        "redio mpya kutoka kiungo"
+        "redio mpya kutoka kiungo",
+        "ongeza redio ya mji wangu, hii ndiyo anwani ya mtiririko"
+      ],
+      "indexer": [
+        "nimenakili albamu, soma upya folda zangu za muziki"
+      ],
+      "dossier": [
+        "jumuisha pia nyimbo zilizo kwenye diski ya nje"
+      ],
+      "liste": [
+        "tengeneza orodha ya nyimbo zangu zote za jazz"
       ]
     },
     "frigg": {
@@ -2086,7 +2377,8 @@
       ],
       "rendez_vous": [
         "miadi mpya: Zawadi, Jumanne, saa nne asubuhi",
-        "weka miadi kesho"
+        "weka miadi kesho",
+        "niwekee miadi kwa fundi magari Ijumaa saa nane mchana na kikumbusho"
       ],
       "reserver": [
         null,
@@ -2097,6 +2389,18 @@
       "prestation": [
         "ongeza kupaka rangi nywele kwenye orodha ya huduma zangu",
         "huduma mpya kwenye orodha: kutengeneza kucha, dakika 45, euro 30"
+      ],
+      "confirmer": [
+        "kubali ombi la miadi la Bi Diallo"
+      ],
+      "annuler": [
+        "mteja wa kesho asubuhi hatakuja tena, ondoa miadi yake"
+      ],
+      "horaires": [
+        "ninapokea wateja Jumanne hadi Jumamosi saa tatu hadi saa kumi na moja"
+      ],
+      "page": [
+        "nipe kiungo ambacho wateja wangu hutumia kuweka miadi"
       ]
     },
     "kvasir": {
@@ -2360,7 +2664,32 @@
       ],
       "fermer_port": [
         "funga mlango 3389",
-        "kataza wanaoingia kwenye 21"
+        "kataza wanaoingia kwenye 21",
+        "hakuna kitu kinapaswa kuingia kupitia mlango 3389, ufunge"
+      ],
+      "allumer": [
+        "washa ukuta wa moto wa mashine hii"
+      ],
+      "eteindre": [
+        "zima ukuta wa moto, lazima nijaribu muunganisho"
+      ],
+      "fermer_box": [
+        "ondoa ufunguzi wa mlango ambao ruta iliufanya kwa konsoli ya michezo"
+      ],
+      "ports_directs": [
+        "programu zinajibu moja kwa moja kwenye milango ipi?"
+      ],
+      "port_direct": [
+        "ipe programu ya muziki mlango wake"
+      ],
+      "ouvrir_port_direct": [
+        "ruhusu kishikwambi kufungua ukurasa wa picha kupitia mlango wake"
+      ],
+      "fermer_port_direct": [
+        "mlango wa programu ya maelezo ufikike kutoka hapa tu"
+      ],
+      "retirer_port_direct": [
+        "programu ya hesabu ya bidhaa haihitaji tena mlango wake, uondoe"
       ]
     },
     "ivaldi": {
@@ -2456,6 +2785,15 @@
       "rapport": [
         "ripoti ya watoto",
         "mwanangu ameingia wapi?"
+      ],
+      "reprendre": [
+        "mapumziko yamekwisha, warudishie watoto intaneti"
+      ],
+      "profils": [
+        "onyesha wasifu wa watoto na vifaa vyao"
+      ],
+      "retirer": [
+        "mwanangu sasa ni mkubwa, futa wasifu wake wa udhibiti"
       ]
     },
     "leikvangr": {
@@ -2927,7 +3265,8 @@
       ],
       "tour": [
         "jifunze sasa",
-        "fanya mzunguko wa kujifunza"
+        "fanya mzunguko wa kujifunza",
+        "jifunze kidogo sasa kuhusu usichokijua bado"
       ],
       "confier": [
         "jifunze mapishi kwanza",
@@ -2935,7 +3274,56 @@
       ],
       "ouvrir_dossier": [
         "ruhusu folda ya hati",
-        "soma folda yangu ya vitabu"
+        "soma folda yangu ya vitabu",
+        "unaweza kusoma vitabu kwenye folda yangu ya maktaba"
+      ],
+      "retirer": [
+        "huna haja tena ya kujifunza kuhusu volkano, iondoe kwenye orodha"
+      ],
+      "interdire": [
+        "sitaki usome chochote kwenye jukwaa lile"
+      ],
+      "permettre": [
+        "unaweza kusoma tena folda ya mapishi"
+      ],
+      "allumer": [
+        "washa tena kujifunza kwako mwenyewe"
+      ],
+      "pause": [
+        "acha kujifunza kwa sasa, mtandao uko polepole"
+      ],
+      "reprendre": [
+        "sawa, unaweza kuendelea kujifunza"
+      ],
+      "regler": [
+        "jifunze usiku tu, kati ya saa saba na saa kumi na mbili"
+      ],
+      "fermer_dossier": [
+        "usisome tena folda yangu ya kodi"
+      ],
+      "effacer": [
+        "sahau ulichojifunza jana kwenye tovuti ile, kilikuwa si sahihi"
+      ],
+      "corriger": [
+        "ulikumbuka tarehe isiyo sahihi ya sherehe, ni tarehe 12 sio 21"
+      ],
+      "etat_site": [
+        "umemaliza kusoma tovuti ya halmashauri?"
+      ],
+      "pause_site": [
+        "simamisha kwa muda kusoma tovuti ya mapishi"
+      ],
+      "reprendre_site": [
+        "anza tena kusoma tovuti ya mapishi"
+      ],
+      "retirer_site": [
+        "ondoa blogu ile kwenye orodha yako na usahau ulichojifunza humo"
+      ],
+      "rythme_site": [
+        "usisome zaidi ya kurasa hamsini kwa siku kwenye tovuti hiyo"
+      ],
+      "ou_trouver": [
+        "ulisoma wapi kuwa bwawa la kuogelea hufungwa Agosti? nionyeshe ukurasa"
       ]
     },
     "pronoia": {

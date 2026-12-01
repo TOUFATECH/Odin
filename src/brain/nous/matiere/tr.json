@@ -123,6 +123,24 @@
       "creer": [
         "gece yarısı ışıkları kapatan bir script oluştur",
         "disklerdeki boş alanı kontrol eden yeni bir betik yap"
+      ],
+      "voir_script": [
+        "fotoğrafları yeniden adlandıran betiğim ne yapıyor, anlat"
+      ],
+      "supprimer": [
+        "dün yazdığım deneme betiğini sil, artık istemiyorum"
+      ],
+      "versions": [
+        "temizlik betiğimin eski sürümlerini göster"
+      ],
+      "revenir": [
+        "betiğim önceden daha iyi çalışıyordu, önceki sürüme dön"
+      ],
+      "proposer_amelioration": [
+        "arşivleme betiğimi hızlandırabilir misin bir bak"
+      ],
+      "appliquer_amelioration": [
+        "betiğin iyileştirilmiş hâli tamam, eskisinin yerine koy"
       ]
     },
     "eir": {
@@ -492,6 +510,27 @@
       "statistiques": [
         "tuzak istatistikleri",
         "bu ay kaç saldırı yakaladık?"
+      ],
+      "eteindre": [
+        "sahte ssh tuzağını kapat, çok gürültü yapıyor"
+      ],
+      "tout_allumer": [
+        "davetsiz misafirleri yakalamak için tüm tuzakları aç"
+      ],
+      "tout_eteindre": [
+        "sunucuda çalışırken bütün yemleri devre dışı bırak"
+      ],
+      "rejeu": [
+        "saldırganın oturumunu adım adım yeniden oynat"
+      ],
+      "graphe": [
+        "saldırganlar, ülkeler ve tuzaklar arasındaki bağlantıları ver"
+      ],
+      "resume_jour": [
+        "tuzaklar dünden beri ne yakaladı?"
+      ],
+      "reglages": [
+        "saldırganları bir hafta engelli tut, bana sadece akşam haber ver"
       ]
     },
     "argos": {
@@ -713,6 +752,39 @@
       "ouvrir": [
         "turistle konuşmamı çevir",
         "iki dilli konuşma çevirisini aç"
+      ],
+      "mots": [
+        "dikte ederken hangi özel kelimeleri yazmayı biliyorsun?"
+      ],
+      "retirer_mot": [
+        "dikte listemden «Zımbırtı» kelimesini çıkar"
+      ],
+      "apprendre": [
+        "dikteni düzelttim, değiştirdiğim kelimeleri öğren"
+      ],
+      "historique": [
+        "bu sabah ne dikte ettiğimi bul"
+      ],
+      "regler": [
+        "dikte ederken büyük harf kullan, geçmişi tutma"
+      ],
+      "dictee_gardees": [
+        "geçen haftaki toplantı dikte metnini sakladın mı?"
+      ],
+      "dictee_effacer": [
+        "kayıtlı tüm dikteleri sil, sıfırdan başlamak istiyorum"
+      ],
+      "conv_regler": [
+        "gelecek hafta Kore'ye gidiyorum, konuşma çevirisini ayarla"
+      ],
+      "conv_historique": [
+        "dün satıcıyla ne konuştuk, çevirisiyle?"
+      ],
+      "conv_effacer": [
+        "doktorla yapılan çevrilmiş konuşmayı sil"
+      ],
+      "conv_exporter": [
+        "ev sahibiyle konuşmayı metin dosyası olarak dışa aktar"
       ]
     },
     "svalinn": {
@@ -732,12 +804,34 @@
       ],
       "appareils": [
         "wifimde kimler var?",
-        "kablosuz ağdaki cihazların listesi"
+        "kablosuz ağdaki cihazların listesi",
+        "şu an modeme kaç cihaz bağlı?"
       ],
       "tester_debit": [
         "wifi hızını test et",
         "salonda hız ne kadar bak",
         "sağlayıcım parasını ödediğim hızı veriyor mu, kontrol et"
+      ],
+      "relier_box": [
+        "modemime bağlan ki yönetebilesin"
+      ],
+      "corriger": [
+        "wifi için bulduğun düzeltmeyi uygula"
+      ],
+      "tout_corriger": [
+        "modemdeki bütün sorunları tek seferde düzelt"
+      ],
+      "annuler": [
+        "modemdeki son değişiklik her şeyi bozdu, geri al"
+      ],
+      "qr_invites": [
+        "misafirlerim için wifi QR kodunu göster"
+      ],
+      "regler": [
+        "misafir wifi şifresini değiştir"
+      ],
+      "resume": [
+        "kısaca, modem ne durumda?"
       ]
     },
     "ymir": {
@@ -964,7 +1058,44 @@
       ],
       "plans": [
         "hangi yedekleme planları var?",
-        "yedekleme takvimlerini göster"
+        "yedekleme takvimlerini göster",
+        "tam olarak neyi, ne zaman yedekliyorum?"
+      ],
+      "commandes": [
+        "her yedeklemeden önce veritabanı servisini durdur"
+      ],
+      "machines": [
+        "sanal makinelerimi yedeklemeden önce anlık görüntü al"
+      ],
+      "instantanes": [
+        "fotoğraflarımın hangi tarihlerden kopyaları var?"
+      ],
+      "chercher": [
+        "budget.xlsx dosyam hangi yedekte hâlâ var?"
+      ],
+      "parcourir": [
+        "pazar günkü yedeği aç da içine bakayım"
+      ],
+      "telecharger": [
+        "yedekten sadece ağustos faturasını indir"
+      ],
+      "verifier": [
+        "yedeklerimin gerçekten okunabildiğinden emin ol"
+      ],
+      "purger": [
+        "çok eski kopyaları atıp yer aç"
+      ],
+      "agent_plan": [
+        "kızımın dizüstü bilgisayarı için otomatik yedek kur"
+      ],
+      "restaurer_pc": [
+        "salon bilgisayarına önceki günkü dosyalarını geri yükle"
+      ],
+      "image_plan": [
+        "resepsiyon bilgisayarının diskinin tam imajını her hafta al"
+      ],
+      "image_restaurer": [
+        "atölye bilgisayarının diski öldü, imajını yenisine yaz"
       ]
     },
     "brisingamen": {
@@ -994,7 +1125,8 @@
       ],
       "fuites": [
         "şifrelerim sızmış mı kontrol et",
-        "kayıtlı parolalarım veri ihlallerinde geçiyor mu?"
+        "kayıtlı parolalarım veri ihlallerinde geçiyor mu?",
+        "şifrelerimden biri bir sızıntıda çıktı mı?"
       ],
       "ajouter": [
         "modemin SIM kart PIN'ini kasaya koy: 7314"
@@ -1097,7 +1229,8 @@
         "Engelleme listeleri eskidi, en son sürümlerini indir"
       ],
       "historique": [
-        "Geçen ay ağda neler oldu?"
+        "Geçen ay ağda neler oldu?",
+        "geçen ay ağda neler oldu?"
       ],
       "dhcp_chercher": [
         "Ağımda IP adreslerini zaten dağıtan başka bir şey var mı, modem gibi?"
@@ -1515,7 +1648,8 @@
       ],
       "catalogue": [
         "hangi imajlar indirilebilir?",
-        "ISO kataloğunu göster"
+        "ISO kataloğunu göster",
+        "resmi sitelerden hangi iso'ları getirebiliyorsun?"
       ],
       "telecharger": [
         "Fedora iso'sunu indir",
@@ -1523,10 +1657,77 @@
       ],
       "mettre_a_jour": [
         "tüm imajları güncelle",
-        "ISO'ların yeni sürümlerini al"
+        "ISO'ların yeni sürümlerini al",
+        "bütün yeni iso'ları hemen indir"
       ],
       "dossier": [
         "kurulum disk imajlarını ikinci sabit diskte tut"
+      ],
+      "etat": [
+        "takip ettiğim iso imajları ne durumda?"
+      ],
+      "ne_plus_suivre": [
+        "Fedora iso'sunu takip etmeyi bırak ama dosyayı tut"
+      ],
+      "annuler": [
+        "süren iso indirmesini durdur, bağlantı sürünüyor"
+      ],
+      "programmer": [
+        "yeni iso'ları cumartesi gecesi saat 3'te kontrol et"
+      ],
+      "garder": [
+        "her iso'nun sadece son sürümünü tut"
+      ],
+      "resume": [
+        "iso özetini her akşam saat 20'de gönder"
+      ],
+      "debit": [
+        "iso indirmelerini 5 MB/sn ile sınırla"
+      ],
+      "ajouter_source": [
+        "bu projenin github deposundaki iso'yu da takip et"
+      ],
+      "retirer_source": [
+        "elle eklediğim iso'yu listeden çıkar"
+      ],
+      "controler": [
+        "iso'larımın sağlama toplamlarını yeniden hesapla, bozuk var mı"
+      ],
+      "store": [
+        "iso mağazasını göster, sadece linux"
+      ],
+      "telecharger_en_ligne": [
+        "çevrimiçi dizindeki o iso'yu indir, önce virüs taraması yap"
+      ],
+      "disponibles": [
+        "klasörümdeki iso'lardan hangileri eskimiş?"
+      ],
+      "surveilles": [
+        "benim için güncel tuttuğun iso'ları listele"
+      ],
+      "tournee": [
+        "şimdi izlenen bütün iso'ları bir tur kontrol et"
+      ],
+      "historique": [
+        "bu ay hangi iso'lar indirildi ya da değiştirildi?"
+      ],
+      "envoyer_hydre": [
+        "sanal makine kurmak için Ubuntu iso'sunu Hidra'ya ver"
+      ],
+      "verification_iso": [
+        "iso'larımı ayda bir yerine iki haftada bir kontrol et"
+      ],
+      "verifier_isos": [
+        "bütün iso'larımı şimdi antivirüs ve sağlama toplamından geçir"
+      ],
+      "veille_windows": [
+        "Microsoft yeni bir Windows çıkardı mı? bak"
+      ],
+      "windows_microsoft": [
+        "Microsoft'taki güncel Windows sürümü ve sürümleri ne?"
+      ],
+      "reglage_windows": [
+        "Windows iso'su için İngilizce Pro sürümü seç, sadece bana haber ver"
       ]
     },
     "fjalar": {
@@ -1550,10 +1751,83 @@
       ],
       "mettre_a_jour": [
         "bütün kurulum dosyalarını güncelle",
-        "programların yeni sürümlerine bak ve indir"
+        "programların yeni sürümlerine bak ve indir",
+        "programlarımın bütün yeni sürümlerini şimdi indir"
       ],
       "surveilles": [
         "şu an benim için hangi kurulum dosyalarını güncel tutuyorsun?"
+      ],
+      "etat": [
+        "benim için izlediğin programlar ne durumda?"
+      ],
+      "dossier": [
+        "kurulum dosyalarını disk yerine nas paylaşımına koy"
+      ],
+      "ne_plus_suivre": [
+        "Firefox'u izlemeyi bırak, kurulum dosyası yerinde kalsın"
+      ],
+      "verifier": [
+        "programlarımın daha yeni sürümleri var mı? hiçbir şey indirme"
+      ],
+      "annuler": [
+        "kurulum dosyasının indirilmesini kes, sonra devam ederim"
+      ],
+      "programmer": [
+        "her pazartesi saat 6'da program güncellemelerine bak, kendin indir"
+      ],
+      "garder": [
+        "her kurulum dosyasının üç sürümünü tut"
+      ],
+      "resume": [
+        "her gün saat 18'de program özeti ver"
+      ],
+      "debit": [
+        "program indirmek için 2 MB/sn'den fazla kullanma"
+      ],
+      "ajouter_source": [
+        "bu programın github sürümlerini de takip et"
+      ],
+      "retirer_source": [
+        "kendi eklediğim programı kaldır"
+      ],
+      "controler": [
+        "hiçbir kurulum dosyasının indirildikten sonra değişmediğini kontrol et"
+      ],
+      "store": [
+        "windows için program kataloğunu göster, ofis bölümü"
+      ],
+      "telecharger_en_ligne": [
+        "bu programı homebrew dizininden indir, önce kontrol et"
+      ],
+      "disponibles": [
+        "kurulum dosyalarımdan hangilerinin daha yeni sürümü var?"
+      ],
+      "tournee": [
+        "izlenen programların turunu hemen başlat"
+      ],
+      "historique": [
+        "geçen hafta hangi programlar güncellendi?"
+      ],
+      "bibliotheque_logiciels": [
+        "klasörümde duran bütün programları göster"
+      ],
+      "fiche_logiciel": [
+        "ofis paketinin kurulum dosyasıyla ilgili tüm ayrıntıları ver"
+      ],
+      "importer_logiciel": [
+        "usb bellekteki kurulum dosyasını kütüphaneme ekle"
+      ],
+      "verification_logiciels": [
+        "program kütüphanemi her hafta kontrol et"
+      ],
+      "plan_verification_logiciels": [
+        "bir sonraki program kontrolü ne zaman?"
+      ],
+      "verifier_logiciels": [
+        "bütün kurulum dosyalarımı şimdi virüs taramasından geçir"
+      ],
+      "comptes_rendus": [
+        "son program kontrollerinin raporlarını göster"
       ]
     },
     "thjalfi": {
@@ -1840,7 +2114,14 @@
       ],
       "outils": [
         "bu sunucunun araçları neler?",
-        "MCP araçlarını göster"
+        "MCP araçlarını göster",
+        "takvim MCP sunucusuyla ne yapabilirim?"
+      ],
+      "retirer": [
+        "hava durumu MCP sunucusunu çıkar, artık kullanmıyorum"
+      ],
+      "appeler": [
+        "notlar MCP sunucusunun arama aracını kendin çalıştır"
       ]
     },
     "appareils": {
@@ -2062,7 +2343,17 @@
       ],
       "radio": [
         "radyo istasyonu ekle",
-        "linkten yeni radyo ekle"
+        "linkten yeni radyo ekle",
+        "şehrimin radyosunu ekle, yayın adresi bu"
+      ],
+      "indexer": [
+        "birkaç albüm kopyaladım, müzik klasörlerimi yeniden tara"
+      ],
+      "dossier": [
+        "harici diskteki şarkıları da müziğe kat"
+      ],
+      "liste": [
+        "bütün caz parçalarımdan bir liste yap"
       ]
     },
     "frigg": {
@@ -2086,7 +2377,8 @@
       ],
       "rendez_vous": [
         "yeni randevu: Selin, salı, sabah 10",
-        "yarına randevu yaz"
+        "yarına randevu yaz",
+        "cuma saat 14'te tamirciye randevu koy, hatırlatıcıyla"
       ],
       "reserver": [
         null,
@@ -2097,6 +2389,18 @@
       "prestation": [
         "boyamayı hizmetler listeme ekle",
         "hizmet listesine yenisi: manikür, 45 dakika, 30 euro"
+      ],
+      "confirmer": [
+        "Bayan Diallo'nun randevu talebini onayla"
+      ],
+      "annuler": [
+        "yarın sabahki müşteri gelmiyor, randevusunu kaldır"
+      ],
+      "horaires": [
+        "salıdan cumartesiye 9 ile 17 arası müşteri kabul ediyorum"
+      ],
+      "page": [
+        "müşterilerimin randevu aldığı bağlantıyı ver"
       ]
     },
     "kvasir": {
@@ -2360,7 +2664,32 @@
       ],
       "fermer_port": [
         "3389 portunu kapat",
-        "21'e gelenleri yasakla"
+        "21'e gelenleri yasakla",
+        "3389 portundan artık hiçbir şey girmesin, kapat"
+      ],
+      "allumer": [
+        "bu makinenin güvenlik duvarını aç"
+      ],
+      "eteindre": [
+        "güvenlik duvarını kapat, bir bağlantıyı denemem lazım"
+      ],
+      "fermer_box": [
+        "modemin oyun konsolu için açtığı portu kaldır"
+      ],
+      "ports_directs": [
+        "uygulamalar doğrudan hangi portlarda yanıt veriyor?"
+      ],
+      "port_direct": [
+        "müzik uygulamasına kendi portunu ver"
+      ],
+      "ouvrir_port_direct": [
+        "tabletin fotoğraf sayfasını kendi portundan açmasına izin ver"
+      ],
+      "fermer_port_direct": [
+        "not uygulamasının portuna sadece buradan erişilsin"
+      ],
+      "retirer_port_direct": [
+        "stok uygulamasının artık kendi portuna ihtiyacı yok, kaldır"
       ]
     },
     "ivaldi": {
@@ -2456,6 +2785,15 @@
       "rapport": [
         null,
         "oğlum nerelere girmiş?"
+      ],
+      "reprendre": [
+        "mola bitti, çocuklara interneti geri ver"
+      ],
+      "profils": [
+        "çocukların profillerini ve cihazlarını göster"
+      ],
+      "retirer": [
+        "oğlum artık büyüdü, kontrol profilini sil"
       ]
     },
     "leikvangr": {
@@ -2927,7 +3265,8 @@
       ],
       "tour": [
         "şimdi öğren",
-        "bir öğrenme turu yap"
+        "bir öğrenme turu yap",
+        "şimdi biraz henüz bilmediğin şeyleri öğren"
       ],
       "confier": [
         "önce yemek tariflerini öğren",
@@ -2935,7 +3274,56 @@
       ],
       "ouvrir_dossier": [
         "belgeler klasörüne erişim ver",
-        "kitap klasörümü oku"
+        "kitap klasörümü oku",
+        "kütüphane klasörümdeki kitapları okuyabilirsin"
+      ],
+      "retirer": [
+        "volkanları öğrenmene gerek kalmadı, listenden çıkar"
+      ],
+      "interdire": [
+        "o forumdan hiçbir şey okumanı istemiyorum"
+      ],
+      "permettre": [
+        "tarifler klasörünü yeniden okuyabilirsin"
+      ],
+      "allumer": [
+        "kendi kendine öğrenmeyi yeniden aç"
+      ],
+      "pause": [
+        "şimdilik öğrenmeyi durdur, bağlantı yavaş"
+      ],
+      "reprendre": [
+        "tamam, öğrenmeye devam edebilirsin"
+      ],
+      "regler": [
+        "sadece gece öğren, saat 1 ile 6 arası"
+      ],
+      "fermer_dossier": [
+        "vergi klasörümü artık okuma"
+      ],
+      "effacer": [
+        "dün o siteden öğrendiklerini unut, yanlıştı"
+      ],
+      "corriger": [
+        "parti için yanlış tarihi aklında tutmuşsun, 21 değil 12"
+      ],
+      "etat_site": [
+        "belediyenin sitesini okumayı bitirdin mi?"
+      ],
+      "pause_site": [
+        "yemek sitesini okumaya bir süre ara ver"
+      ],
+      "reprendre_site": [
+        "yemek sitesini okumaya yeniden başla"
+      ],
+      "retirer_site": [
+        "o blogu okuma listenden çıkar, orada öğrendiklerini unut"
+      ],
+      "rythme_site": [
+        "o sitede günde elli sayfadan fazla okuma"
+      ],
+      "ou_trouver": [
+        "havuzun ağustosta kapandığını nerede gördün? sayfayı göster"
       ]
     },
     "pronoia": {

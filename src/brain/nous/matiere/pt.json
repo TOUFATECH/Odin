@@ -123,6 +123,24 @@
       "mes_scripts": [
         "quais scripts eu tenho salvos?",
         "lista meus scripts com as datas"
+      ],
+      "voir_script": [
+        "me explica o que faz o meu script de renomear fotos"
+      ],
+      "supprimer": [
+        "apaga aquele script de teste de ontem, não quero mais"
+      ],
+      "versions": [
+        "mostra as versões antigas do meu script de limpeza"
+      ],
+      "revenir": [
+        "meu script funcionava melhor antes, volta para a versão anterior"
+      ],
+      "proposer_amelioration": [
+        "vê se consegue deixar meu script de arquivamento mais rápido"
+      ],
+      "appliquer_amelioration": [
+        "sua versão melhorada do script está boa, coloca no lugar"
       ]
     },
     "eir": {
@@ -495,6 +513,27 @@
       "statistiques": [
         "quais senhas os atacantes testaram?",
         "estatísticas das armadilhas por país"
+      ],
+      "eteindre": [
+        "desliga a armadilha ssh falsa, está barulhenta demais"
+      ],
+      "tout_allumer": [
+        "liga todas as iscas para pegar invasores"
+      ],
+      "tout_eteindre": [
+        "desativa todas as iscas enquanto mexo no servidor"
+      ],
+      "rejeu": [
+        "reproduz a sessão do invasor passo a passo"
+      ],
+      "graphe": [
+        "me dá as ligações entre atacantes, países e armadilhas"
+      ],
+      "resume_jour": [
+        "o que as armadilhas pegaram desde ontem?"
+      ],
+      "reglages": [
+        "deixa os atacantes banidos por uma semana e só me avisa à noite"
       ]
     },
     "argos": {
@@ -710,6 +749,39 @@
       "ouvrir": [
         "traduz a conversa com minha sogra que fala inglês",
         "abre uma conversa traduzida entre português e japonês"
+      ],
+      "mots": [
+        "quais palavras especiais você sabe escrever quando eu dito?"
+      ],
+      "retirer_mot": [
+        "tira a palavra «Treco» da minha lista de ditado"
+      ],
+      "apprendre": [
+        "corrigi seu ditado, aprende as palavras que mudei"
+      ],
+      "historique": [
+        "acha o que eu ditei hoje de manhã"
+      ],
+      "regler": [
+        "quando eu ditar, coloca maiúsculas e não guarda histórico"
+      ],
+      "dictee_gardees": [
+        "você guardou o ditado da semana passada sobre a reunião?"
+      ],
+      "dictee_effacer": [
+        "apaga todos os ditados guardados, quero começar do zero"
+      ],
+      "conv_regler": [
+        "vou para a Coreia semana que vem, ajusta a tradução das conversas"
+      ],
+      "conv_historique": [
+        "o que eu e o vendedor dissemos ontem, traduzido?"
+      ],
+      "conv_effacer": [
+        "apaga a conversa traduzida com o médico"
+      ],
+      "conv_exporter": [
+        "exporta a conversa com o senhorio num arquivo de texto"
       ]
     },
     "svalinn": {
@@ -735,6 +807,32 @@
         "faz um teste de velocidade",
         "quantos mega tão chegando de verdade?",
         "vê se a minha operadora entrega a velocidade que eu pago"
+      ],
+      "relier_box": [
+        "liga o meu roteador para você poder gerenciar"
+      ],
+      "corriger": [
+        "aplica a correção que você achou para o wifi"
+      ],
+      "tout_corriger": [
+        "resolve de uma vez todos os problemas do roteador"
+      ],
+      "annuler": [
+        "a última mudança no roteador quebrou tudo, desfaz"
+      ],
+      "qr_invites": [
+        "mostra o QR code do wifi para minhas visitas"
+      ],
+      "appareils": [
+        null,
+        null,
+        "quantos aparelhos estão ligados no roteador agora?"
+      ],
+      "regler": [
+        "muda a senha do wifi de visitas"
+      ],
+      "resume": [
+        "resumindo, como está o roteador?"
       ]
     },
     "ymir": {
@@ -960,6 +1058,47 @@
       "restaurer": [
         "restaura a pasta Notas Fiscais do backup de terça",
         "recupera meus documentos do backup de ontem"
+      ],
+      "plans": [
+        null,
+        null,
+        "o que exatamente estou fazendo backup, e quando?"
+      ],
+      "commandes": [
+        "antes de cada backup, para o serviço do banco de dados"
+      ],
+      "machines": [
+        "tira um snapshot das minhas máquinas virtuais antes do backup"
+      ],
+      "instantanes": [
+        "de quais datas tenho cópias das minhas fotos?"
+      ],
+      "chercher": [
+        "em qual backup ainda está meu arquivo orcamento.xlsx?"
+      ],
+      "parcourir": [
+        "abre o backup de domingo pra eu dar uma olhada"
+      ],
+      "telecharger": [
+        "pega só a fatura de agosto do backup pra mim"
+      ],
+      "verifier": [
+        "confere se meus backups dá pra ler de verdade"
+      ],
+      "purger": [
+        "libera espaço jogando fora as cópias muito antigas"
+      ],
+      "agent_plan": [
+        "configura o backup automático do notebook da minha filha"
+      ],
+      "restaurer_pc": [
+        "devolve pro pc da sala os arquivos de anteontem"
+      ],
+      "image_plan": [
+        null
+      ],
+      "image_restaurer": [
+        "o disco do pc da oficina morreu, grava a imagem dele no novo"
       ]
     },
     "brisingamen": {
@@ -987,6 +1126,11 @@
       ],
       "ajouter": [
         "põe no cofre o PIN do chip do roteador: 7314"
+      ],
+      "fuites": [
+        null,
+        null,
+        "alguma senha minha apareceu num vazamento?"
       ]
     },
     "gjoll": {
@@ -1081,7 +1225,8 @@
         "As listas de bloqueio estão desatualizadas, baixa as versões mais recentes"
       ],
       "historique": [
-        "O que aconteceu na rede no mês passado?"
+        "O que aconteceu na rede no mês passado?",
+        "o que aconteceu na rede no mês passado?"
       ],
       "dhcp_chercher": [
         "Tem mais alguma coisa distribuindo endereços IP na minha rede, tipo o roteador?"
@@ -1511,6 +1656,82 @@
       ],
       "dossier": [
         "as imagens de instalação, deixa no segundo HD"
+      ],
+      "etat": [
+        "como estão as minhas imagens iso acompanhadas?"
+      ],
+      "catalogue": [
+        null,
+        null,
+        "quais isos você sabe buscar nos sites oficiais?"
+      ],
+      "ne_plus_suivre": [
+        "para de acompanhar a iso do Fedora, mas mantém o arquivo"
+      ],
+      "mettre_a_jour": [
+        null,
+        null,
+        "baixa agora todas as isos novas"
+      ],
+      "annuler": [
+        "para o download da iso que está rolando, a conexão está lenta"
+      ],
+      "programmer": [
+        "procura isos novas aos sábados às 3 da manhã"
+      ],
+      "garder": [
+        "guarda só a versão mais recente de cada iso"
+      ],
+      "resume": [
+        "me manda o resumo das isos toda noite às 20h"
+      ],
+      "debit": [
+        "limita os downloads de iso a 5 MB/s"
+      ],
+      "ajouter_source": [
+        "acompanha também a iso publicada no repositório github desse projeto"
+      ],
+      "retirer_source": [
+        "tira da lista a iso que eu adicionei na mão"
+      ],
+      "controler": [
+        "recalcula os checksums das minhas isos pra ver se alguma está corrompida"
+      ],
+      "store": [
+        "me mostra a loja de isos, só linux"
+      ],
+      "telecharger_en_ligne": [
+        "baixa aquela iso do índice online, passa no antivírus antes"
+      ],
+      "disponibles": [
+        "das isos na minha pasta, quais estão desatualizadas?"
+      ],
+      "surveilles": [
+        "lista as isos que você mantém atualizadas pra mim"
+      ],
+      "tournee": [
+        "faz agora uma ronda em todas as isos vigiadas"
+      ],
+      "historique": [
+        "quais isos foram baixadas ou substituídas este mês?"
+      ],
+      "envoyer_hydre": [
+        "manda a iso do Ubuntu pra Hidra criar uma máquina virtual"
+      ],
+      "verification_iso": [
+        "verifica minhas isos a cada quinze dias em vez de todo mês"
+      ],
+      "verifier_isos": [
+        "passa agora todas as minhas isos no antivírus e no checksum"
+      ],
+      "veille_windows": [
+        "a Microsoft lançou um Windows novo? dá uma olhada"
+      ],
+      "windows_microsoft": [
+        "qual é a versão atual do Windows na Microsoft e as edições?"
+      ],
+      "reglage_windows": [
+        "pra iso do Windows, edição Pro em inglês e só me avisa"
       ]
     },
     "fjalar": {
@@ -1538,6 +1759,83 @@
       ],
       "surveilles": [
         "quais instaladores você está mantendo atualizados pra mim agora?"
+      ],
+      "etat": [
+        "como estão os programas que você acompanha pra mim?"
+      ],
+      "dossier": [
+        "guarda os instaladores no compartilhamento do nas em vez do disco"
+      ],
+      "ne_plus_suivre": [
+        "para de acompanhar o Firefox, deixa o instalador onde está"
+      ],
+      "verifier": [
+        "tem versões mais novas dos meus programas? não baixa nada"
+      ],
+      "mettre_a_jour": [
+        null,
+        null,
+        "baixa agora todas as versões novas dos meus programas"
+      ],
+      "annuler": [
+        "interrompe o download do instalador, continuo depois"
+      ],
+      "programmer": [
+        "procura atualizações dos programas toda segunda às 6 e baixa sozinho"
+      ],
+      "garder": [
+        "guarda três versões de cada instalador"
+      ],
+      "resume": [
+        "me faz um resumo diário dos programas às 18h"
+      ],
+      "debit": [
+        "não usa mais que 2 MB/s pra baixar programas"
+      ],
+      "ajouter_source": [
+        "acompanha também os lançamentos desse programa no github"
+      ],
+      "retirer_source": [
+        "tira o programa que eu mesmo adicionei"
+      ],
+      "controler": [
+        "confere se nenhum instalador foi alterado depois de baixado"
+      ],
+      "store": [
+        "mostra o catálogo de programas pra windows, seção escritório"
+      ],
+      "telecharger_en_ligne": [
+        "pega esse programa do índice do homebrew, verifica antes"
+      ],
+      "disponibles": [
+        "dos meus instaladores, quais têm versão mais nova?"
+      ],
+      "tournee": [
+        "roda agora a ronda dos programas acompanhados"
+      ],
+      "historique": [
+        "quais programas foram atualizados semana passada?"
+      ],
+      "bibliotheque_logiciels": [
+        "me mostra todos os programas guardados na minha pasta"
+      ],
+      "fiche_logiciel": [
+        "me dá todos os detalhes do instalador da suíte de escritório"
+      ],
+      "importer_logiciel": [
+        "adiciona na biblioteca o instalador que tenho no pendrive"
+      ],
+      "verification_logiciels": [
+        "verifica minha biblioteca de programas toda semana"
+      ],
+      "plan_verification_logiciels": [
+        "quando está marcada a próxima verificação dos programas?"
+      ],
+      "verifier_logiciels": [
+        "passa agora todos os meus instaladores no antivírus"
+      ],
+      "comptes_rendus": [
+        "mostra os relatórios das últimas verificações de programas"
       ]
     },
     "thjalfi": {
@@ -1825,6 +2123,17 @@
       "reconnecter": [
         "reconecta o servidor MCP de notas",
         "reinicia esse servidor e relê as ferramentas"
+      ],
+      "retirer": [
+        "desliga o servidor MCP do clima, não uso mais"
+      ],
+      "outils": [
+        null,
+        null,
+        "o que dá pra fazer com o servidor MCP do calendário?"
+      ],
+      "appeler": [
+        "chama você mesmo a ferramenta de busca do servidor MCP de notas"
       ]
     },
     "appareils": {
@@ -2047,6 +2356,20 @@
       "stop": [
         "para a música",
         "desliga o rádio"
+      ],
+      "indexer": [
+        "copiei uns álbuns, relê minhas pastas de música"
+      ],
+      "dossier": [
+        "inclui também as músicas do disco externo"
+      ],
+      "liste": [
+        "monta uma lista com todas as minhas músicas de jazz"
+      ],
+      "radio": [
+        null,
+        null,
+        "adiciona a rádio da minha cidade, o endereço do stream é este"
       ]
     },
     "frigg": {
@@ -2077,6 +2400,23 @@
       "prestation": [
         "adiciona coloração à minha lista de serviços",
         "novo serviço no catálogo: manicure, 45 minutos, 30 euros"
+      ],
+      "confirmer": [
+        "aceita o pedido de horário da senhora Diallo"
+      ],
+      "annuler": [
+        "a cliente de amanhã de manhã não vem mais, tira o horário dela"
+      ],
+      "horaires": [
+        "atendo de terça a sábado das 9h às 17h"
+      ],
+      "page": [
+        "me passa o link que meus clientes usam pra marcar"
+      ],
+      "rendez_vous": [
+        null,
+        null,
+        "marca pra mim a oficina sexta às 14h com lembrete"
       ]
     },
     "kvasir": {
@@ -2336,6 +2676,35 @@
       "box": [
         "que portas o UPnP abriu no roteador?",
         "portas abertas no modem"
+      ],
+      "fermer_port": [
+        null,
+        null,
+        "nada mais deve entrar pela porta 3389, fecha ela"
+      ],
+      "allumer": [
+        "liga o firewall desta máquina"
+      ],
+      "eteindre": [
+        "desliga o firewall, preciso testar uma conexão"
+      ],
+      "fermer_box": [
+        "tira a abertura de porta que o roteador fez pro videogame"
+      ],
+      "ports_directs": [
+        "em quais portas os apps respondem direto?"
+      ],
+      "port_direct": [
+        "dá uma porta própria pro app de música"
+      ],
+      "ouvrir_port_direct": [
+        "deixa o tablet abrir a página de fotos pela porta dela"
+      ],
+      "fermer_port_direct": [
+        "a porta do app de notas só deve abrir daqui"
+      ],
+      "retirer_port_direct": [
+        "o app de estoque não precisa mais da porta dele, tira"
       ]
     },
     "ivaldi": {
@@ -2433,6 +2802,15 @@
       "rapport": [
         "relatório de navegação do meu filho",
         "o que foi bloqueado essa semana no tablet?"
+      ],
+      "reprendre": [
+        "acabou a pausa, devolve a internet pras crianças"
+      ],
+      "profils": [
+        "mostra os perfis das crianças e os aparelhos delas"
+      ],
+      "retirer": [
+        "meu filho já está grande, apaga o perfil de controle dele"
       ]
     },
     "leikvangr": {
@@ -2917,6 +3295,64 @@
       "absorber": [
         "lê inteiro o site example.org",
         "absorve esse site"
+      ],
+      "tour": [
+        null,
+        null,
+        "vai aprender um pouco agora sobre o que você ainda não sabe"
+      ],
+      "retirer": [
+        "não precisa mais aprender sobre vulcões, tira da sua lista"
+      ],
+      "interdire": [
+        "não quero que você leia nada daquele fórum"
+      ],
+      "permettre": [
+        "pode ler de novo a pasta de receitas"
+      ],
+      "allumer": [
+        "religa o seu aprendizado sozinho"
+      ],
+      "pause": [
+        "para de aprender por enquanto, a conexão está lenta"
+      ],
+      "reprendre": [
+        "beleza, pode voltar a aprender"
+      ],
+      "regler": [
+        "só aprende de noite, entre 1h e 6h"
+      ],
+      "ouvrir_dossier": [
+        null,
+        null,
+        "pode ler os livros da minha pasta biblioteca"
+      ],
+      "fermer_dossier": [
+        "não lê mais a minha pasta de impostos"
+      ],
+      "effacer": [
+        "esquece o que aprendeu ontem naquele site, estava errado"
+      ],
+      "corriger": [
+        "você guardou a data errada da festa, é dia 12 e não 21"
+      ],
+      "etat_site": [
+        "já terminou de ler o site da prefeitura?"
+      ],
+      "pause_site": [
+        "dá uma pausa na leitura do site de culinária"
+      ],
+      "reprendre_site": [
+        "volta a ler o site de culinária"
+      ],
+      "retirer_site": [
+        "tira esse blog da sua lista e esquece o que aprendeu lá"
+      ],
+      "rythme_site": [
+        "não lê mais de cinquenta páginas por dia nesse site"
+      ],
+      "ou_trouver": [
+        "onde você leu que a piscina fecha em agosto? mostra a página"
       ]
     },
     "pronoia": {
