@@ -508,22 +508,28 @@ Hygie a son écran : toute la machine d'un coup d'œil.
 - La page se relit toutes les 5 secondes tant qu'elle est visible ; « Pause » l'arrête.
 - **Les courbes** sur 1 heure, 24 heures, 7 jours, 30 jours et 1 an : l'heure en bas, aucun trait à travers un moment où Odin était éteint. **Les seuils** de chaque mesure sont affichés à côté.
 - Les mots de passe et les jetons écrits dans une ligne de commande sont masqués partout, même séparés par une espace.
-- Sous Windows, Odin lit le processeur et la mémoire ; le reste est dit « non lu », sans aucun chiffre.
+- **Sous Windows**, Odin lit le processeur, la mémoire, la place et le débit des disques, le réseau et les processus, avec les outils de Windows, sans rien installer. Un débit se mesure entre deux lectures : au premier passage il est dit « mesure en cours », jamais zéro. Les températures, la charge et le compte de chaque processus sont dits « non lus », sans aucun chiffre. « Arrêter » y marche aussi, sans forcer, avec le même accord : seulement un processus de la dernière lecture d'Odin, jamais Odin lui-même ni le cœur de Windows.
+- **Plusieurs machines suivies** : dans « Postes suivis », « Suivre ce poste » (pour toi seul). Odin relit alors ce poste toutes les 5 minutes par SSH, sans rien y installer ; ses courbes et ses alertes sont gardées (disque plein, mémoire saturée, poste qui ne répond plus). Choisis-le dans « Sur quel poste ? » pour voir ses mesures. Un poste qui ne répond pas est dit « pas joignable depuis… » : jamais d'anciens chiffres présentés comme neufs. « Ne plus suivre » l'arrête.
+- **Administrer la machine** : une carte renvoie vers Satellites et Chroniques (services, journaux, comptes, terminal), quand ces applis sont actives et que tu y as droit.
+- Pas de raccourcis clavier : tout se fait aux boutons.
 
-Pas encore : les conteneurs dans Hygie, plusieurs machines suivies en continu, les disques et le réseau sous Windows. La partie Linux n'a été essayée que sur des données simulées.
+Pas encore : les conteneurs dans Hygie ; le réseau et le débit des disques des postes suivis ; les températures, la charge et le compte de chaque processus sous Windows. La partie Linux n'a été essayée que sur des données simulées, et les postes suivis contre un faux poste, jamais sur une vraie machine distante.
 
 ## Cyclope : les caméras
 
-Cyclope a sa page, pour toi seul, en trois onglets.
+Cyclope a sa page, pour toi seul, en quatre onglets.
 
 - **Direct** : la grille de tes caméras, l'image relue toutes les 5 secondes, une caméra en grand, « Photo », « Clip 30 s », « Régler ».
-- **Événements** : la ligne du temps des mouvements, avec des filtres (caméra, zone, jour, non vus), les 24 heures en barres, « Vu » et « Tout marquer vu ».
+- **Événements** : la ligne du temps des mouvements, avec des filtres (caméra, zone, jour, non vus, et la sorte : personne, animal, véhicule — « pas encore », chaque événement est aujourd'hui un « mouvement », non reconnu), les 24 heures en barres, « Vu » et « Tout marquer vu ». « Lire » joue le clip d'un mouvement dans la page.
+- **L'enregistrement en continu** (dans « Événements ») : la frise des 24 heures d'une caméra, ce qui est enregistré et les trous, et « Lire » pour chaque plage. Il s'allume par caméra dans « Réglages », à part de la détection : le continu enregistre même détection éteinte. Gardé 7 jours (réglable), 20 Go au plus (réglable) : au-delà, les morceaux les plus anciens partent d'abord, et Cyclope le dit.
+- **Reconnaissance** : ce qui bouge (personne, animal, véhicule), les visages des personnes que tu enrôles toi-même, avec leur accord, et les plaques. Ces écrans disent « pas encore » : le modèle de vision d'Odin n'existe pas encore, aucune image n'est prise, rien n'est inventé. La liste des plaques que tu connais se tient déjà.
 - **Réglages** : les zones et les masques, dessinés sur la vraie image à la souris, au doigt ou au clavier ; la détection ; la durée de garde (1 à 365 jours) ; « Ajouter une caméra » en trois étapes.
 - Un mouvement hors de tes zones ne compte pas ; un masque ne compte jamais ; l'alerte nomme la zone.
-- Les événements sont gardés chiffrés. L'adresse d'une caméra et ses identifiants ne sont jamais affichés.
+- Les événements, l'enregistrement en continu et les clips de mouvement sont gardés chiffrés (les anciens clips, encore en clair, se lisent puis sont chiffrés). L'adresse d'une caméra et ses identifiants ne sont jamais affichés, ni passés à un programme par sa ligne de commande.
+- Lire une vidéo dans la page est réservé à toi : ta session, pas celle d'une autre personne de la maison, ni une tablette, ni une clé d'accès, ni une automatisation.
 - Une horloge déréglée n'efface rien : le ménage attend 24 heures d'heure cohérente.
 
-Une tablette ne reçoit rien de plus qu'avant. Pas encore : reconnaître des objets, des visages ou des plaques ; l'enregistrement en continu ; lire un clip dans la page ; trouver seules les caméras du réseau. Rien n'a été essayé sur une vraie caméra.
+Une tablette ne reçoit rien de plus qu'avant. Pas encore : reconnaître pour de vrai ce qui bouge, des visages ou des plaques (il faut le modèle de vision d'Odin, un chantier à part) ; chiffrer les photos d'alerte ; trouver seules les caméras du réseau ; le direct sans délai. Rien n'a été essayé sur une vraie caméra : tout l'est sur une vidéo fabriquée.
 
 ## La page d'une appli
 

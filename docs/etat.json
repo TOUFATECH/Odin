@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). À suivre : la suite d'Hygie (les disques, le réseau et les processus sous Windows, plusieurs machines suivies) et de Cyclope (l'enregistrement en continu, lire un clip dans la page), d'après tes réponses du 01/12, puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). En cours : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés) et un petit lot de Hygie (le réseau des postes suivis ; les températures sous Windows), puis les autres applis. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1802,7 +1802,7 @@
       "nom": "Le même en-tête au même endroit dans toutes les applis",
       "etat": "fait",
       "famille": "Applis",
-      "resume": "Sur la page de chaque appli, les boutons sont toujours dans le même ordre et au même endroit : « Désactiver » (quand l'appli peut l'être), « Épingler au menu », puis « Exporter / partager », le dernier à droite. Quand tout ne tient pas sur une ligne (téléphone, tablette, petite fenêtre), le retour et les boutons sont sur la première ligne et le nom de l'appli dessous, en entier. Odin se replace quand tu passes d'une appli à l'autre : il ne reste plus posé sur un bouton, même quand le contenu de la page arrive juste après lui. Les onglets de Sphinx et de Genèse tiennent sur une seule rangée qui défile, comme dans leurs maquettes. Le widget « Santé de la machine » écrit « Processeur : pas encore lu » au lieu d'une case vide. L'essai qui compare toutes les applis à l'écran relevait 88 fautes : il n'en relève plus. Pas encore : le même petit son sur le rond d'Odin de la page principale au téléphone (la question t'est posée).",
+      "resume": "Sur la page de chaque appli, les boutons sont toujours dans le même ordre et au même endroit : « Désactiver » (quand l'appli peut l'être), « Épingler au menu », puis « Exporter / partager », le dernier à droite. Quand tout ne tient pas sur une ligne (téléphone, tablette, petite fenêtre), le retour et les boutons sont sur la première ligne et le nom de l'appli dessous, en entier. Odin se replace quand tu passes d'une appli à l'autre : il ne reste plus posé sur un bouton, même quand le contenu de la page arrive juste après lui. Les onglets de Sphinx et de Genèse tiennent sur une seule rangée qui défile, comme dans leurs maquettes. Le widget « Santé de la machine » écrit « Processeur : pas encore lu » au lieu d'une case vide. L'essai qui compare toutes les applis à l'écran relevait 88 fautes : il n'en relève plus. Au téléphone, toucher le rond de la barre du bas où Odin est rangé fait le même petit son que partout (ta réponse du 01/12).",
       "fichiers": [
         "src/web/valhalla.js",
         "src/web/companion.js",
@@ -1813,9 +1813,51 @@
         "test/homogene.test.ts",
         "test/entete-largeurs.test.ts",
         "test/onglets-rangee.test.ts",
-        "test/odin-page-arrive.test.ts"
+        "test/odin-page-arrive.test.ts",
+        "src/web/ui.html",
+        "test/odin-nid.test.ts"
       ],
-      "commit": "dc126675"
+      "commit": "ecf20472"
+    },
+    {
+      "id": "hygie-suite",
+      "nom": "Hygie : Windows en entier, plusieurs machines suivies",
+      "etat": "fait",
+      "famille": "Machines",
+      "resume": "Sous Windows, Hygie lit aussi la place et le débit des disques, le réseau et les processus, sans rien installer ; « Arrêter » un processus y marche, sans forcer, avec le même accord (jamais Odin lui-même ni le cœur de Windows). Plusieurs machines suivies : « Suivre ce poste » (pour toi seul), et Odin relit ce poste toutes les 5 minutes par SSH, sans rien y installer ; ses courbes et ses alertes sont gardées ; un poste muet est dit « pas joignable depuis… ». Une carte « Administrer la machine » renvoie vers Satellites et Chroniques. Pas de raccourcis clavier (ta réponse). Corrigé à la relecture : une action rendait les lignes de commande de Windows sans masquer les mots de passe. Pas encore : le réseau et le débit des disques des postes suivis, les températures, la charge et le compte de chaque processus sous Windows (lot en cours), les conteneurs. Les postes suivis n'ont jamais été essayés sur une vraie machine distante ; la lecture de Windows, si.",
+      "fichiers": [
+        "src/valhalla/eir/windows.ts",
+        "src/valhalla/eir/suivi.ts",
+        "src/valhalla/eir/collect.ts",
+        "src/valhalla/modules/eir.ts",
+        "src/web/pages/eir.js",
+        "test/eir-suite.test.ts",
+        "test/eir-droits.test.ts"
+      ],
+      "commit": "41145332"
+    },
+    {
+      "id": "cyclope-continu",
+      "nom": "Cyclope : l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance",
+      "etat": "fait",
+      "famille": "Maison",
+      "resume": "L'enregistrement en continu, gardé 7 jours (réglable), rangé chiffré, 20 Go au plus : au-delà, les morceaux les plus anciens partent d'abord, et Cyclope le dit. Il s'allume par caméra, à part de la détection. Dans « Événements », la frise des 24 heures montre ce qui est enregistré et les trous. « Lire » joue un clip ou une plage dans la page : c'est réservé à toi (ta session ; pas une autre personne, ni une tablette, ni une clé d'accès). Les clips de mouvement sont rangés chiffrés eux aussi. L'adresse d'une caméra et ses identifiants ne passent plus par une ligne de commande. L'onglet « Reconnaissance » (ce qui bouge, les visages que tu enrôles toi-même avec leur accord, les plaques) dit « pas encore » : le modèle de vision d'Odin n'existe pas encore, rien n'est inventé. Pas encore : ce modèle (un chantier à part), les photos d'alerte chiffrées. Jamais essayé sur une vraie caméra : tout l'est sur une vidéo fabriquée.",
+      "fichiers": [
+        "src/valhalla/himinbjorg/continu.ts",
+        "src/valhalla/himinbjorg/coffre-video.ts",
+        "src/valhalla/himinbjorg/lecture.ts",
+        "src/valhalla/himinbjorg/vision.ts",
+        "src/valhalla/modules/himinbjorg.ts",
+        "src/web/pages/himinbjorg.js",
+        "src/web/server.ts",
+        "src/valhalla/syrinx/cameras.ts",
+        "test/cyclope-continu.test.ts",
+        "test/cyclope-suite.test.ts",
+        "test/cyclope-clips-chiffres.test.ts",
+        "test/cyclope-lecture-serveur.test.ts",
+        "test/cyclope-orphelins.test.ts"
+      ],
+      "commit": "25711a5e"
     }
   ]
 }
