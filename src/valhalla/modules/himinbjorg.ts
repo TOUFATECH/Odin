@@ -297,7 +297,7 @@ export const himinbjorg: Module = {
         return { text: n ? `${n} événement(s) marqué(s) ${i.vu !== false ? 'vu(s)' : 'non vu(s)'}.` : 'Rien à changer.', data: { n } };
       } },
     // ------------------------------------------------ Reconnaissance (propriétaire seul) : « pas encore » sans le modèle de vision d'Odin
-    { id: 'reconnaissance_lire', label: 'Reconnaissance', what: 'Où en est la reconnaissance : sortes, visages enrôlés, plaques', read: true, quiet: true, quick: false, proprietaireSeul: true, run: (ctx) => {
+    { id: 'reconnaissance_lire', label: 'Ce que Cyclope reconnaît', what: 'Où en est la reconnaissance : sortes, visages enrôlés, plaques', read: true, quiet: true, quick: false, proprietaireSeul: true, run: (ctx) => {
       const m = Boolean(modeleVision()), v = visagesEnroles(lieu(ctx)), p = plaquesConnues(lieu(ctx));
       return { text: m ? `Modèle de vision branché · ${v.length} personne(s) enrôlée(s) · ${p.length} plaque(s) connue(s).` : `${PAS_ENCORE.visages}\n${PAS_ENCORE.plaques}`,
         data: { modele: m, visages: v, visagesAllumes: visagesAllumes(lieu(ctx)), plaques: p, plaquesVues: [], cameras: cams(ctx).map((x) => x.name), pasEncore: m ? null : PAS_ENCORE } };

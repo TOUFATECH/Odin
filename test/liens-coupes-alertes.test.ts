@@ -43,7 +43,7 @@ const VALHALLA = fileURLToPath(new URL('../src/valhalla/', import.meta.url));
 const APPELS: Record<string, number> = {
   'ullr-alerte-menace': 5,
   'sindri-alerte-sauvegarde': 2,
-  'eir-alerte-saturation': 2,
+  'eir-alerte-saturation': 4, // la machine d'Odin (disque, mémoire) et, depuis le 01/12, chaque poste suivi (disque, mémoire)
   'naglfar-alerte-conteneur': 1,
   'ymir-alerte-machine-virtuelle': 3,
   'hermod-alerte-machine-disparue': 1,
