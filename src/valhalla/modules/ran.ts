@@ -7,17 +7,22 @@
 // Analyse (propriétaire seul, refusée côté serveur aux autres) : filtre d'affichage, suivre une conversation,
 // statistiques (protocoles, conversations, extrémités), journaux par protocole (DNS, web, connexions chiffrées avec
 // l'empreinte JA3 du logiciel, SSH), anomalies (balayage, balise), règles de détection (alerte par signature),
-// fichier de capture (.pcap) à enregistrer ou à ouvrir. Tout texte venu d'un paquet est écrit par d'autres (external)
-// et passe par le masqueur avant de partir vers Odin, le journal ou une alerte.
+// fichier de capture (.pcap) à enregistrer ou à ouvrir, fichiers échangés sur le web en clair (empreinte seulement),
+// jeu de règles public (téléchargé quand le propriétaire le demande), « Bannir cette adresse » (par Cerbère, avec son
+// accord à chaque fois). Tout texte venu d'un paquet est écrit par d'autres (external) et passe par le masqueur avant de
+// partir vers Odin, le journal ou une alerte.
 
 import { isIP } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ModCtx, Module } from '../types.ts';
-import { JOURNAUX, NETWORK, currentRules, anomalies, capture, clear, devices, exportPcap, external, firstSeen, flows, history, isPaused, journal, knownSince, packet, recentFirsts, rulesCount, paquetsNonControles, setPaused, setRules, shutdown, startPump, state, stats, stopRecording, stream, throughput, type Journal, type Packet } from '../ran.ts';
+import { JOURNAUX, NETWORK, alerte, alertesTues, conversationsWeb, currentRules, anomalies, capture, clear, devices, exportPcap, external, firstSeen, flows, history, isPaused, journal, knownSince, packet, recentFirsts, rulesCount, paquetsNonControles, setPaused, setRules, shutdown, startPump, state, stats, stopRecording, stream, throughput, type Journal, type Packet } from '../ran.ts';
 import { PcapReader, hexdump, type Decoded } from '../ran-dissect.ts';
 import { REGLES_ODIN, TAILLE_MAX, correspond, lireRegles, type Regle } from '../ran-regles.ts';
 import { champSecret, masquer } from '../ran-masque.ts';
+import { BORNES_PUBLIC, etatPublic, fichierPublic, JEU_PUBLIC, telechargerJeu } from '../ran-public.ts';
+import { adresseABannir, contexteBannir } from '../ran-bannir.ts';
+import { fichiersConversation, type FichierWeb } from '../ran-fichiers.ts';
 import { ATTRIBUTION, country, countryName, flag, hasTable, updateTable } from '../geoip.ts';
 
 const s = (v: unknown) => String(v ?? '').trim();
@@ -55,14 +60,43 @@ const LEARN_MS = 24 * 3600e3;
 
 // ---------- Règles de détection : celles d'Odin, et le fichier que le propriétaire a ajouté (regles.rules) ----------
 const fichierRegles = (ctx: ModCtx) => join(ctx.dir, 'regles.rules');
-let etatRegles: { odin: number; ajoutees: number; ecartees: number; raisons: Array<{ ligne: number; raison: string }> } = { odin: 0, ajoutees: 0, ecartees: 0, raisons: [] };
+let etatRegles: { odin: number; ajoutees: number; ecartees: number; raisons: Array<{ ligne: number; raison: string }>; publiques: number } = { odin: 0, ajoutees: 0, ecartees: 0, raisons: [], publiques: 0 };
+const vide = (): ReturnType<typeof lireRegles> => ({ regles: [] as Regle[], ecartees: 0, raisons: [], enTrop: 0 });
+/** Les règles en service : celles d'Odin, le jeu public (s'il a été téléchargé), et le fichier ajouté par le propriétaire. */
+let dejaLu: { cle: string; regles: Regle[]; etat: typeof etatRegles } | undefined;
 export function chargerRegles(ctx: ModCtx): typeof etatRegles {
-  const odin = ctx.settings.reglesOdin === false ? { regles: [] as Regle[], ecartees: 0, raisons: [] } : lireRegles(REGLES_ODIN.join('\n'));
-  let a: ReturnType<typeof lireRegles> = { regles: [], ecartees: 0, raisons: [] };
-  try { if (existsSync(fichierRegles(ctx))) a = lireRegles(readFileSync(fichierRegles(ctx), 'utf8')); } catch (e) { a = { regles: [], ecartees: 0, raisons: [{ ligne: 0, raison: (e as Error).message }] }; }
-  setRules([...odin.regles, ...a.regles]);
-  return (etatRegles = { odin: odin.regles.length, ajoutees: a.regles.length, ecartees: a.ecartees, raisons: a.raisons });
+  // Rien n'a changé depuis la dernière lecture (mêmes fichiers, même réglage) : le jeu public (jusqu'à 8 Mo, près d'une
+  // seconde à relire) n'est pas relu à chaque ouverture de « Règles et anomalies », et son index reste prêt.
+  const marque = (f: string) => { try { const st = statSync(f); return `${st.mtimeMs}:${st.size}`; } catch { return '-'; } };
+  const cle = `${ctx.dir}|${ctx.settings.reglesOdin === false}|${marque(fichierRegles(ctx))}|${marque(fichierPublic(ctx.dir))}`;
+  if (dejaLu?.cle === cle && currentRules() === dejaLu.regles) return (etatRegles = dejaLu.etat);
+  const odin = ctx.settings.reglesOdin === false ? vide() : lireRegles(REGLES_ODIN.join('\n'));
+  let a = vide(), pub = vide();
+  try { if (existsSync(fichierRegles(ctx))) a = lireRegles(readFileSync(fichierRegles(ctx), 'utf8')); } catch (e) { a = { ...vide(), raisons: [{ ligne: 0, raison: (e as Error).message }] }; }
+  try { if (existsSync(fichierPublic(ctx.dir))) pub = lireRegles(readFileSync(fichierPublic(ctx.dir), 'utf8'), BORNES_PUBLIC); } catch { pub = vide(); }
+  const regles = [...odin.regles, ...pub.regles, ...a.regles]; setRules(regles);
+  etatRegles = { odin: odin.regles.length, ajoutees: a.regles.length, ecartees: a.ecartees, raisons: a.raisons, publiques: pub.regles.length };
+  dejaLu = { cle, regles, etat: etatRegles };
+  return etatRegles;
 }
+// ---------- Bannir l'adresse d'une alerte (par Cerbère) ----------
+export const BAN_MINUTES = [60, 1440, 7 * 1440] as const;
+/** La durée proposée d'abord : 1 heure (sa réponse du 01/12) ; 1 jour et 7 jours restent au choix. */
+export const BAN_DEFAUT = 60;
+const duree = (m: number) => (m >= 1440 ? `${Math.round(m / 1440)} jour${m >= 2880 ? 's' : ''}` : `${Math.round(m / 60)} h`);
+const minutesBan = (i: Record<string, unknown>) => ((BAN_MINUTES as readonly number[]).includes(Number(i.minutes)) ? Number(i.minutes) : BAN_DEFAUT);
+/**
+ * L'adresse proposée pour une alerte (lue par Odin dans le paquet, jamais un texte de la page), ou pourquoi il n'y en a pas.
+ * La confirmation, le bannissement, le journal et le bouton de l'alerte lisent les MÊMES refus (passerelle, serveurs de
+ * noms, cartes d'Odin, sessions du propriétaire) : la confirmation ne dit jamais une adresse et Cerbère en banne une autre.
+ */
+function cible(ctx: ModCtx, id: number): { ip: string; h: NonNullable<ReturnType<typeof alerte>> } | { refus: string } {
+  const h = alerte(ctx.home, id); if (!h) return { refus: 'alerte introuvable (effacée ou trop ancienne)' };
+  const c = adresseABannir(h, contexteBannir(ctx.home));
+  return 'ip' in c ? { ip: c.ip, h } : c;
+}
+/** Une seule mise à jour du jeu public à la fois (deux onglets, deux appuis : un seul téléchargement). */
+let majEnCours = false;
 
 // ---------- Un fichier de capture ouvert (lu en mémoire, jamais mêlé à l'historique) ----------
 export const OUVERT_MAX = 20_000, FICHIER_MAX = 64 * 1024 * 1024;
@@ -104,7 +138,7 @@ export const ran: Module = {
         if (c.error) return { ok: false, text: c.error };
         return { text: `📡 Je lis les paquets de ${label(sc)}. Points de capture : ${c.sources.map((x) => `${x.label}${x.machine ? ' (tout son trafic)' : ''}${x.error ? ` — ${x.error}` : ''}`).join(', ')}. Dis « pause » pour arrêter la lecture.` };
       } },
-    { id: 'pause', label: 'Pause', what: 'Arrête toute lecture de paquets (l\'historique reste)', quick: true, words: ['pause', 'mets les paquets en pause', 'arrête la capture des paquets', 'stoppe la capture'],
+    { id: 'pause', label: 'Pause', what: 'Arrête toute lecture de paquets (l\'historique reste)', quick: true, proprietaireSeul: true, words: ['pause', 'mets les paquets en pause', 'arrête la capture des paquets', 'stoppe la capture'],
       run: (ctx) => { setPaused(ctx.home, true); ctx.saveSettings({ paused: true }); return { text: '⏸ Pause : je ne lis plus aucun paquet. Dis « lis les paquets » pour reprendre.' }; } },
     { id: 'reprendre', label: 'Reprendre la lecture', what: 'Reprend la lecture des paquets après une pause', quick: true, proprietaireSeul: true, words: ['reprends la lecture des paquets', 'reprendre la lecture des paquets', 'continue de lire les paquets'],
       run: (ctx) => { setPaused(ctx.home, false); ctx.saveSettings({ paused: false }); const r = recorded(ctx); for (const sc of r) capture(ctx.home, sc, { recording: true, maxMs: 365 * 864e5 }); return { text: `▶ Lecture reprise${r.length ? ` (${r.map(label).join(', ')})` : ''}.` }; } },
@@ -119,7 +153,7 @@ export const ran: Module = {
         t.table ? (t.countries.length ? `**Pays** : ${t.countries.map(([c, v]) => `${flag(c)} ${countryName(c)} (${size(v)})`).join(', ')}` : '') : '_Pays : ajoute la table des pays (« mets à jour la table des pays »)._'].filter(Boolean).join('\n'), data: t };
     } },
     { id: 'table_pays', label: 'Mettre à jour la table des pays', what: 'Télécharge la table « adresse → pays » (DB-IP, gratuite, CC BY 4.0) ; aucune adresse de ton réseau n\'est envoyée', words: ['table des pays', 'pays des adresses'], run: async (ctx) => { const r = await updateTable(ctx.home, ctx.fetch); return { text: `🌍 Table des pays à jour (${r.month}, ${r.rows.toLocaleString('fr-FR')} plages). ${ATTRIBUTION}.` }; } },
-    { id: 'seuil', label: 'Alerte de débit', what: 'Prévenir quand le réseau dépasse un débit (Mo/s) ; 0 pour ne plus prévenir', params: [{ key: 'mo_s', label: 'Débit (Mo/s)', kind: 'text', required: true }], words: ['alerte de débit', 'seuil de débit'], run: (ctx, i) => {
+    { id: 'seuil', label: 'Alerte de débit', what: 'Prévenir quand le réseau dépasse un débit (Mo/s) ; 0 pour ne plus prévenir', proprietaireSeul: true, params: [{ key: 'mo_s', label: 'Débit (Mo/s)', kind: 'text', required: true }], words: ['alerte de débit', 'seuil de débit'], run: (ctx, i) => {
       const v = Number(s(i.mo_s).replace(',', '.')); if (!Number.isFinite(v) || v < 0 || v > 10_000) throw new Error('un débit en Mo/s, par exemple 5');
       ctx.saveSettings({ seuil: v }); return { text: v ? `🔔 Odin te prévient au-delà de ${v} Mo/s.` : '🔕 Plus d\'alerte de débit.' };
     } },
@@ -149,23 +183,27 @@ export const ran: Module = {
       run: (ctx, i) => {
         const k = String(i.sorte ?? 'dns') as Journal; if (!JOURNAUX.includes(k)) throw new Error(`journal : ${JOURNAUX.join(', ')}`);
         const sc = scopeOf(i), l = journal(ctx.home, k, { since: Date.now() - minutes(i, 1440) * 60e3, ip: sc === NETWORK ? undefined : sc });
-        return { text: masquer(l.length ? `${l.length} ligne(s) dans le journal ${k}. Dernière : ${JSON.stringify(l[0]).slice(0, 300)}` : `Journal ${k} vide sur cette période.`), data: { sorte: k, lignes: l } };
+        // Les alertes : l'adresse qu'on peut proposer au bannissement (rien si aucune ne peut l'être), pour le bouton de la page.
+        const cb = k === 'alertes' ? contexteBannir(ctx.home) : undefined;
+        const lignes = cb ? (l as Array<{ src: string; dst: string }>).map((x) => { const c = adresseABannir(x, cb); return { ...x, bannir: 'ip' in c ? c.ip : null }; }) : l;
+        return { text: masquer(l.length ? `${l.length} ligne(s) dans le journal ${k}. Dernière : ${JSON.stringify(l[0]).slice(0, 300)}` : `Journal ${k} vide sur cette période.`), data: { sorte: k, lignes } };
       } },
     { id: 'anomalies', label: 'Anomalies', what: 'Balayages (une machine qui essaie beaucoup de portes ou de machines) et balises (une machine qui rappelle un serveur d\'Internet à intervalle régulier)', read: true, quick: false, proprietaireSeul: true, external: true,
       run: (ctx) => { const l = anomalies(ctx.home); return { text: l.length ? l.map((a) => `⚠ ${a.sorte} : ${a.src} → ${a.dst} — ${a.detail}`).join('\n') : 'Aucune anomalie dans les paquets lus (balayage sur 10 minutes, balise sur 6 heures).', data: l }; } },
     { id: 'exporter', label: 'Enregistrer la capture (.pcap)', what: 'Un fichier de capture des paquets gardés (période et filtre au choix), remis à la page du propriétaire', quick: false, proprietaireSeul: true,
       params: [{ key: 'ip', label: 'Adresse IP (vide : tout le réseau)', kind: 'text', default: '' }, { key: 'minutes', label: 'Sur les dernières… (minutes)', kind: 'number', default: 60 }, { key: 'filtre', label: 'Filtre d\'affichage', kind: 'text', default: '' }],
       run: (ctx, i) => {
-        const sc = scopeOf(i), r = exportPcap(ctx.home, sc === NETWORK ? undefined : sc, { since: Date.now() - minutes(i) * 60e3, q: filtreDe(i) });
+        const sc = scopeOf(i), r = exportPcap(ctx.home, sc === NETWORK ? undefined : sc, { since: Date.now() - minutes(i) * 60e3, q: filtreDe(i), octetsMax: EXPORT_OCTETS_MAX });
         if ('error' in r) return { ok: false, text: r.error ?? '' };
         if (!r.n) return { ok: false, text: 'Aucun paquet gardé sur cette période (avec ce filtre) : rien à enregistrer.' };
         // Le fichier porte les contenus bruts (mots de passe compris) : il n'est JAMAIS écrit sur le disque ni remis par la
         // route des fichiers d'appli (un membre qui a droit à Ariane y passerait). Il part dans la réponse de cette action,
         // réservée au propriétaire en session, et la page le donne au navigateur.
-        if (r.buf.length > EXPORT_OCTETS_MAX) return { ok: false, text: `Fichier trop lourd (${size(r.buf.length)} ; ${size(EXPORT_OCTETS_MAX)} au plus) : choisis une période plus courte ou un filtre.` };
+        // Au-delà de 24 Mo : les paquets les plus récents qui tiennent dans 24 Mo (sa réponse du 01/12), et la réponse le dit.
         const t = new Date(), z = (n: number) => String(n).padStart(2, '0');
         const nom = `ariane-${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.pcap`;
-        return { text: `💾 ${r.n} paquet(s) dans « ${nom} » (${size(r.buf.length)})${r.coupe ? ' — les 20 000 plus récents seulement' : ''}${r.perdus ? ` · ${r.perdus} sans contenu gardé` : ''}${r.sansIP ? ` · ${r.sansIP} hors IP laissés de côté` : ''}. Le contenu de chaque paquet est celui gardé (4 ko au plus).`, data: { n: r.n, nom, pcap: r.buf.toString('base64') } };
+        const reduit = r.laisses ? ` — trop lourd pour un seul fichier : seuls les ${r.n} paquet(s) les plus récents (depuis ${r.depuis ? day(r.depuis) : '?'}) tiennent dans ${size(EXPORT_OCTETS_MAX)} ; ${r.laisses} plus ancien(s) laissé(s) de côté` : '';
+        return { text: `💾 ${r.n} paquet(s) dans « ${nom} » (${size(r.buf.length)})${reduit}${r.coupe ? ' — parmi les 20 000 plus récents' : ''}${r.perdus ? ` · ${r.perdus} sans contenu gardé` : ''}${r.sansIP ? ` · ${r.sansIP} hors IP laissés de côté` : ''}. Le contenu de chaque paquet est celui gardé (4 ko au plus).`, data: { n: r.n, nom, pcap: r.buf.toString('base64'), laisses: r.laisses, depuis: r.depuis } };
       } },
     { id: 'ouvrir', label: 'Ouvrir un fichier de capture', what: 'Lit un fichier .pcap (de ton appareil ou de la machine d\'Odin) et montre ses paquets, sans les mêler à l\'historique', quick: false, proprietaireSeul: true, external: true,
       params: [{ key: 'fichier', label: 'Fichier de capture (.pcap)', kind: 'text', required: true, depot: {}, help: 'Un fichier de cet appareil (il est envoyé à Odin, lu, puis effacé), ou son chemin sur la machine d\'Odin.' }],
@@ -183,7 +221,40 @@ export const ran: Module = {
       params: [{ key: 'id', label: 'Numéro', kind: 'number', required: true }],
       run: (_ctx, i) => { const d = ouvert?.paquets[Number(i.id) - 1]; if (!d) return { ok: false, text: 'Paquet introuvable dans le fichier ouvert.' }; return { text: `Paquet n° ${Number(i.id)} du fichier`, data: { ...court(d, Number(i.id) - 1), story: d.story ?? '', layers: d.layers, hex: hexdump(d.raw), origin: `fichier « ${ouvert!.nom} »` } }; } },
     { id: 'regles', label: 'Règles de détection', what: 'Combien de règles sont en service (celles d\'Odin et les tiennes), combien sont écartées et pourquoi', read: true, quick: false, proprietaireSeul: true, external: true,
-      run: (ctx) => { const e = chargerRegles(ctx); return { text: `🛡 ${rulesCount()} règle(s) en service : ${e.odin} d'Odin, ${e.ajoutees} ajoutée(s) par toi${e.ecartees ? ` · ${e.ecartees} écartée(s) (un mot qu'Odin ne sait pas appliquer)` : ''}${paquetsNonControles() ? ` · ${paquetsNonControles()} paquet(s) gardé(s) sans contrôle (plafond de temps atteint : trop de règles pour le débit)` : ''}. Odin prévient ; il ne bloque rien en ligne.`, data: { ...e, nonControles: paquetsNonControles() } }; } },
+      run: (ctx) => { const e = chargerRegles(ctx), pub = etatPublic(ctx.dir); return { text: `🛡 ${rulesCount()} règle(s) en service : ${e.odin} d'Odin, ${e.publiques} du jeu public${pub ? ` (${pub.source}, mis à jour le ${day(Date.parse(pub.date))}, ${pub.ecartees} écartée(s) : un mot qu'Odin ne sait pas appliquer)` : ' (pas encore téléchargé : « Mettre à jour les règles »)'}, ${e.ajoutees} ajoutée(s) par toi${e.ecartees ? ` · ${e.ecartees} écartée(s) (un mot qu'Odin ne sait pas appliquer)` : ''}${paquetsNonControles() ? ` · ${paquetsNonControles()} paquet(s) gardé(s) sans contrôle (plafond de temps atteint : trop de règles pour le débit)` : ''}${alertesTues() ? ` · ${alertesTues()} alerte(s) répétée(s) tue(s) (« une alerte au plus par période » d'une règle)` : ''}. Odin prévient ; il ne bloque rien tout seul (« Bannir cette adresse » sur une alerte, avec ton accord).`, data: { ...e, nonControles: paquetsNonControles(), tues: alertesTues(), public: pub ?? null, jeu: { nom: JEU_PUBLIC.nom, fichiers: JEU_PUBLIC.fichiers, licence: JEU_PUBLIC.licence } } }; } },
+    { id: 'maj_regles', label: 'Mettre à jour les règles', what: 'Télécharge le jeu de règles public et gratuit (à ta demande seulement) ; l\'ancien reste si le téléchargement échoue', quick: false, proprietaireSeul: true, external: true, words: ['mets à jour les règles', 'mettre à jour les règles de détection'],
+      run: async (ctx) => {
+        if (majEnCours) return { ok: false, text: 'Une mise à jour du jeu public est déjà en cours : attends sa fin.' };
+        majEnCours = true;
+        try {
+          const t0 = Date.now(), e = await telechargerJeu(ctx.dir, ctx.fetch), c = chargerRegles(ctx);
+          return { text: `🛡 Jeu public à jour : ${e.regles} règle(s) en service sur ${e.regles + e.ecartees} (${e.ecartees} écartée(s) : un mot qu'Odin ne sait pas appliquer${e.enTrop ? `, dont ${e.enTrop} au-delà de ${BORNES_PUBLIC.regles}` : ''}). Source : ${e.source} — ${e.licence}. ${size(e.octets)} en ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s. ${rulesCount()} règle(s) en service en tout (${c.odin} d'Odin, ${c.ajoutees} à toi).`, data: e };
+        } catch (err) { return { ok: false, text: `Mise à jour impossible : ${(err as Error).message}. Les règles d'avant restent en service.` }; } finally { majEnCours = false; }
+      } },
+    { id: 'bannir', label: 'Bannir cette adresse', what: 'Bannit au pare-feu, par Cerbère, l\'adresse d\'Internet d\'une alerte des règles (jamais une adresse de la maison, d\'Odin, de la box ni la tienne) ; ton accord à chaque fois', quick: false, proprietaireSeul: true,
+      params: [{ key: 'alerte', label: 'Numéro de l\'alerte', kind: 'number', required: true }, { key: 'minutes', label: 'Durée (minutes)', kind: 'select', options: BAN_MINUTES.map(String), default: String(BAN_DEFAUT) }],
+      // Toujours grave : la confirmation dit l'adresse et la durée, à chaque fois.
+      grave: (i, ctx) => { const m = minutesBan(i), c = ctx ? cible(ctx, Number(i.alerte)) : { refus: 'appli indisponible' }; return 'ip' in c ? `bannir ${c.ip} au pare-feu pendant ${duree(m)} (par Cerbère ; plus longtemps si elle a déjà été bannie : ×4 à chaque fois, 30 jours au plus ; à défaire dans Cerbère, « Débannir »). Attention : l'adresse d'envoi d'un paquet peut être imitée ; ne bannis que si tu reconnais une attaque. Alerte : ${masquer(c.h.msg).slice(0, 120)}` : `bannir l'adresse de l'alerte n° ${Number(i.alerte) || '?'} (aucune ne peut l'être : ${c.refus})`; },
+      run: async (ctx, i) => {
+        const c = cible(ctx, Number(i.alerte));
+        if (!('ip' in c)) return { ok: false, text: `Rien n'est banni : ${c.refus}.` };
+        const m = minutesBan(i), r = await ctx.call('garmr', 'bannir', { ip: c.ip, raison: masquer(`alerte d'Ariane : règle ${c.h.sid}`).slice(0, 120), source: 'Ariane', minutes: m }, `bannir ${c.ip} (alerte d'Ariane)`, { interne: true });
+        return { ok: r.ok !== false, text: r.ok === false ? `Cerbère n'a pas banni ${c.ip} : ${r.text}` : `${r.text} Pour le défaire : Cerbère, « Débannir ».` };
+      } },
+    { id: 'fichiers', label: 'Fichiers échangés (web en clair)', what: 'Les fichiers passés sur le web non chiffré : empreinte (SHA-256), taille, type, d\'où vers où, quand ; le contenu n\'est pas gardé', read: true, quick: false, proprietaireSeul: true, external: true,
+      params: [{ key: 'minutes', label: 'Sur les dernières… (minutes)', kind: 'number', default: 1440 }, { key: 'ip', label: 'Adresse IP (vide : tout le réseau)', kind: 'text', default: '' }],
+      run: (ctx, i) => {
+        const sc = scopeOf(i), ids = conversationsWeb(ctx.home, { since: Date.now() - minutes(i, 1440) * 60e3, ip: sc === NETWORK ? undefined : sc });
+        const out: FichierWeb[] = []; let lus = 0, bornes = false;
+        for (const id of ids) {
+          if (lus >= 64 * 1024 * 1024 || out.length >= 500) { bornes = true; break; }
+          const r = stream(ctx.home, id, { max: 20_000, octetsMax: 16 * 1024 * 1024 }); if ('error' in r) continue;
+          lus += r.total; for (const f of fichiersConversation(r.segments, { client: `${r.client.ip}:${r.client.port}`, serveur: `${r.serveur.ip}:${r.serveur.port}`, paquet: id })) if (out.length < 500) out.push(f);
+        }
+        out.sort((a, b) => b.at - a.at);
+        const sans = out.filter((f) => !f.complet).length;
+        return { text: out.length ? `📄 ${out.length} fichier(s) sur le web en clair (${ids.length} conversation(s))${sans ? `, dont ${sans} incomplet(s) (sans empreinte)` : ''}${bornes ? ' — bornes atteintes : les plus récents seulement' : ''}. Dernier : ${out[0].nom} (${size(out[0].taille)}).` : `Aucun fichier échangé sur le web en clair sur cette période (${ids.length} conversation(s) web en clair). Ce qui passe en HTTPS est chiffré : rien à retrouver.`, data: { fichiers: out, conversations: ids.length, bornes } };
+      } },
     { id: 'importer_regles', label: 'Ajouter un fichier de règles', what: 'Remplace tes règles par ce fichier (.rules) ; celles d\'Odin restent', quick: false, proprietaireSeul: true, external: true,
       params: [{ key: 'fichier', label: 'Fichier de règles (.rules)', kind: 'text', required: true, depot: {}, help: 'Un fichier de cet appareil, ou son chemin sur la machine d\'Odin.' }],
       run: (ctx, i) => {
@@ -201,7 +272,7 @@ export const ran: Module = {
     { id: 'nouveautes', label: 'Alertes de nouveautés', what: 'Prévenir quand un appareil parle à un pays nouveau (oui par défaut) et à un service nouveau (non par défaut)', quick: false, proprietaireSeul: true,
       params: [{ key: 'pays', label: 'Pays nouveau', kind: 'boolean', default: true }, { key: 'services', label: 'Service ou site nouveau', kind: 'boolean', default: false }],
       run: (ctx, i) => { const pays = i.pays !== false, services = i.services === true; ctx.saveSettings({ alertePays: pays, alerteService: services }); return { text: `🔔 Nouveautés : pays ${pays ? 'oui' : 'non'}, services ${services ? 'oui' : 'non'} (après 24 h d'apprentissage de chaque appareil).` }; } },
-    { id: 'retirer', label: 'Ne plus suivre en continu', what: 'Retire une machine (ou tout le réseau) de la lecture continue ; l\'historique reste', quick: false,
+    { id: 'retirer', label: 'Ne plus suivre en continu', what: 'Retire une machine (ou tout le réseau) de la lecture continue ; l\'historique reste', quick: false, proprietaireSeul: true,
       params: [{ key: 'ip', label: 'Adresse IP (vide : tout le réseau)', kind: 'text', default: '' }],
       run: (ctx, i) => { const sc = scopeOf(i); ctx.saveSettings({ record: recorded(ctx).filter((x) => x !== sc) }); stopRecording(sc); return { text: `Lecture de ${label(sc)} arrêtée. L'historique reste 7 jours.` }; } },
     { id: 'effacer', label: 'Effacer l\'historique', what: 'Supprime les paquets gardés (tout le réseau ou une machine)', quick: false, grave: (i) => `effacer les paquets gardés de ${s(i.ip) || 'tout le réseau'}`,
@@ -250,8 +321,12 @@ export const ran: Module = {
       if (firstSeen(ctx.home, e.dev, 'service', sv, now) && !learning && ctx.settings.alerteService === true) ctx.alert({ level: 'info', title: masquer(`${e.dev} parle pour la première fois avec ${sv}`).slice(0, 200), detail: masquer(`${e.far} · ${e.app} · ${size(e.bytes)}`), key: `service:${e.dev}:${sv}`.slice(0, 200) });
     }
     // Les alertes des règles de détection (par signature) et les anomalies : le texte passe par le masqueur.
-    for (const h of journal(ctx.home, 'alertes', { since, limit: 50 }) as Array<{ at: number; paquet: number; sid: number; msg: string; priorite: number; src: string; sport: number | null; dst: string; dport: number | null }>) {
-      ctx.alert({ level: h.priorite <= 1 ? 'haute' : 'moyenne', title: masquer(`Règle ${h.sid} : ${h.msg}`).slice(0, 200), detail: masquer(`${h.src}${h.sport != null ? `:${h.sport}` : ''} → ${h.dst}${h.dport != null ? `:${h.dport}` : ''} · paquet n° ${h.paquet}`), key: `regle:${h.sid}:${h.src}:${h.dst}` });
+    const cb = contexteBannir(ctx.home);
+    for (const h of journal(ctx.home, 'alertes', { since, limit: 50 }) as Array<{ id: number; at: number; paquet: number; sid: number; msg: string; priorite: number; src: string; sport: number | null; dst: string; dport: number | null }>) {
+      // Le bouton « Bannir … » de l'alerte : il ne bannit rien lui-même ; le toucher demande ton accord (adresse et durée).
+      const c = adresseABannir(h, cb);
+      ctx.alert({ level: h.priorite <= 1 ? 'haute' : 'moyenne', title: masquer(`Règle ${h.sid} : ${h.msg}`).slice(0, 200), detail: masquer(`${h.src}${h.sport != null ? `:${h.sport}` : ''} → ${h.dst}${h.dport != null ? `:${h.dport}` : ''} · paquet n° ${h.paquet}`), key: `regle:${h.sid}:${h.src}:${h.dst}`,
+        ...('ip' in c ? { fix: { module: 'ran', action: 'bannir', label: `Bannir ${c.ip}`, input: { alerte: h.id } } } : {}) });
     }
     for (const a of anomalies(ctx.home, now)) ctx.alert({ level: 'moyenne', title: masquer(`${a.sorte === 'balise' ? 'Balise' : 'Balayage'} : ${a.src} → ${a.dst}`).slice(0, 200), detail: masquer(a.detail), key: `anomalie:${a.sorte}:${a.src}:${a.dst}` });
     const lim = Number(ctx.settings.seuil ?? 0);

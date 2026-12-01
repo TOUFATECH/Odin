@@ -59,6 +59,20 @@ export const rulesCount = () => rules.length;
 export const REGLES_MS_MAX = 200;
 let nonControles = 0;
 export const paquetsNonControles = () => nonControles;
+// « threshold: type limit » d'une règle : au plus N alertes par période, comptées par adresse (ou pour la règle). La période
+// suit l'heure des paquets ; une heure qui recule recommence la période (une alerte de trop plutôt qu'une perdue). Bornée :
+// au-delà de 50 000 compteurs, tout recommence (même règle : une alerte de trop, jamais une mémoire qui enfle).
+const limites = new Map<string, { debut: number; n: number }>();
+let tues = 0;
+/** Les alertes tues par « une alerte au plus par période » depuis le démarrage. */
+export const alertesTues = () => tues;
+function laisser(g: Regle, p: { at: number; src: string; dst: string }): boolean {
+  const l = g.limite!; const qui = l.suivi === 'src' ? p.src : l.suivi === 'dst' ? p.dst : l.suivi === 'deux' ? `${p.src}|${p.dst}` : '';
+  const k = `${g.sid}|${qui}`, e = limites.get(k);
+  if (!e || p.at < e.debut || p.at >= e.debut + l.ms) { if (!e && limites.size >= 50_000) limites.clear(); limites.set(k, { debut: p.at, n: 1 }); return true; }
+  if (e.n < l.n) { e.n++; return true; }
+  tues++; return false;
+}
 export const currentRules = (): readonly Regle[] => rules;
 const lot = (id: number) => join(dir, `detail-${Math.floor(id / 1000)}.jsonl`);
 const row = (r: PkRow): Packet => ({ id: r.id, at: r.at, src: r.src ?? '', dst: r.dst ?? '', sport: r.sport == null ? undefined : r.sport, dport: r.dport == null ? undefined : r.dport, proto: r.proto ?? '', app: r.app ?? '', site: r.site ?? '', len: r.len ?? 0, info: r.info ?? '', way: r.way ?? '', origin: r.origin ?? '' });
@@ -77,6 +91,7 @@ export function save(home: string, list: Array<Decoded & { origin: string }>): P
     // Les règles de détection : sur le paquet entier, avant que son contenu ne soit coupé à 4 ko.
     const aTemps = rules.length > 0 && performance.now() - t0 < REGLES_MS_MAX; if (rules.length && !aTemps) nonControles++;
     for (const g of aTemps ? correspond(p, rules) : []) {
+      if (g.limite && !laisser(g, p)) continue; // « threshold: type limit » : répétition tue (comptée)
       d.hits.insert({ at: p.at, pk: r.id, sid: g.sid, rev: g.rev, msg: g.msg, classtype: g.classtype, priority: g.priority, src: p.src, dst: p.dst, sport: p.sport ?? null, dport: p.dport ?? null, proto: p.proto });
       if (d.hits.size > HITS_MAX) { let cut = Infinity; for (const y of d.hits.values()) if (y.id < cut) cut = y.id; cut += 1000; d.hits.deleteWhere((x) => x.id < cut); d.hits.compact(); }
     }
@@ -347,7 +362,7 @@ export function startPump(home: string): void {
 }
 export function stopAll(): void { for (const s of [...sessions.values()]) end(s); if (timer) clearInterval(timer); timer = undefined; }
 /** Arrêt d'Odin (ou de l'appli) : plus de lecture, et la base des paquets est fermée (Windows ne supprime pas un fichier ouvert). */
-export function shutdown(): void { stopAll(); pk = undefined; names = undefined; seen = undefined; hits = undefined; clock = undefined; dbHome = ''; }
+export function shutdown(): void { limites.clear(); tues = 0; stopAll(); pk = undefined; names = undefined; seen = undefined; hits = undefined; clock = undefined; dbHome = ''; }
 
 // ---------- Analyse : suivre une conversation, statistiques, journaux par protocole, anomalies, fichier de capture ----------
 interface Detail { id: number; story?: string; layers?: Layer[]; raw?: string; link?: number }
@@ -378,16 +393,17 @@ const SYN = (r: PkRow) => (r.fl != null ? (r.fl & 2) !== 0 && (r.fl & 16) === 0 
 const l4Row = (r: PkRow) => r.l4 || (['TCP', 'TLS', 'HTTP', 'SSH', 'Texte'].includes(r.proto) ? 'TCP' : r.sport != null ? 'UDP' : '');
 
 /** Suivre une conversation (TCP ou UDP) : ce que chaque côté a envoyé, dans l'ordre. Le contenu est celui gardé (4 ko par paquet au plus). */
-export function stream(home: string, id: number, o: { max?: number } = {}) {
+export function stream(home: string, id: number, o: { max?: number; octetsMax?: number } = {}) {
   const d = store(home), r0 = d.pk.get(id);
   if (!r0) return { error: 'Paquet introuvable (effacé ou trop ancien).' };
   if (r0.sport == null || r0.dport == null) return { error: 'Ce paquet n\'appartient pas à une conversation TCP ou UDP.' };
   const t = l4Row(r0), same = (r: PkRow) => l4Row(r) === t && ((r.src === r0.src && r.sport === r0.sport && r.dst === r0.dst && r.dport === r0.dport) || (r.src === r0.dst && r.sport === r0.dport && r.dst === r0.src && r.dport === r0.sport));
-  const rows = d.pk.filter(same).sort((a, b) => a.id - b.id).slice(0, Math.min(2000, o.max ?? 2000));
+  const rows = d.pk.filter(same).sort((a, b) => a.id - b.id).slice(0, Math.min(20_000, o.max ?? 2000)), plafond = Math.min(32 * 1024 * 1024, o.octetsMax ?? 512 * 1024);
   const syn = rows.find(SYN), c = syn ?? rows[0];
   const client = { ip: c.src, port: c.sport as number }, serveur = { ip: c.dst, port: c.dport as number };
   const dets = details(rows.map((r) => r.id)), vus = new Set<string>();
-  const segments: Array<{ id: number; at: number; cote: 'client' | 'serveur'; octets: number; b64: string; coupe: boolean }> = [];
+  // seq : le numéro TCP du premier octet ; vrai : la longueur transportée (plus grande que `octets` quand le paquet n'a été gardé qu'en partie).
+  const segments: Array<{ id: number; at: number; cote: 'client' | 'serveur'; octets: number; b64: string; coupe: boolean; seq?: number; vrai: number }> = [];
   let total = 0, coupes = 0, illisibles = 0;
   for (const r of rows) {
     const x = relire(r, dets.get(r.id)); if (!x) { illisibles++; continue; }
@@ -396,8 +412,8 @@ export function stream(home: string, id: number, o: { max?: number } = {}) {
     if (t === 'TCP' && p.seq != null) { const k = `${cote}|${p.seq}|${p.plLen}`; if (vus.has(k)) continue; vus.add(k); } // renvoi : gardé une fois
     const pl = p.raw.subarray(p.plAt, p.plAt + p.plLen), coupe = r.len > p.raw.length;
     if (coupe) coupes++;
-    if (total + pl.length > 512 * 1024) break;
-    total += pl.length; segments.push({ id: r.id, at: r.at, cote, octets: pl.length, b64: Buffer.from(pl).toString('base64'), coupe });
+    if (total + pl.length > plafond) break;
+    total += pl.length; segments.push({ id: r.id, at: r.at, cote, octets: pl.length, b64: Buffer.from(pl).toString('base64'), coupe, ...(p.seq != null ? { seq: p.seq } : {}), vrai: p.plLen });
   }
   return { transport: t, client, serveur, paquets: rows.length, ids: rows.map((r) => r.id), segments, total, coupes, illisibles };
 }
@@ -437,7 +453,7 @@ export type Journal = typeof JOURNAUX[number];
 export function journal(home: string, kind: Journal, o: { since?: number; ip?: string; limit?: number } = {}) {
   const d = store(home), lim = Math.min(1000, Math.max(1, o.limit ?? 300)), since = o.since ?? 0;
   const pour = (r: { src: string; dst: string; at: number }) => r.at >= since && (!o.ip || r.src === o.ip || r.dst === o.ip);
-  if (kind === 'alertes') return d.hits.filter(pour).sort((a, b) => b.id - a.id).slice(0, lim).map((h) => ({ at: h.at, paquet: h.pk, sid: h.sid, rev: h.rev, msg: h.msg, classe: h.classtype, priorite: h.priority, src: h.src, sport: h.sport, dst: h.dst, dport: h.dport, proto: h.proto }));
+  if (kind === 'alertes') return d.hits.filter(pour).sort((a, b) => b.id - a.id).slice(0, lim).map((h) => ({ id: h.id, at: h.at, paquet: h.pk, sid: h.sid, rev: h.rev, msg: h.msg, classe: h.classtype, priorite: h.priority, src: h.src, sport: h.sport, dst: h.dst, dport: h.dport, proto: h.proto }));
   const garde: Record<Exclude<Journal, 'alertes'>, (r: PkRow) => boolean> = {
     dns: (r) => r.proto === 'DNS' || r.proto === 'mDNS' || r.proto === 'LLMNR', http: (r) => r.proto === 'HTTP', tls: (r) => r.proto === 'TLS' && (Boolean(r.ja3) || /^Début/.test(r.info ?? '')), ssh: (r) => r.proto === 'SSH',
   };
@@ -448,6 +464,22 @@ export function journal(home: string, kind: Journal, o: { since?: number; ip?: s
     if (kind === 'tls') return { ...base, site: r.site, ja3: r.ja3 ?? '' };
     return { ...base, logiciel: (r.info ?? '').replace(/^SSH : /, '') };
   });
+}
+
+/** Une alerte des règles, par son numéro : ce qu'Odin a lu dans le paquet (jamais un texte venu de la page). */
+export function alerte(home: string, id: number): HitRow | undefined { return Number.isSafeInteger(id) && id > 0 ? store(home).hits.get(id) : undefined; }
+/**
+ * Les conversations web en clair (TCP, au moins un paquet HTTP) de la période : le numéro d'un de leurs paquets, les plus
+ * récentes d'abord, 200 au plus.
+ */
+export function conversationsWeb(home: string, o: { since?: number; ip?: string; max?: number } = {}): number[] {
+  const d = store(home), vues = new Map<string, { id: number; last: number }>();
+  for (const r of d.pk.values()) {
+    if (r.proto !== 'HTTP' || r.sport == null || r.dport == null || (o.since && r.at < o.since) || (o.ip && r.src !== o.ip && r.dst !== o.ip)) continue;
+    const a = `${r.src}|${r.sport}`, b = `${r.dst}|${r.dport}`, k = a < b ? `${a}|${b}` : `${b}|${a}`, x = vues.get(k);
+    if (!x) vues.set(k, { id: r.id, last: r.id }); else if (r.id > x.last) x.last = r.id;
+  }
+  return [...vues.values()].sort((p, q) => q.last - p.last).slice(0, Math.min(200, o.max ?? 200)).map((x) => x.id);
 }
 
 /**
@@ -492,7 +524,7 @@ export const EXPORT_MAX = 20_000;
  * Un fichier de capture (.pcap, lisible par tout analyseur de paquets) des paquets gardés choisis par la période et le
  * filtre. Le contenu de chaque paquet est celui gardé (4 ko au plus) : la taille d'origine reste écrite.
  */
-export function exportPcap(home: string, ip: string | undefined, o: { since?: number; q?: string; ids?: number[] } = {}) {
+export function exportPcap(home: string, ip: string | undefined, o: { since?: number; q?: string; ids?: number[]; octetsMax?: number } = {}) {
   const d = store(home), ft = filter(ip, o.q ?? '', o.since);
   if (ft.erreur) return { error: `Filtre : ${ft.erreur}` };
   const want = o.ids ? new Set(o.ids) : undefined;
@@ -503,11 +535,16 @@ export function exportPcap(home: string, ip: string | undefined, o: { since?: nu
   const links = new Set(frames.map((f) => f.link)), seul = links.size === 1 ? [...links][0] : 101;
   const parts: Buffer[] = [], g = Buffer.alloc(24);
   g.writeUInt32LE(0xa1b2c3d4, 0); g.writeUInt16LE(2, 4); g.writeUInt16LE(4, 6); g.writeUInt32LE(RAW_MAX, 16); g.writeUInt32LE(seul, 20); parts.push(g);
-  let n = 0, sansIP = 0;
+  let sansIP = 0;
+  const recs: Array<{ h: Buffer; raw: Uint8Array; at: number }> = [];
   for (const f of frames) {
     const raw = seul === 101 && links.size > 1 ? sansLiaison(f.raw, f.link) : f.raw; if (!raw) { sansIP++; continue; }
     const h = Buffer.alloc(16); h.writeUInt32LE(Math.floor(f.r.at / 1000), 0); h.writeUInt32LE((f.r.at % 1000) * 1000, 4); h.writeUInt32LE(raw.length, 8); h.writeUInt32LE(Math.max(raw.length, f.r.len - (f.raw.length - raw.length)), 12);
-    parts.push(h, Buffer.from(raw)); n++;
+    recs.push({ h, raw, at: f.r.at });
   }
-  return { buf: Buffer.concat(parts), n, link: seul, perdus, sansIP, coupe: rows.length >= EXPORT_MAX };
+  // Au-delà de `octetsMax` : seuls les paquets les plus récents qui tiennent sont gardés (comptés depuis la fin).
+  let debut = 0, taille = 24;
+  if (o.octetsMax != null) { debut = recs.length; while (debut > 0 && taille + 16 + recs[debut - 1].raw.length <= o.octetsMax) { debut--; taille += 16 + recs[debut].raw.length; } }
+  for (let i = debut; i < recs.length; i++) parts.push(recs[i].h, Buffer.from(recs[i].raw));
+  return { buf: Buffer.concat(parts), n: recs.length - debut, link: seul, perdus, sansIP, coupe: rows.length >= EXPORT_MAX, laisses: debut, depuis: debut < recs.length ? recs[debut].at : undefined };
 }

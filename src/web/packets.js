@@ -8,6 +8,9 @@
 // Barre d'outils : Ouvrir un fichier de capture, Enregistrer (.pcap), Statistiques, Journaux, Règles et anomalies.
 // Le filtre d'affichage dit s'il est juste (vert) ou faux (rouge, avec la raison). Un paquet TCP ou UDP : « Suivre la
 // conversation ». Tout ce qui vient d'un paquet est du texte écrit par d'autres : jamais lu comme du HTML (textContent).
+// Règles : « Mettre à jour les règles » télécharge le jeu public (seulement quand on touche) ; une alerte des règles porte
+// « Bannir cette adresse » (par Cerbère, après ta confirmation qui dit l'adresse et la durée). Journaux : les fichiers
+// échangés sur le web en clair (empreinte, taille, type ; le contenu n'est pas gardé).
 (() => {
   'use strict';
   if (window.OdinPackets) return;
@@ -16,6 +19,12 @@
   const post = async (p, b) => (await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-odin': '1' }, body: JSON.stringify(b) })).json();
   /** Une action d'Ariane (refusée côté serveur à qui n'est pas le propriétaire). */
   const act = (action, input = {}) => post('/api/valhalla/act', { module: 'ran', action, input }).catch(() => ({ ok: false, text: 'Odin ne répond pas.' }));
+  /** Une action grave : le serveur rend ce qu'il faut confirmer ; la page le montre, et ne relance qu'avec ton accord. */
+  const actConfirme = async (action, input = {}) => {
+    const r = await act(action, input); if (!r.confirm) return r;
+    if (!window.OdinDialog?.confirm || !(await window.OdinDialog.confirm(r.confirm, { danger: true }))) return { ok: false, annule: true, text: 'Annulé : rien n\'a été fait.' };
+    return post('/api/valhalla/act', { module: 'ran', action, input, confirm: true }).catch(() => ({ ok: false, text: 'Odin ne répond pas.' }));
+  };
   const b64txt = (b) => { try { return atob(b); } catch { return ''; } };
   const lisible = (t) => Array.from(t, (c) => { const n = c.charCodeAt(0); return n === 10 || n === 9 || (n >= 32 && n < 127) ? c : n === 13 ? '' : '.'; }).join('');
   const hexDe = (t) => { const out = []; for (let i = 0; i < t.length; i += 16) { const r = t.slice(i, i + 16); out.push(`${i.toString(16).padStart(4, '0')}  ${Array.from(r, (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ').padEnd(47)}  ${Array.from(r, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c : '.')).join('')}`); } return out.join('\n'); };
@@ -66,6 +75,7 @@
 .rn-tool .btn,.rn-file .btn{min-height:44px}.rn-tool[hidden]{display:none}.rn-tool .rn-tw{max-height:460px}.rn-tool td{cursor:default}.rn-tool td.n,.rn-tool th.n{text-align:right}
 .rn-flux{font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;background:var(--panel2)}
 .rn-flux .c{color:var(--bad-ink,#c0392b)}.rn-flux .s{color:var(--accent-ink,#2f6fd0)}
+.rn-sha{font:11.5px ui-monospace,monospace;overflow-wrap:anywhere;white-space:normal}.rn-inc{color:var(--dim)}.rn-msg{display:grid;gap:6px;justify-items:start;min-width:200px}
 .rn-file{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;border:1px dashed var(--accent);margin-top:8px}.rn-file[hidden]{display:none}
 @media (max-width:980px){.rn-two{grid-template-columns:1fr}.rn td:nth-child(6),.rn th:nth-child(6),.rn td:nth-child(1),.rn th:nth-child(1){display:none}}`;
 
@@ -262,7 +272,8 @@
         onglets([['proto', 'Hiérarchie des protocoles'], ['convip', 'Conversations (IP)'], ['conv', 'Conversations (TCP / UDP)'], ['ext', 'Extrémités']], onglet, voir), corps);
     }
     async function journaux(sorte) {
-      const x = await act('journal', { sorte, minutes: Math.round(period / 60e3), ip: sel || scope }); if (ouvert !== 'journaux') return;
+      if (ouvert === 'journaux') tool.replaceChildren(titreOutil('📜 Journaux par protocole'), el('div', { class: 'sub' }, sorte === 'fichiers' ? 'Recherche des fichiers dans les conversations web en clair…' : 'Lecture en cours…'));
+      const x = sorte === 'fichiers' ? await act('fichiers', { minutes: Math.round(period / 60e3), ip: sel || scope }) : await act('journal', { sorte, minutes: Math.round(period / 60e3), ip: sel || scope }); if (ouvert !== 'journaux') return;
       const l = x.data?.lignes || [], o = (r) => `${r.src}${r.sport != null ? `:${r.sport}` : ''}`, c = (r) => `${r.dst}${r.dport != null ? `:${r.dport}` : ''}`;
       const voir = (id) => el('button', { class: 'btn small', type: 'button', onclick: () => { fermerOutil(); openPacket(id); } }, `n° ${id}`);
       const corps = !x.ok && !x.data ? el('div', { class: 'rn-note bad' }, x.text)
@@ -270,8 +281,21 @@
         : sorte === 'http' ? table2([['Heure'], ['Client'], ['Serveur'], ['Sorte'], ['Hôte'], ['Ligne'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.sorte, r.hote, r.ligne, voir(r.paquet)]), 'Aucune requête web en clair sur cette période.')
         : sorte === 'tls' ? table2([['Heure'], ['Client'], ['Serveur'], ['Site demandé'], ['Empreinte du logiciel (JA3)'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.site, r.ja3 || '—', voir(r.paquet)]), 'Aucun début de connexion chiffrée sur cette période.')
         : sorte === 'ssh' ? table2([['Heure'], ['Client'], ['Serveur'], ['Logiciel annoncé'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.logiciel, voir(r.paquet)]), 'Aucune connexion SSH sur cette période.')
-        : table2([['Heure'], ['Priorité', 1], ['Règle', 1], ['Message'], ['Classe'], ['Source'], ['Destination'], ['Paquet']], l.map((r) => [time(r.at), String(r.priorite), String(r.sid), r.msg, r.classe, o(r), c(r), voir(r.paquet)]), 'Aucune alerte des règles sur cette période.');
-      tool.replaceChildren(titreOutil('📜 Journaux par protocole'), onglets([['dns', 'DNS'], ['http', 'Web (HTTP)'], ['tls', 'Connexions chiffrées'], ['ssh', 'SSH'], ['alertes', 'Alertes des règles']], sorte, journaux), corps);
+        // Le nom, la taille et l'empreinte d'abord : ce qu'on cherche se voit sans faire défiler le tableau (téléphone compris).
+        : sorte === 'fichiers' ? table2([['Heure'], ['Nom'], ['Taille', 1], ['Empreinte (SHA-256)'], ['Sens'], ['Type'], ['De'], ['Vers'], ['Paquet']], (x.data?.fichiers || []).map((f) => [time(f.at), f.nom, size(f.taille), f.complet ? el('code', { class: 'rn-sha', title: 'Empreinte du contenu tel qu\'il a circulé' }, f.sha256) : el('span', { class: 'rn-inc' }, `incomplet : ${f.pourquoi || 'un morceau manque'}`), f.sens, `${f.type || '—'}${f.encodage ? ` (${f.encodage})` : ''}`, f.de, f.vers, voir(f.paquet)]),'Aucun fichier échangé sur le web en clair sur cette période (le web chiffré, HTTPS, reste illisible).')
+        // « Bannir » sous le message de l'alerte, pas en dernière colonne : au téléphone, il serait hors de l'écran.
+        : table2([['Heure'], ['Priorité', 1], ['Règle', 1], ['Message'], ['Classe'], ['Source'], ['Destination'], ['Paquet']], l.map((r) => [time(r.at), String(r.priorite), String(r.sid), r.bannir ? el('div', { class: 'rn-msg' }, el('div', {}, r.msg), boutonBannir(r)) : r.msg, r.classe, o(r), c(r), voir(r.paquet)]), 'Aucune alerte des règles sur cette période.');
+      tool.replaceChildren(titreOutil('📜 Journaux par protocole'), onglets([['dns', 'DNS'], ['http', 'Web (HTTP)'], ['fichiers', 'Fichiers (web en clair)'], ['tls', 'Connexions chiffrées'], ['ssh', 'SSH'], ['alertes', 'Alertes des règles']], sorte, journaux), ...(sorte === 'fichiers' && x.text ? [el('div', { class: `rn-note${x.ok ? '' : ' bad'}`, style: 'margin:0 0 8px' }, x.text)] : []), corps);
+    }
+    /** « Bannir » sur une alerte : Odin demande ton accord (l'adresse et la durée), puis Cerbère bannit. Un seul appui à la fois. */
+    function boutonBannir(r) {
+      const b = el('button', { class: 'btn small', type: 'button', title: `Bannir ${r.bannir} au pare-feu (par Cerbère), après ta confirmation` }, `⛔ Bannir ${r.bannir}`);
+      b.addEventListener('click', async () => {
+        if (b.disabled) return; b.disabled = true; say(`Bannir ${r.bannir} : en attente de ta confirmation…`);
+        try { const x = await actConfirme('bannir', { alerte: r.id }); say(x.text || (x.ok ? 'Fait.' : 'Refusé.'), x.ok === false && !x.annule); }
+        finally { b.disabled = false; }
+      });
+      return b;
     }
     async function regles() {
       const [x, a] = await Promise.all([act('regles'), act('anomalies')]); if (ouvert !== 'regles') return;
@@ -282,11 +306,19 @@
         try { const ref = await envoyer(f); const r = await act('importer_regles', { fichier: ref }); msg.className = `rn-note${r.ok ? '' : ' bad'}`; msg.textContent = r.text; if (r.ok) setTimeout(() => { ouvert = ''; outil('regles'); }, 900); }
         catch (err) { msg.className = 'rn-note bad'; msg.textContent = err.message; } finally { rIn.value = ''; }
       });
+      const pub = e?.public, jeu = e?.jeu, majMsg = el('div', { class: 'rn-note', role: 'status', hidden: true, style: 'margin:0 0 10px' });
+      const maj = el('button', { class: 'btn small', type: 'button' }, '⬇ Mettre à jour les règles');
+      maj.addEventListener('click', async () => {
+        if (maj.disabled) return; maj.disabled = true; majMsg.hidden = false; majMsg.className = 'rn-note'; majMsg.textContent = 'Téléchargement du jeu public…';
+        const r = await act('maj_regles'); majMsg.className = `rn-note${r.ok ? '' : ' bad'}`; majMsg.textContent = r.text || '';
+        if (r.ok) setTimeout(() => { if (ouvert === 'regles') { ouvert = ''; outil('regles'); } }, 1500); else maj.disabled = false;
+      });
       tool.replaceChildren(...[titreOutil('🛡 Règles de détection et anomalies'),
         el('div', { class: x.ok ? 'rn-story' : 'rn-note bad' }, x.text),
+        jeu ? el('div', { class: 'sub', style: 'margin:8px 0 0' }, pub ? `Jeu public : ${pub.source} · ${pub.regles} règle(s) en service, ${pub.ecartees} écartée(s) · mis à jour le ${day(Date.parse(pub.date))} · ${size(pub.octets)} · ${pub.licence}.` : `Jeu public : ${jeu.nom} (${jeu.licence}). Pas encore téléchargé : rien ne part sur Internet tant que tu ne touches pas « Mettre à jour les règles ».`) : null,
         e?.raisons?.length ? el('details', {}, el('summary', {}, `Pourquoi des règles sont écartées (${e.raisons.length} première(s))`), el('ul', {}, ...e.raisons.map((r) => el('li', {}, `ligne ${r.ligne} : ${r.raison}`)))) : null,
-        el('div', { class: 'rn-bar', style: 'margin:8px 0' }, el('button', { class: 'btn small', type: 'button', onclick: () => rIn.click() }, '➕ Ajouter un fichier de règles (.rules)'), rIn, el('button', { class: 'btn small', type: 'button', onclick: () => { fermerOutil(); outil('journaux'); journaux('alertes'); } }, 'Voir les alertes')),
-        msg,
+        el('div', { class: 'rn-bar', style: 'margin:8px 0' }, maj, el('button', { class: 'btn small', type: 'button', onclick: () => rIn.click() }, '➕ Ajouter un fichier de règles (.rules)'), rIn, el('button', { class: 'btn small', type: 'button', onclick: () => { fermerOutil(); outil('journaux'); journaux('alertes'); } }, 'Voir les alertes')),
+        majMsg, msg,
         el('h3', {}, 'Anomalies (balayage sur 10 minutes, balise sur 6 heures)'),
         table2([['Sorte'], ['Source'], ['Vers'], ['Ce qui se voit'], ['Début'], ['Fin']], (a.data || []).map((r) => [r.sorte, who(r.src), r.dst.startsWith('port') ? r.dst : who(r.dst), r.detail, time(r.debut), time(r.fin)]), a.ok === false && !a.data ? a.text : 'Aucune anomalie dans les paquets lus.')].filter(Boolean));
     }

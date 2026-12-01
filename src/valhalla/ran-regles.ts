@@ -6,8 +6,12 @@
 // dsize, sid, rev, classtype, priority, et les options sans effet sur la correspondance (reference, metadata,
 // fast_pattern). « flow » (sens et état de la connexion) est lu sans être appliqué : la règle peut alors répondre un
 // peu plus large que prévu, jamais plus étroit.
-// Bornes : 2 Mo de règles, 5 000 règles, 16 contenus par règle, 512 octets par contenu ; une ligne de 8 000 caractères au
-// plus. Rien ne s'emballe : pas d'expression régulière construite d'après une règle.
+// Bornes : 2 Mo de règles, 5 000 règles (pour le jeu public téléchargé : 8 Mo et 20 000), 16 contenus par règle, 512 octets
+// par contenu ; une ligne de 8 000 caractères au plus. Rien ne s'emballe : pas d'expression régulière construite d'après une
+// règle. « threshold: type limit » (au plus N alertes par période, par adresse source, destination ou pour la règle) est
+// APPLIQUÉ quand l'alerte est rangée (ran.ts) : une adresse qui frappe à chaque paquet ne noie pas les autres alertes ; les
+// alertes tues sont comptées et dites. Les autres « threshold » (alerter seulement au-delà d'un nombre) changent la
+// correspondance : règle écartée.
 // Les actions « drop », « reject » : lues comme « alert » (Odin ne bloque rien en ligne : il prévient).
 
 import { isIP } from 'node:net';
@@ -19,11 +23,24 @@ export interface Regle {
   sid: number; rev: number; msg: string; action: string; proto: string; classtype: string; priority: number;
   src: Adresses; sport: Ports; dst: Adresses; dport: Ports; deuxSens: boolean;
   contenus: Contenu[]; dsize?: { op: string; a: number; b?: number }; texte: string;
+  /** « threshold: type limit » : au plus `n` alertes par `ms`, comptées par adresse source, destination, les deux, ou pour la règle. */
+  limite?: { suivi: 'src' | 'dst' | 'deux' | 'regle'; n: number; ms: number };
+}
+/** « type limit, track by_src, count 1, seconds 60 » (dans n'importe quel ordre) → la limite ; une erreur si illisible. */
+function limite(v: string): NonNullable<Regle['limite']> {
+  const champs = new Map<string, string>();
+  for (const morceau of v.split(',').slice(0, 8)) { const [k, x] = morceau.trim().split(/\s+/); if (k && x) champs.set(k.toLowerCase(), x.toLowerCase()); }
+  const suivi = new Map([['by_src', 'src'], ['by_dst', 'dst'], ['by_both', 'deux'], ['by_rule', 'regle']] as const).get(champs.get('track') as 'by_src');
+  const n = Number(champs.get('count')), sec = Number(champs.get('seconds'));
+  if (champs.get('type') !== 'limit' || !suivi || !Number.isInteger(n) || n < 1 || n > 1_000_000 || !Number.isInteger(sec) || sec < 1 || sec > 30 * 86_400) throw new Error('« threshold » illisible');
+  return { suivi, n, ms: sec * 1000 };
 }
 type Adresses = { tout: boolean; non: boolean; liste: Array<{ var?: 'HOME' | 'EXT'; net?: [bigint, number, number]; non?: boolean }> };
 type Ports = { tout: boolean; non: boolean; liste: Array<[number, number]> };
 
 export const REGLES_MAX = 5000, TAILLE_MAX = 2 * 1024 * 1024, CONTENUS_MAX = 16, CONTENU_MAX = 512;
+/** Les bornes d'un fichier de règles : celles d'un fichier ajouté par le propriétaire, ou plus larges (le jeu public). */
+export interface Bornes { regles: number; taille: number }
 /** Les mots qui changent la correspondance et qu'Odin ne sait pas appliquer : la règle est écartée. */
 const NON_PRIS = new Set(['pcre', 'flowbits', 'byte_test', 'byte_jump', 'byte_extract', 'byte_math', 'isdataat', 'within', 'distance', 'threshold', 'detection_filter', 'xbits', 'lua', 'luajit', 'dataset', 'datarep', 'iprep', 'base64_decode', 'base64_data', 'flowint', 'stream_size', 'app-layer-event', 'pkt_data', 'file_data', 'http.uri', 'http_uri', 'http.header', 'http_header', 'http.method', 'http_method', 'http.host', 'http_host', 'http.user_agent', 'http_user_agent', 'http.cookie', 'http_cookie', 'http.request_body', 'http_client_body', 'http.response_body', 'http_server_body', 'http.stat_code', 'http_stat_code', 'tls.sni', 'tls_sni', 'dns.query', 'dns_query', 'ja3.hash', 'ja3_hash', 'tls.cert_subject', 'urilen', 'ssl_state', 'ssl_version', 'icode', 'itype', 'ttl', 'flags', 'tag', 'filestore', 'filemagic', 'filename', 'fileext', 'filemd5', 'filesha256', 'bsize', 'startswith', 'endswith', 'xor', 'ip_proto', 'id', 'seq', 'ack', 'window', 'sameip', 'fragbits', 'fragoffset', 'tos', 'ipopts', 'rawbytes', 'uricontent', 'replace']);
 /** Options sans effet sur la correspondance : lues et ignorées. */
@@ -117,6 +134,9 @@ export function lireRegle(ligne: string): Regle {
   if (dir !== '->' && dir !== '<>') throw new Error('sens : « -> » ou « <> »');
   const r: Regle = { sid: 0, rev: 1, msg: '', action, proto, classtype: '', priority: 3, src: adresses(sa), sport: ports(sp), dst: adresses(da), dport: ports(dp), deuxSens: dir === '<>', contenus: [], texte: t };
   for (const [k, v] of options(t.slice(p + 1, -1))) {
+    // « type limit » ne change pas la correspondance : il tait les répétitions (appliqué quand l'alerte est rangée).
+    if (k === 'threshold' && /^type\s+limit\s*,/i.test(v)) { r.limite = limite(v); continue; }
+    if (k === 'threshold') throw new Error('« threshold » (sauf « type limit ») n\'est pas pris par Odin');
     if (NON_PRIS.has(k)) throw new Error(`« ${k} » n'est pas pris par Odin`);
     if (!SANS_EFFET.has(k)) throw new Error(`« ${k.slice(0, 30)} » inconnu`);
     const der = r.contenus[r.contenus.length - 1];
@@ -140,19 +160,20 @@ export function lireRegle(ligne: string): Regle {
   return r;
 }
 /** Un fichier de règles : les règles lues, et celles écartées (avec la raison, les 20 premières). */
-export function lireRegles(texte: string): { regles: Regle[]; ecartees: number; raisons: Array<{ ligne: number; raison: string }> } {
-  if (texte.length > TAILLE_MAX) throw new Error(`fichier de règles de plus de ${TAILLE_MAX / 1024 / 1024} Mo`);
-  const regles: Regle[] = [], raisons: Array<{ ligne: number; raison: string }> = []; let ecartees = 0;
+export function lireRegles(texte: string, bornes: Bornes = { regles: REGLES_MAX, taille: TAILLE_MAX }): { regles: Regle[]; ecartees: number; raisons: Array<{ ligne: number; raison: string }>; enTrop: number } {
+  if (texte.length > bornes.taille) throw new Error(`fichier de règles de plus de ${bornes.taille / 1024 / 1024} Mo`);
+  const regles: Regle[] = [], raisons: Array<{ ligne: number; raison: string }> = []; let ecartees = 0, enTrop = 0;
   const lignes = texte.split('\n'); let suite = '', debut = 0;
   for (let i = 0; i < lignes.length; i++) {
     let l = lignes[i].replace(/\r$/, ''); if (!suite) debut = i + 1;
     if (l.endsWith('\\')) { suite += l.slice(0, -1); continue; }
     l = (suite + l).trim(); suite = '';
     if (!l || l.startsWith('#')) continue;
-    if (regles.length >= REGLES_MAX) { ecartees++; continue; }
+    if (regles.length >= bornes.regles) { ecartees++; enTrop++; continue; } // au-delà de la borne : écartée, comptée à part
     try { const r = lireRegle(l); if (r.action !== 'pass') regles.push(r); } catch (e) { ecartees++; if (raisons.length < 20) raisons.push({ ligne: debut, raison: (e as Error).message }); }
   }
-  return { regles, ecartees, raisons };
+  if (enTrop && raisons.length < 21) raisons.push({ ligne: 0, raison: `${enTrop} règle(s) au-delà de ${bornes.regles} : non lues` });
+  return { regles, ecartees, raisons, enTrop };
 }
 
 // ---------- Correspondance ----------
@@ -189,19 +210,34 @@ function trouve(pl: Buffer, bas: () => Buffer, c: Contenu): boolean {
 }
 /**
  * Le tri préalable : chaque règle qui exige un contenu d'au moins 3 octets est rangée sous un groupe de 3 octets (en
- * minuscules) de ce contenu. Un paquet qui ne porte pas ces 3 octets ne peut pas lui répondre : elle n'est pas regardée. Les autres règles (sans contenu exigé) sont toujours regardées. Calculé une fois par liste.
+ * minuscules) de ce contenu. Un paquet qui ne porte pas ces 3 octets ne peut pas lui répondre : elle n'est pas regardée.
+ * Une règle qui ne vise que des machines précises est rangée sous leurs adresses (voir `hotes`). Les autres règles sont
+ * toujours regardées. Calculé une fois par liste.
  */
-type Index = { toujours: number[]; parTri: Map<number, number[]> };
+type Index = { toujours: number[]; parTri: Map<number, number[]>; parIp: Map<string, number[]> };
+/**
+ * Les adresses d'une règle qui ne vise que des machines précises (liste d'adresses seules, sans réseau, sans négation, sans
+ * variable) : la règle est rangée sous chacune. Un paquet dont ni la source ni la destination n'en est ne peut pas lui
+ * répondre : elle n'est pas regardée (les listes d'adresses connues pour attaquer du jeu public ne coûtent plus rien).
+ */
+const hotes = (a: Adresses): string[] | undefined => {
+  if (a.tout || a.non || !a.liste.length) return undefined;
+  const out: string[] = [];
+  for (const x of a.liste) { if (x.non || x.var || !x.net || x.net[1] !== x.net[2]) return undefined; out.push(`${x.net[2]}:${x.net[0]}`); }
+  return out;
+};
 const index = new WeakMap<readonly Regle[], Index>();
 const tri3 = (b: Buffer, i: number) => (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
 function indexDe(regles: readonly Regle[]): Index {
   let x = index.get(regles); if (x) return x;
-  x = { toujours: [], parTri: new Map() };
+  x = { toujours: [], parTri: new Map(), parIp: new Map() };
   // Les groupes de 3 octets de chaque contenu exigé ; la règle est rangée sous le plus rare d'entre eux (des règles qui
   // commencent toutes par « GET / » ne tombent pas toutes dans la même case).
   const tris = regles.map((r) => { const t = new Set<number>(); for (const c of r.contenus) if (!c.negatif && c.octets.length >= 3) { const b = minuscules(c.octets); for (let i = 0; i + 2 < b.length; i++) t.add(tri3(b, i)); } return t; });
   const combien = new Map<number, number>(); for (const t of tris) for (const k of t) combien.set(k, (combien.get(k) ?? 0) + 1);
   tris.forEach((t, i) => {
+    const h = hotes(regles[i].src) ?? hotes(regles[i].dst);
+    if (h) { for (const k of new Set(h)) { const l = x!.parIp.get(k); if (l) l.push(i); else x!.parIp.set(k, [i]); } return; }
     if (!t.size) { x!.toujours.push(i); return; }
     let k = -1, n = Infinity; for (const y of t) { const c = combien.get(y)!; if (c < n) { n = c; k = y; } }
     const l = x!.parTri.get(k); if (l) l.push(i); else x!.parTri.set(k, [i]);
@@ -218,10 +254,13 @@ export function correspond(d: Decoded, regles: readonly Regle[]): Regle[] {
   if (ix.parTri.size && pl.length >= 3) {
     const b = bas(), vus = new Set<number>();
     for (let i = 0; i + 2 < b.length; i++) { const k = tri3(b, i); if (vus.has(k)) continue; vus.add(k); const l = ix.parTri.get(k); if (l) for (const n of l) a_voir.push(n); }
-    a_voir.sort((p, q) => p - q);
   }
+  if (ix.parIp.size) for (const v of [src.v, dst.v]) { if (!v) continue; const l = ix.parIp.get(`${v[1]}:${v[0]}`); if (l) for (const n of l) a_voir.push(n); }
+  if (a_voir.length > ix.toujours.length) a_voir.sort((p, q) => p - q);
   const out: Regle[] = [];
+  let avant = -1;
   for (const n of a_voir) {
+    if (n === avant) continue; avant = n; // rangée sous la source ET la destination du paquet : regardée une fois
     const r = regles[n];
     let p = proto.get(r.proto); if (p === undefined) proto.set(r.proto, p = PROTO_DE[r.proto]?.(d) ?? false);
     if (!p) continue;
