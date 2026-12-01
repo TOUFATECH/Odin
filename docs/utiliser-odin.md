@@ -503,6 +503,24 @@ L'historique des positions des téléphones de la famille (OwnTracks), **éteint
 
 Chaque disque (HDD, SSD, NVMe, USB) avec son état en clair : **Bon, Attention ou Mauvais**, et la raison. Toutes les valeurs SMART sont expliquées (température, heures, allumages, secteurs réalloués, usure du SSD). Un relevé par jour, des courbes, une alerte quand ça se dégrade, avec quoi faire : sauvegarder d'abord (Phénix), remplacer ensuite. Test de vitesse façon CrystalDiskMark (séquentiel et aléatoire 4 Ko), **dans un fichier de test seulement**, effacé à la fin. Un autre poste Linux ou Mac se lit par SSH (`smartctl` lancé là-bas). Il faut `smartmontools` sur la machine (bouton « Installer smartctl »).
 
+## Cerbère : les bannissements
+
+Cerbère a sa page, pour toi seul, en quatre onglets.
+
+- **Bannis** : qui est banni, pourquoi, par qui, jusqu'à quand, et « Débannir ».
+- **Prisons** : les prisons prêtes (SSH, serveur web, courrier, système, Odin…), chacune avec son seuil et ses statistiques. Un échec compte dans sa prison, et le total tous motifs reste compté en plus : le plus sévère des deux gagne. La durée augmente pour un récidiviste.
+- **Listes** : « Ma liste » et le blocage par pays.
+  - **Ma liste** est la tienne : Odin y propose les adresses qu'il a vues lui-même (bannies plusieurs fois par Cerbère, prises par le leurre de Sirènes, signalées par Ariane), en disant d'où vient chacune ; tu acceptes, tu ajoutes, tu retires. Odin ne la remplit jamais seul et rien n'est téléchargé pour elle. Elle est petite au début. L'adresse d'envoi d'un paquet peut être imitée : n'accepte que ce que tu reconnais.
+  - **Un pays** : tous ses réseaux, d'après le fichier des registres d'Internet, téléchargé seulement quand tu le demandes.
+  - **Bloquer** une liste te demande ton accord à chaque fois ; la question dit combien d'adresses et de réseaux, le sens du blocage et où défaire. Si « Ma liste » change après un blocage, rien ne change au pare-feu tant que tu n'as pas rebloqué. « Ne plus bloquer » défait tout.
+  - Odin ne peut pas se couper lui-même : sa machine, la passerelle, le serveur de noms, l'adresse d'où tu es connecté, ta liste blanche et les réseaux privés ne sont jamais bloqués.
+  - **À savoir** : cela protège Odin lui-même, pas les autres appareils de la maison (Odin n'est pas ta box).
+- **Réglages** : les seuils, la récidive, la liste blanche (une adresse ou un réseau). Tout réglage moins sévère te demande ton accord et dit ce qui change.
+
+**Avec ta session seulement** (ta réponse du 01/12) : bannir, débannir, ouvrir et fermer un port, protéger une adresse, bloquer une liste, les réglages. Un bouton posé sur une tablette pour l'une de ces actions répond « avec la session du propriétaire seulement ». Conséquence : un VPN ou un service allumé depuis une tablette démarre, mais son port n'est pas ouvert au pare-feu.
+
+Pas construit : la réputation partagée (Odin n'envoie rien à un service tiers), le pare-feu applicatif web. Sans l'outil de pare-feu de Linux, la page dit « pas disponible sur cette machine ». Jamais essayé sur un vrai pare-feu ni avec le vrai téléchargement du fichier des pays.
+
 ## Hygie : la santé de la machine
 
 Hygie a son écran : toute la machine d'un coup d'œil.

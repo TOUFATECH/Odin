@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). Faits aussi : un petit lot de Hygie (le réseau des postes suivis ; sous Windows, la température, la file d'attente du processeur, le compte des processus) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille). Fait aussi : Sphinx (garder et exporter le journal, les réglages du cache), dans sa mise en page validée. En cours : Cerbère (bloquer une liste d'adresses dangereuses ou un pays, les prisons, sa page), en relecture ; puis les autres applis. Décidé, à faire : la validation DNSSEC de Sphinx, en chantier à part. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). Faits aussi : un petit lot de Hygie (le réseau des postes suivis ; sous Windows, la température, la file d'attente du processeur, le compte des processus) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille). Fait aussi : Sphinx (garder et exporter le journal, les réglages du cache), dans sa mise en page validée. Fait aussi : Cerbère (sa page, les prisons, « Ma liste » et le blocage par pays). En cours : Méduse ; puis les autres applis. Décidé, à faire : la validation DNSSEC de Sphinx, en chantier à part. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1927,6 +1927,28 @@
         "test/maison-energie-navigateur.test.ts"
       ],
       "commit": "30f3477e"
+    },
+    {
+      "id": "cerbere-listes",
+      "nom": "Cerbère : sa page, les prisons, « Ma liste » et le blocage par pays",
+      "etat": "fait",
+      "famille": "Sûreté",
+      "resume": "Cerbère a sa page (Bannis, Prisons, Listes, Réglages). Les prisons prêtes, avec leurs statistiques ; tout réglage moins sévère demande ton accord. « Ma liste » (ta réponse du 01/12) : Odin y propose les adresses qu'il a vues lui-même (bannies plusieurs fois, prises par le leurre de Sirènes, signalées par Ariane), tu acceptes, ajoutes, retires ; rien n'est téléchargé pour elle. Bloquer « Ma liste » ou tous les réseaux d'un pays : avec ton accord à chaque fois ; Odin ne peut pas se couper lui-même. Cela protège Odin lui-même, pas les autres appareils de la maison. Bannir, débannir, ouvrir et fermer un port, protéger une adresse : avec ta session seulement, plus depuis une tablette. Pas construit : la réputation partagée, le pare-feu applicatif web. Jamais essayé sur un vrai pare-feu ni avec un vrai téléchargement.",
+      "fichiers": [
+        "src/valhalla/modules/garmr.ts",
+        "src/valhalla/garmr/ma-liste.ts",
+        "src/valhalla/garmr/listes.ts",
+        "src/valhalla/garmr/actions-listes.ts",
+        "src/valhalla/garmr/reseaux.ts",
+        "src/valhalla/garmr/parefeu.ts",
+        "src/valhalla/garmr/prisons.ts",
+        "src/web/pages/garmr.js",
+        "test/garmr-ma-liste.test.ts",
+        "test/garmr-listes.test.ts",
+        "test/garmr-droits.test.ts",
+        "test/garmr-relecture.test.ts"
+      ],
+      "commit": "16836436"
     }
   ]
 }
