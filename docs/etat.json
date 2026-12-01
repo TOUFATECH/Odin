@@ -1,6 +1,6 @@
 {
   "note": "L'état de chaque chose d'Odin : « fait » (commité), « en cours » (écrit, pas encore commité, ou en relecture), « à venir » (décrit dans une note, pas encore écrit). Ce fichier est la SEULE source : le guide (site/guide.html) et le README la lisent (npm run guide). Passer un élément à « fait » = changer son « etat » et donner son « commit » ; l'essai test/doc-etat.test.ts refuse « fait » si un de ses fichiers n'est pas commité.",
-  "maj": "2026-12-01",
+  "maj": "2026-12-02",
   "elements": [
     {
       "id": "applis",
@@ -799,7 +799,7 @@
       "nom": "La maquette validée de l'Accueil et de l'écran de la maison",
       "etat": "fait",
       "famille": "Odin",
-      "resume": "78 livraisons enregistrées sur 80. Le 01/12 tu as demandé de finir le reste : la page « Énergie » de l'écran de la maison est faite ; créer et modifier une scène depuis l'écran de la maison est en cours ; la dernière ligne, une vérification déjà couverte par une autre, est en place. Le reste est décrit rubrique par rubrique. Hors de ce plan : les widgets dans d'autres langues que le français et les essais sur de vrais appareils.",
+      "resume": "79 livraisons enregistrées sur 80. Le 01/12 tu as demandé de finir le reste : la page « Énergie » de l'écran de la maison et créer et modifier une scène depuis l'écran de la maison sont faites ; la dernière ligne, une vérification déjà couverte par une autre, est en place. Le reste est décrit rubrique par rubrique. Hors de ce plan : les widgets dans d'autres langues que le français et les essais sur de vrais appareils.",
       "fichiers": [
         "src/web/maison.js",
         "src/valhalla/modules/gladsheim.ts",
@@ -1949,6 +1949,24 @@
         "test/garmr-relecture.test.ts"
       ],
       "commit": "16836436"
+    },
+    {
+      "id": "maison-scenes-ecran",
+      "nom": "Écran de la maison : créer et modifier une scène",
+      "etat": "fait",
+      "famille": "Maison",
+      "resume": "Ta demande du 01/12 (« Oui, construis-le »). Avec ta session seulement, jamais depuis une tablette : « Nouvelle scène » et « Modifier » — un nom, des étapes choisies parmi tes vrais appareils, leur ordre ; supprimer avec une confirmation qui dit le nom. Avant de renommer ou de supprimer, la fenêtre nomme ce qui lance la scène. Une scène qui ouvre la maison te redemande ton accord à chaque lancement. Un défaut d'avant est fermé : un membre, et une tablette avec un bouton « Créer une scène », pouvaient créer une scène. La mascotte de l'écran de la maison : au téléphone, un toucher juste après le démarrage ne faisait parfois aucun son, c'est corrigé ; avec moins d'animations, elle ne reste plus posée sur un bouton. La mise en page validée n'a pas bougé. Jamais essayé sur de vrais appareils ni une vraie tablette.",
+      "fichiers": [
+        "src/valhalla/maison-scenes.ts",
+        "src/web/pages/maison-scenes.js",
+        "src/web/maison.js",
+        "src/valhalla/modules/midgard.ts",
+        "test/maison-scenes-ecrire.test.ts",
+        "test/maison-scenes-ecrire-navigateur.test.ts",
+        "test/maison-mascotte-demarrage.test.ts",
+        "test/maison-mascotte-moins-anime.test.ts"
+      ],
+      "commit": "78802944"
     }
   ]
 }
