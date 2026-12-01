@@ -104,6 +104,8 @@ async function ouvrir(largeur: number, o: { sombre?: boolean; membre?: boolean; 
     } }); })();` });
   const page = await ctx.newPage(), erreurs: string[] = [];
   page.on('pageerror', (e: unknown) => erreurs.push(String(e)));
+  // Un membre : le serveur le dit dans l'état ET dans « qui regarde » (la mascotte lit l'un ou l'autre, selon qui arrive le premier).
+  if (o.membre) await page.route('**/api/account/me', async (r: Page) => { const j = await (await r.fetch()).json(); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...j, membre: { login: 'camille', name: 'Camille', groups: ['freyja'] } }) }); });
   if (o.membre) await page.route('**/api/state', async (r: Page) => { const j = await (await r.fetch()).json(); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...j, membre: { login: 'camille', name: 'Camille', groups: ['freyja'] } }) }); });
   await page.goto(od.url + '/');
   await page.waitForSelector('#app:not([hidden])', { timeout: 30000 });
@@ -288,11 +290,13 @@ test('réactions, 1280 px, à la souris : il s\'enthousiasme quand tu prends un 
     await page.evaluate(() => window.OdinFenetre.edit(true));
     await page.waitForSelector('#fenetre .fe-tools', { timeout: 5000 });
     await page.waitForTimeout(400);
-    const r = await page.evaluate(() => [...document.querySelectorAll('#feGrid > .fe-w')].slice(0, 2).map((n: any) => { const b = n.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(30, b.height / 2), id: n.dataset.id }; }));
+    const r = await page.evaluate(() => [...document.querySelectorAll('#feGrid > .fe-w')].slice(0, 2).map((n: any) => { const b = n.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(30, b.height / 2), bas: b.bottom - Math.min(30, b.height / 4), id: n.dataset.id }; }));
     assert.ok(r.length === 2, 'deux widgets sur la page');
     const avant = await page.evaluate(() => window.__ressenti.length);
     await page.mouse.move(r[0].x, r[0].y); await page.mouse.down();
-    for (let k = 1; k <= 12; k++) await page.mouse.move(r[0].x + ((r[1].x + 40 - r[0].x) * k) / 12, r[0].y + ((r[1].y - r[0].y) * k) / 12);
+    // Lâché dans le BAS du deuxième widget : il passe après lui, que les deux soient côte à côte ou l'un sous l'autre
+    // (lâché dans le haut d'un widget placé dessous, il resterait à sa place : rien de posé, donc pas de joie).
+    for (let k = 1; k <= 12; k++) await page.mouse.move(r[0].x + ((r[1].x + 40 - r[0].x) * k) / 12, r[0].y + ((r[1].bas - r[0].y) * k) / 12);
     await page.waitForTimeout(250);
     await capture(page, 'reaction-prise-1280');
     assert.deepEqual(await ressentis(page, avant), ['buddyRoam:excite'], 'pris : enthousiaste');
