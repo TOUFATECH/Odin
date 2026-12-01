@@ -12,7 +12,7 @@
   // page « Thèmes » propres à cet écran (le verre et le fond animé y restent sur l'appareil) ; les autres mots du curseur
   // sont ceux de Réglages → Apparence (themes.js). Puis ceux de la page « Automatisations » (sa session seulement) ; les
   // mots de sa liste sont ceux des widgets (pages/widgets-automatisations.js).
-  const MOTS = {energie: 'Énergie', energieTitre: 'Ce que mesurent tes prises', energieFerme: 'Cette page ne s\'ouvre qu\'avec ta session d\'Odin.', energieEchec: 'La page n\'a pas pu se charger. Nouvel essai dans quelques secondes.', automatisations: 'Automatisations', scenes: 'Scènes', etapeOdin: 'une action dans Odin', lancer: 'Lancer', sceneOdin: 'Elle ouvre la maison : à lancer depuis Odin.', autosCharge: 'Un instant…', autosFerme: 'Les automatisations ne s\'ouvrent ici qu\'avec ta session d\'Odin.', maison: 'la maison', semaine: 'semaine', personne: 'personne à la maison', personnes: 'personnes à la maison', a: 'à', tout: 'Tout', pieces: 'Pièces', regler: 'Régler', fermer: 'Fermer', pieceVide: 'Aucun appareil dans cette pièce.', retour: '← Odin', retourTitre: 'Revenir à Odin', titre: 'Home Assistant', sections: 'Sections', epingler: 'Garder la barre ouverte', ouvrir: 'Ouvrir le menu', epinglee: 'La barre reste ouverte.', libre: 'La barre se cache seule ; passe la souris à gauche pour la voir.', veille: 'Odin veille', accueil: 'Accueil', famille: 'Famille', cameras: 'Caméras', reseau: 'Réseau', applis: 'Mes applis', boutons: 'Boutons', themes: 'Thèmes', plus: 'Plus', odin: 'Parler à Odin', plein: 'Plein écran', pleinSortir: 'Quitter le plein écran (Échap)', verreOrigine: 'cartes d’origine', verreAide: 'Les cartes de cet écran, pour le thème {nom}. Gardé pour chaque thème, sur cet appareil seulement.', fond: 'Fond animé derrière les cartes', fondAide: 'Éteint au départ. Allumé, l\'ambiance du thème bouge derrière les cartes de cet écran ; les cartes deviennent plus opaques s\'il le faut, pour que chaque texte reste lisible. Rien ne bouge si l\'appareil demande moins d\'animations. Gardé sur cet appareil seulement.' };
+  const MOTS = {energie: 'Énergie', energieTitre: 'Ce que mesurent tes prises', energieFerme: 'Cette page ne s\'ouvre qu\'avec ta session d\'Odin.', energieEchec: 'La page n\'a pas pu se charger. Nouvel essai dans quelques secondes.', automatisations: 'Automatisations', scenes: 'Scènes', nouvelleScene: 'Nouvelle scène', modifierScene: 'Modifier', scenesEchec: 'La fenêtre n\'a pas pu se charger. Réessaie dans un instant.', etapeOdin: 'une action dans Odin', lancer: 'Lancer', sceneOdin: 'Elle ouvre la maison : à lancer depuis Odin.', autosCharge: 'Un instant…', autosFerme: 'Les automatisations ne s\'ouvrent ici qu\'avec ta session d\'Odin.', maison: 'la maison', semaine: 'semaine', personne: 'personne à la maison', personnes: 'personnes à la maison', a: 'à', tout: 'Tout', pieces: 'Pièces', regler: 'Régler', fermer: 'Fermer', pieceVide: 'Aucun appareil dans cette pièce.', retour: '← Odin', retourTitre: 'Revenir à Odin', titre: 'Home Assistant', sections: 'Sections', epingler: 'Garder la barre ouverte', ouvrir: 'Ouvrir le menu', epinglee: 'La barre reste ouverte.', libre: 'La barre se cache seule ; passe la souris à gauche pour la voir.', veille: 'Odin veille', accueil: 'Accueil', famille: 'Famille', cameras: 'Caméras', reseau: 'Réseau', applis: 'Mes applis', boutons: 'Boutons', themes: 'Thèmes', plus: 'Plus', odin: 'Parler à Odin', plein: 'Plein écran', pleinSortir: 'Quitter le plein écran (Échap)', verreOrigine: 'cartes d’origine', verreAide: 'Les cartes de cet écran, pour le thème {nom}. Gardé pour chaque thème, sur cet appareil seulement.', fond: 'Fond animé derrière les cartes', fondAide: 'Éteint au départ. Allumé, l\'ambiance du thème bouge derrière les cartes de cet écran ; les cartes deviennent plus opaques s\'il le faut, pour que chaque texte reste lisible. Rien ne bouge si l\'appareil demande moins d\'animations. Gardé sur cet appareil seulement.' };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // ---------- Clé de tablette : lue dans #cle=…, gardée sur l'appareil, retirée de l'adresse ----------
   let key = '';
@@ -304,6 +304,8 @@ input[type=range]{width:100%;accent-color:#fff}.slide{position:relative;flex:1;m
 .scene{border:0;background:var(--card2);border-radius:14px;padding:10px 14px;margin:6px 6px 0 0;color:var(--text)}
 .scenes-carte .scene{min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:start}dialog.sf .sf-lancer:disabled{background:var(--card2);color:var(--text);border-color:var(--line)}
 @media (max-width:820px){.card.w2.scenes-carte{grid-column:1/-1}}
+/* Sa session (lot 47b) : « Nouvelle scène » sous les scènes, 44 px. */
+.sc-outils{margin-top:10px}.sc-outils .btn{height:auto;min-height:44px}
 dialog.sf{width:min(480px,calc(100vw - 24px))}.sf-corps p{margin:0}.sf-etapes{margin:10px 0 0;padding-inline-start:20px}.sf-etapes li{margin:4px 0;overflow-wrap:anywhere}.sf-garde{margin-top:10px!important;font-weight:650}.sf-dit{min-height:1.3em;margin-top:10px!important;overflow-wrap:anywhere}
 .appc{display:flex;flex-direction:column;gap:6px;text-align:left;text-decoration:none;color:var(--text)}.appc .k{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);gap:8px}.appc .k b{color:var(--text);text-align:right}.badge{position:absolute;top:12px;right:12px;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--bad);color:#fff}
 .k.attention b{color:var(--warn)}.k.mauvais b{color:var(--bad)}.k.bon b{color:var(--good)}
@@ -371,13 +373,19 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
   // ---------- Accueil : le ciel noir étoilé (ciel.js) tant qu'Odin n'a pas répondu, ou s'il faut se connecter ----------
   // Ensuite, c'est le thème choisi pour l'écran de la maison qui s'affiche (rien ne change à l'intérieur).
   document.head.append(el('style', {}, `.nuit{position:fixed;inset:0;z-index:45;background:#000;display:grid;place-items:center;padding:16px;color:#eef0ff;font-family:Plex,system-ui,sans-serif}.nuit .ciel{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.nuit>:not(.ciel){position:relative}.nuit .attente{display:flex;flex-direction:column;align-items:center;gap:14px;color:rgba(255,255,255,.8)}.nuit .boite{width:min(520px,100%);background:#14161f;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.55)}.nuit .boite h1{margin:0 0 8px;font-size:22px}.nuit .boite p{margin:0 0 14px;color:#c4c8e4;line-height:1.5}.nuit .boite a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:#4b5ae0;color:#fff;font-weight:600;text-decoration:none}`));
+  // La mascotte dès le départ (avant le thème, qui n'arrive qu'avec la réponse d'Odin) : posée, à sa taille, et cachée tant
+  // que le ciel de démarrage attend Odin (« L'écran de la maison démarre… » : elle y était déjà invisible, sous le ciel).
+  // Sans cela, elle restait un grand dessin dans le cours de la page : au téléphone, la page devenait plus large que
+  // l'écran (652 px pour 390) et le navigateur la dézoomait ; un toucher tombait à côté. Quand le ciel dit une erreur ou
+  // demande de se connecter (sa boîte), elle reste visible au-dessus, comme avant.
+  document.head.append(el('style', {}, '.pet{position:fixed;left:0;top:0;width:var(--ps,76px);height:var(--ps,76px);z-index:50;touch-action:none}.pet svg{width:100%;height:100%;display:block;pointer-events:none}body:has(>.nuit>.attente) .pet{visibility:hidden;pointer-events:none}'));
   const nuit = (() => {
     const ciel = el('canvas', { class: 'ciel', 'aria-hidden': 'true' }), dedans = el('div', { class: 'attente', role: 'status' }, el('p', {}, 'L\'écran de la maison démarre…'));
     const n = el('div', { class: 'nuit' }, ciel, dedans); document.body.append(n); window.OdinCiel?.monter(ciel);
     const couleur = (c) => document.querySelector('meta[name=theme-color]')?.setAttribute('content', c);
     couleur('#000000');
     return {
-      montrer(...enfants) { dedans.className = 'boite'; dedans.setAttribute('role', 'alert'); dedans.replaceChildren(...enfants); if (!n.isConnected) document.body.append(n); couleur('#000000'); },
+      montrer(...enfants) { dedans.className = 'boite'; dedans.setAttribute('role', 'alert'); dedans.replaceChildren(...enfants.filter(Boolean)); if (!n.isConnected) document.body.append(n); couleur('#000000'); },
       cacher() { n.remove(); },
     };
   })();
@@ -854,7 +862,7 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     // Le bouton « Régler » de la pièce choisie : il garde le focus au redessin.
     const pieceAvant = Boolean(document.activeElement?.closest?.('.piece-ouvrir'));
     // Une scène de la carte des scènes : elle garde le focus au redessin (le bouton de même nom).
-    const sceneAvant = document.activeElement?.closest?.('.scene')?.getAttribute('data-scene') ?? null;
+    const sceneAvant = document.activeElement?.closest?.('.scene')?.getAttribute('data-scene') ?? null, nouvelleAvant = Boolean(document.activeElement?.closest?.('.sc-nouvelle'));
     root.setAttribute('class', classeRacine());
     // En plein écran, le bouton qui en fait sortir est le seul resté de la page hors du contenu, avec le nid flottant d'Odin.
     root.replaceChildren(...bords, cote, main, ...barreBas(navs), ...(plein ? [boutonPlein(), el('span', { class: 'nid-flottant', 'aria-hidden': 'true' })] : []));
@@ -862,6 +870,7 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     if (pleinAvant) document.querySelector('.plein')?.focus({ preventScroll: true });
     if (pieceAvant) document.querySelector('.piece-ouvrir')?.focus({ preventScroll: true });
     if (sceneAvant !== null) boutonScene(sceneAvant)?.focus({ preventScroll: true });
+    if (nouvelleAvant) document.querySelector('.sc-nouvelle')?.focus({ preventScroll: true });
     if (autoAvant?.isConnected) autoAvant.focus({ preventScroll: true });
     if (garde) [...cote.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === garde)?.focus({ preventScroll: true });
     const rangee = document.querySelector('.tabs');
@@ -1022,12 +1031,19 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
       if (c.carte === 'meteo') return weatherCard(D.weather);
       if (c.carte === 'heure') return el('div', { class: 'card clock' }, el('h3', {}, 'Heure'), clock, clockSub);
       // Ses scènes : toucher une scène ouvre ce qu'elle fait, et « Lancer » (ouvrirScene) ; aucune : la carte le dit, et où les créer.
-      if (c.carte === 'scenes') return el('div', { class: 'card w2 scenes-carte' }, el('h3', {}, MOTS.scenes), ...(Array.isArray(D.scenes) && D.scenes.length ? [el('div', {}, ...D.scenes.map((s) => el('button', { type: 'button', class: 'scene', 'data-scene': s, 'aria-haspopup': 'dialog', onclick: (e) => ouvrirScene(s, e.currentTarget) }, `🎬 ${s}`)))] : [el('p', { class: 'muted' }, ((t) => (t ? `${t.vide} ${t.ouOdin()}` : ''))(globalThis.OdinWidgetsMaisonEnsemble?.TEXTES?.scenes))]));
+      if (c.carte === 'scenes') return el('div', { class: 'card w2 scenes-carte' }, el('h3', {}, MOTS.scenes), ...(Array.isArray(D.scenes) && D.scenes.length ? [el('div', {}, ...D.scenes.map((s) => el('button', { type: 'button', class: 'scene', 'data-scene': s, 'aria-haspopup': 'dialog', onclick: (e) => ouvrirScene(s, e.currentTarget) }, `🎬 ${s}`)))] : [el('p', { class: 'muted' }, ((t) => (t ? (scenesEd.branche === true && scenesLui() ? t.vide : `${t.vide} ${t.ouOdin()}`) : ''))(globalThis.OdinWidgetsMaisonEnsemble?.TEXTES?.scenes))]), ...outilsScenes());
       if (c.carte === 'appareil') { const d = appareil.get(c.appareil); return d && (room === null || c.piece === room) && match(`${d.name} ${d.kind}`) ? devCard(d) : null; }
       if (c.carte === 'nouvelles') return notes.length ? el('div', { class: 'card w2 notes' }, el('h3', {}, 'Dernières nouvelles'), el('ul', {}, ...notes.map((n) => el('li', { class: n.level }, el('b', {}, n.title), n.detail ? el('div', { class: 'muted' }, n.detail.slice(0, 140)) : null)))) : null;
       return null; // une carte que cet écran ne connaît pas : rien
     };
     const depart = (Array.isArray(D.depart) ? D.depart : []).flatMap((c) => { const n = c && typeof c === 'object' ? carte(c) : null; return n ? [placer(n, { c: c.c, r: c.r, ...(c.pc ? { pc: c.pc } : {}) }, c.id)] : []; });
+    // Sa session, aucune scène encore (lot 47b) : la carte des scènes vient à la fin de la grille, pour créer la première
+    // (« Aucune scène. » et « Nouvelle scène ») ; seulement quand l'écriture est branchée. Les autres publics : rien de neuf.
+    if (scenesLui()) sonderScenes();
+    if (scenesEd.branche === true && scenesLui() && !depart.some((n) => n.getAttribute('data-widget') === 'scenes')) {
+      const h = (D.depart || []).find((x) => x && x.carte === 'heure'), n = carte({ carte: 'scenes' });
+      if (n) depart.push(placer(n, { c: 8, r: Number.isFinite(h?.r) ? h.r : 2 }, 'scenes'));
+    }
     return [
       onglets(names),
       el('div', { class: 'grid mg-grille', id: 'maison-grille' }, ...depart),
@@ -1090,6 +1106,45 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
   // Le résultat est dit dans la fenêtre. Elle n'est jamais redessinée (le redessin de la page ne la touche pas) ; elle se
   // ferme par Échap, par un appui hors d'elle ou par son bouton ; le focus revient sur la scène. Les noms : du texte.
   const scn = { d: null };
+  // ---------- Créer et modifier une scène (lot 47b, sa réponse du 01/12 : « Oui, construis-le ») ; sa session seulement ----------
+  // « avec ta session seulement, jamais depuis une tablette au mur » : « Nouvelle scène » (dans la carte) et « Modifier »
+  // (dans la fenêtre d'une scène) ne sont dessinés que pour sa session (ni une clé de tablette, ni un membre, qui n'a pas
+  // cet écran) ; le serveur refuse de toute façon les autres avant d'écrire (src/valhalla/maison-scenes.ts). La fenêtre
+  // est dans pages/maison-scenes.js, chargé ici la première fois. « branche » : Odin a répondu à une vérification à vide
+  // (rien n'est écrit) ; Midgard éteinte ou Odin injoignable : pas de bouton, et un nouvel essai au plus tôt 30 s après.
+  const scenesEd = { branche: null, sonde: false, vuA: 0, script: false, echec: 0 };
+  const scenesLui = () => Boolean(D) && D.rights === 'complet' && !key;
+  async function sonderScenes() {
+    if (scenesEd.sonde || scenesEd.branche !== null || !scenesLui() || Date.now() - scenesEd.vuA < 30_000) return;
+    scenesEd.sonde = true;
+    let b = null;
+    try { const r = await api('/api/valhalla/act', { module: 'midgard', action: 'verifier_scene', input: {} }); b = r?.ok === true ? true : null; } catch { b = null; } finally { scenesEd.sonde = false; scenesEd.vuA = Date.now(); }
+    if (b !== scenesEd.branche) { scenesEd.branche = b; if (!glisse) draw(); }
+  }
+  function scriptScenes(puis) {
+    if (window.OdinMaisonScenes) { puis?.(); return; }
+    if (scenesEd.script) return;
+    scenesEd.script = true;
+    const s = document.createElement('script'); s.src = '/pages/maison-scenes.js'; if (NONCE) s.nonce = NONCE;
+    s.onload = () => { scenesEd.script = false; puis?.(); };
+    s.onerror = () => { scenesEd.script = false; s.remove(); toast(MOTS.scenesEchec); };
+    document.head.append(s);
+  }
+  /** Ouvre la fenêtre de création (nom absent) ou de modification d'une scène. */
+  function ouvrirEditeur(nom, ouvreur) {
+    if (!scenesLui() || scenesEd.branche !== true) return;
+    scriptScenes(() => window.OdinMaisonScenes.ouvrir({ el, icon, api, confirmBox, D, nom, ouvreur, ligne: ligneEtape,
+      etapesTexte: window.OdinWidgetsMaisonEnsemble?.TEXTES?.scenes?.etapes,
+      retrouver: () => (nom != null ? boutonScene(nom) : null) || document.querySelector('.sc-nouvelle'),
+      fini: (texte, nouveau) => { if (texte) toast(texte); load().then(() => ((nouveau && boutonScene(nouveau)) || document.querySelector('.sc-nouvelle'))?.focus({ preventScroll: true })); } }));
+  }
+  /** Sous les scènes de la carte : « Nouvelle scène », une fois qu'Odin a répondu. Sa session seulement. */
+  function outilsScenes() {
+    if (!scenesLui()) return [];
+    sonderScenes();
+    if (scenesEd.branche === true) return [el('div', { class: 'sc-outils' }, el('button', { type: 'button', class: 'btn sc-nouvelle', 'aria-haspopup': 'dialog', onclick: (e) => ouvrirEditeur(null, e.currentTarget) }, icon('plus', 18), MOTS.nouvelleScene))];
+    return [];
+  }
   const boutonScene = (nom) => [...document.querySelectorAll('[data-scene]')].find((x) => x.getAttribute('data-scene') === nom);
   /** Le nom d'un appareil de l'état (par son identifiant ou son nom) ; inconnu : tel que la scène l'écrit. */
   const nomAppareil = (id) => { const k = String(id).toLowerCase(); for (const r of D?.rooms || []) for (const x of r.devices || []) if (x.id === id || String(x.name).toLowerCase() === k) return x.name; return String(id); };
@@ -1115,11 +1170,13 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
       try { dit.textContent = await W.lancerScene(nom, { envoyer: (corps) => api('/api/maison/scene', corps).catch(() => undefined), confirmer: confirmBox }); } finally { enCours = false; lancer.removeAttribute('aria-busy'); }
       setTimeout(load, 600);
     } }, MOTS.lancer) : null;
+    const modif = sc && scenesLui() && scenesEd.branche === true ? el('button', { type: 'button', class: 'btn sf-modifier', 'aria-haspopup': 'dialog', onclick: () => { const o = ouvreur?.isConnected ? ouvreur : boutonScene(nom); fermer(); ouvrirEditeur(nom, o); } }, MOTS.modifierScene) : null;
     const corps = el('div', { class: 'sf-corps' },
       sc && TS ? el('p', { class: 'muted' }, `${TS.etapes(etapes.length)}.${ouvre && !bloque ? ` ${TS.ouvre}` : ''}`) : null,
       etapes.length ? el('ul', { class: 'sf-etapes' }, ...etapes.map((e) => el('li', {}, ligneEtape(e)))) : null,
       bloque ? el('p', { class: 'sf-garde' }, MOTS.sceneOdin) : null,
-      lancer ? el('div', { class: 'acts' }, lancer) : null, dit);
+      // « Modifier » (lot 47b) : sa session seulement, une fois l'écriture branchée ; la fenêtre se ferme, l'autre s'ouvre.
+      lancer || modif ? el('div', { class: 'acts' }, modif, lancer) : null, dit);
     let depart = null;
     const d = el('dialog', { class: 'pf sf', 'aria-labelledby': 'sf-titre',
       onpointerdown: (e) => { depart = e.target; },
@@ -1271,11 +1328,14 @@ ${(globalThis.OdinGrille?.css?.('.grid.mg-grille', '.grid.mg-grille>.card.mg')) 
     // rapetisser sans « resize » ; une fenêtre tournée fait de même. Il revient alors dans l'écran, à la bonne taille.
     setInterval(() => { const s = size(); if (!dragging && (x > innerWidth - s - 6 || y > innerHeight - s - 6 || parseFloat(w.style.getPropertyValue('--ps')) !== s)) { place(x, y, true); if (!bubble && !visiting) setTimeout(() => rest(true), 500); } }, 1000);
     setInterval(() => {
-      if (bubble || dragging || play || reduce || visiting) return;
+      if (bubble || dragging || play || visiting) return;
       const s = size();
-      // Le contenu a bougé sous lui (défilement, nouvelle carte) : il se pousse vers une place libre.
+      // Le contenu a bougé sous lui (défilement, nouvelle carte) : il se pousse vers une place libre. Aussi quand l'appareil
+      // demande moins d'animations (il se replace alors sans glisser, la feuille de style coupe le mouvement) : sinon il
+      // resterait posé sur un bouton.
       if (!isFree(x, y, s)) { rest(true); return; }
-      if (Date.now() - lastMove < 12000) return;
+      // La promenade, elle, n'a lieu qu'avec les animations.
+      if (reduce || Date.now() - lastMove < 12000) return;
       const spots = freeSpots(); if (!spots.length) return;
       const low = spots.filter((p) => p[1] >= spots[0][1] - 120), pick = (Math.random() < 0.7 ? low : spots)[Math.floor(Math.random() * (Math.random() < 0.7 ? low : spots).length)] ?? spots[0];
       place(pick[0], pick[1]);

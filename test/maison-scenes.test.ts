@@ -221,7 +221,8 @@ for (const largeur of [1280, 390, 320] as const) {
       assert.deepEqual(a.etapes, ['Appareil l1 → allumé', 'Hestia · Thème : verre'], 'ses vraies étapes, l\'appli nommée pour lui');
       assert.match(a.texte, /2 étapes/); assert.equal(a.lancer, 'allumé');
       assert.deepEqual(a.petits, [], 'cibles de 44 px'); assert.equal(a.dehors, false); assert.equal(a.deborde, false, 'rien ne déborde');
-      assert.ok(!a.boutons.some((x: string) => /Créer|Modifier|Supprimer/.test(x)), 'ni créer, ni modifier, ni supprimer');
+      // « Modifier » (lot 47b) : pour sa session seulement (essayé dans maison-scenes-ecrire*).
+      assert.ok(!a.boutons.some((x: string) => /Créer|Supprimer/.test(x)), 'ni créer, ni supprimer dans la fenêtre d\'une scène');
       if (CAPTURES) await p.screenshot({ path: `${CAPTURES}/maison-scene-${largeur}.png` });
       await p.keyboard.press('Escape'); await toucher(p, 'Scène porte');
       const b = await vuFenetre(p) as any;
@@ -314,11 +315,13 @@ test('navigateur, tablette « maison » à 390 px : l\'étape d\'une autre appli
   } finally { await ctx.close(); }
 });
 
-test('navigateur : aucune scène, la carte dit « Aucune scène » et où les créer, sans bouton', { skip: sansNav }, async () => {
+test('navigateur : aucune scène, la carte dit « Aucune scène » et, pour sa session, « Nouvelle scène » (lot 47b)', { skip: sansNav }, async () => {
   const { ctx, page: p, erreurs } = await ouvrir(390, { etat: (e) => ({ ...e, scenes: [], scenesEtapes: [] }) });
   try {
-    const c = await p.evaluate(() => ({ texte: document.querySelector('#maison-grille .scenes-carte').textContent, boutons: document.querySelectorAll('#maison-grille .scenes-carte button').length }));
-    assert.match(c.texte, /Aucune scène\./); assert.match(c.texte, /Crée-les dans Odin\./); assert.equal(c.boutons, 0);
+    // Lot 47b : Odin a répondu à la vérification à vide, sa session a « Nouvelle scène » à la place de « Crée-les dans Odin. ».
+    for (let i = 0; i < 100 && !(await p.evaluate(() => Boolean(document.querySelector('#maison-grille .scenes-carte .sc-nouvelle')))); i++) await p.waitForTimeout(50);
+    const c = await p.evaluate(() => ({ texte: document.querySelector('#maison-grille .scenes-carte').textContent, boutons: [...document.querySelectorAll('#maison-grille .scenes-carte button')].map((b) => b.textContent.trim()) }));
+    assert.match(c.texte, /Aucune scène\./); assert.doesNotMatch(c.texte, /Crée-les dans Odin\./); assert.deepEqual(c.boutons, ['Nouvelle scène']);
     assert.deepEqual(erreurs, []);
   } finally { await ctx.close(); }
 });

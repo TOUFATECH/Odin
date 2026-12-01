@@ -118,6 +118,8 @@ function accueil(D: Record<string, unknown>) {
     '({ home, regler(d) { D = d; }, piece: () => room });'].join('\n');
   const marque = () => new Noeud('vue');
   const e = vm.runInNewContext(src, {
+    // Lot 47b (créer et modifier une scène, sa session) : rien de branché dans cet essai, la grille reste celle d'avant.
+    scenesLui: () => false, sonderScenes: () => {}, scenesEd: { branche: null }, outilsScenes: () => [],
     document: fauxDocument(() => page), icon: () => new Noeud('svg'), clock: new Noeud('div'), clockSub: new Noeud('div'),
     draw: () => { cartes.length = 0; page = Object.assign(new Noeud('main'), {}); page.append(...e.home()); },
     weatherCard: marque, fenetrePages: () => [], peopleGrid: marque, camGrid: marque, tilesView: () => [], appsGrid: marque, act: () => Promise.resolve({}),

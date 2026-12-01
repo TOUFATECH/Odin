@@ -175,6 +175,8 @@ function accueil(D: Record<string, unknown>) {
   const src = ['let D = null, room = null, q = \'\';', ligne('const MOTS = '), bloc('const el = ('), ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), ligne('const placer = '), bloc('function home() {'), '({ home, regler(d) { D = d; room = null; }, piece: () => room });'].join('\n');
   const marque = () => new Noeud('vue');
   const e = vm.runInNewContext(src, {
+    // Lot 47b (créer et modifier une scène, sa session) : rien de branché dans cet essai, la grille reste celle d'avant.
+    scenesLui: () => false, sonderScenes: () => {}, scenesEd: { branche: null }, outilsScenes: () => [],
     document: doc, icon: icone, clock: new Noeud('div'), clockSub: new Noeud('div'), draw: () => {},
     weatherCard: marque, fenetrePages: () => [], peopleGrid: marque, camGrid: marque, tilesView: () => [], appsGrid: marque,
     devCard: (d: { id: string }) => { cartes.push(d.id); return marque(); },
@@ -294,6 +296,8 @@ function grilleEcran(D: Record<string, unknown>) {
     ligne('const match = '), ligne('const ongletDe = '), bloc('function onglets('), bloc('function devCard(d) {'), ligne('const placer = '), bloc('function home() {'), '({ home, regler(d) { D = d; room = null; } });'].join('\n');
   const marque = (classe: string) => () => { const n = new Noeud('div'); n.attrs.class = classe; return n; };
   const e = vm.runInNewContext(src, {
+    // Lot 47b (créer et modifier une scène, sa session) : rien de branché dans cet essai, la grille reste celle d'avant.
+    scenesLui: () => false, sonderScenes: () => {}, scenesEd: { branche: null }, outilsScenes: () => [],
     document: doc, CSS: { escape: (x: string) => x }, icon: icone, pet: { visit: () => {} }, window: fenetreWidgets(), OdinGrille: g.OdinGrille,
     act: (chemin: string, corps: Record<string, unknown>) => { envois.push({ chemin, corps }); return Promise.resolve({ ok: true }); },
     clock: new Noeud('div'), clockSub: new Noeud('div'), draw: () => {}, weatherCard: marque('card wx w2'), fenetrePages: () => [],

@@ -147,6 +147,8 @@ test('Odin : un toucher fait son petit son partout (onglets, page d\'une appli, 
         if (coin !== 'dessous') fautes.push(`${quoi} : le coin vide du carré d'Odin prend les clics`);
         // L'écran de la maison (/maison) : sa mascotte fait le même son.
         await p.goto(od.url + '/maison'); await p.waitForSelector('.pet', { timeout: 20000 }).catch(() => undefined);
+        // L'écran a reçu la réponse d'Odin (le ciel de démarrage est parti) : avant, la mascotte y est cachée (lot maison-scenes).
+        for (let i = 0; i < 300 && await p.evaluate<boolean>(`!!document.querySelector('.nuit')`); i++) await p.waitForTimeout(50);
         // Elle se pose d'abord (sa place libre, dans l'écran) : on la touche une fois immobile.
         { let avant = '', stable = 0; for (let i = 0; i < 40 && stable < 4; i++) { await p.waitForTimeout(250); const a = await p.evaluate<string>(`(() => { const r = document.querySelector('.pet')?.getBoundingClientRect(); return r ? Math.round(r.left) + ',' + Math.round(r.top) : ''; })()`); if (a && a === avant) stable++; else { stable = 0; avant = a; } } }
         const n = await toucher('.pet');
