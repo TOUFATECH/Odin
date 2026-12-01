@@ -8,7 +8,7 @@
 
 import { VIRTUAL_IFACE } from '../../hlidskjalf/discover.ts';
 import { explainListen, openOnHost } from '../hostports.ts';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, appendFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, appendFileSync, readdirSync, unlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { domainToASCII, domainToUnicode } from 'node:url';
 import { networkInterfaces } from 'node:os';
@@ -202,10 +202,36 @@ function record(ctx: ModCtx, e: LogEntry): void {
   noterRequete(ctx, e);   // historique durable (base VIDARR_ODIN dans Alexandrie, repli fichier)
   try { const dir = join(ctx.dir, 'journal'); mkdirSync(dir, { recursive: true }); appendFileSync(join(dir, `${day(e.t)}.jsonl`), `${JSON.stringify(e)}\n`); } catch { /* disque plein : le journal en mémoire reste */ }
 }
+/** Combien de jours le journal est gardé sur le disque (réglage du propriétaire ; 7 par défaut ; une valeur abîmée = 7). */
+export const joursGardes = (v: unknown): number => { const n = Math.floor(Number(v ?? 7)); return n >= 1 && n <= 365 ? n : 7; };
+/**
+ * Les fichiers du journal à effacer : ceux d'un jour plus vieux que `garde` jours avant `aujourdhui` (comme avant), SAUF
+ * les `garde` derniers jours écrits avant aujourd'hui, qui restent toujours. Ainsi une horloge qui saute en avant (même
+ * plusieurs jours de suite) n'efface que ce que la vraie date aurait effacé aussi ; après un long arrêt d'Odin, le vieux
+ * part dès que `garde` nouveaux jours sont écrits. Une horloge qui recule n'efface rien de plus. Pur.
+ */
+export function joursAEffacer(fichiers: string[], aujourdhui: string, garde: number): string[] {
+  const jours = fichiers.filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort();
+  const d = new Date(`${aujourdhui}T12:00:00Z`); if (Number.isNaN(d.getTime()) || !/^\d{4}-\d{2}-\d{2}$/.test(aujourdhui)) return [];
+  const limite = new Date(d.getTime() - garde * 86400_000).toISOString().slice(0, 10);
+  const gardes = new Set(jours.filter((f) => f.slice(0, 10) < aujourdhui).slice(-garde));
+  return jours.filter((f) => f.slice(0, 10) < limite && !gardes.has(f));
+}
+/**
+ * Baisser la durée de garde efface des jours déjà gardés sur le disque (au prochain passage du ménage) : lesquels, dits
+ * dans la demande d'accord ; rien si rien de plus ne part. Une valeur fausse : rien ici (l'action la refuse).
+ */
+function journalEfface(ctx: ModCtx | undefined, i: Record<string, unknown>): string | undefined {
+  const v = s(i.journal_jours).trim(), n = Number(v); if (!ctx || !v || !Number.isInteger(n) || n < 1 || n > 365) return undefined;
+  let f: string[] = []; try { f = readdirSync(join(ctx.dir, 'journal')); } catch { return undefined; }
+  const auj = day(ctx.now().getTime()), deja = new Set(joursAEffacer(f, auj, joursGardes(ctx.settings.retention)));
+  const d = joursAEffacer(f, auj, n).filter((x) => !deja.has(x)).map((x) => x.slice(0, 10));
+  if (!d.length) return undefined;
+  return `garder le journal ${n} jour${n > 1 ? 's' : ''} : ${d.length > 1 ? `${d.length} jours déjà gardés sur le disque (du ${d[0]} au ${d[d.length - 1]}) seront effacés` : `le ${d[0]}, déjà gardé sur le disque, sera effacé`}, sans retour possible`;
+}
 function prune(ctx: ModCtx): void {
-  const keep = Number(ctx.settings.retention ?? 7), dir = join(ctx.dir, 'journal'); if (!existsSync(dir)) return;
-  const limit = day(ctx.now().getTime() - keep * 86400_000);
-  for (const f of readdirSync(dir)) if (f.endsWith('.jsonl') && f.slice(0, 10) < limit) unlinkSync(join(dir, f));
+  const keep = joursGardes(ctx.settings.retention), dir = join(ctx.dir, 'journal'); if (!existsSync(dir)) return;
+  for (const f of joursAEffacer(readdirSync(dir), day(ctx.now().getTime()), keep)) { try { unlinkSync(join(dir, f)); } catch { /* fichier déjà parti */ } }
 }
 /** Statistiques sur les dernières `hours` heures (journal en mémoire). Pure. */
 export function stats(entries: LogEntry[], now: number, hours = 24) {
@@ -770,11 +796,76 @@ function journalVu(ctx: ModCtx, i: Record<string, unknown>) {
   const limite = membre ? (ips && ips.size ? LIMITE_JOURNAL : `Odin ne reconnaît pas l'appareil que tu tiens : il n'a rien à te montrer. ${LIMITE_JOURNAL}`) : '';
   return {
     vue: 'journal', proprietaire: !membre, limite, dns: { allume: Boolean(srv) }, filtre, machine,
-    garde: { max: RING, jours: Number(ctx.settings.retention ?? 7), disque: ctx.settings.journal !== false },
+    garde: { max: RING, jours: joursGardes(ctx.settings.retention), disque: ctx.settings.journal !== false },
+    // Les jours gardés sur le disque, pour les exporter (le propriétaire seul : un membre n'exporte rien).
+    joursDisque: membre ? [] : joursSurDisque(ctx),
     chiffres: { questions: jour.length, bloquees, pct: jour.length ? Math.round((bloquees / jour.length) * 1000) / 10 : 0, machines: machines.size, moyenne: repondues.length ? Math.round(repondues.reduce((x, e) => x + e.ms, 0) / repondues.length) : 0, depuis: jour[0]?.t ?? null },
     machines: [...machines].map(([ip, nom]) => ({ ip, nom })).sort((a, b) => a.nom.localeCompare(b.nom)), lignes,
   };
 }
+// ------------------------------------------------------------------ Export du journal (au propriétaire seul)
+/** Au plus tant de lignes et d'octets dans un fichier exporté (le reste est dit coupé). */
+export const EXPORT_MAX = { lignes: 50_000, octets: 8 * 1024 * 1024, fichierJour: 64 * 1024 * 1024 };
+/**
+ * Une case de tableur sûre : entre guillemets, et un texte qui commencerait par « = + - @ » (ou une tabulation, un retour)
+ * précédé d'une apostrophe, pour qu'un tableur ne le prenne jamais pour une formule (un nom demandé vient du réseau). Pur.
+ */
+export function caseCsv(v: unknown): string {
+  let t = String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/[\r\n]+/g, ' ');
+  // Aussi derrière des blancs en tête (« ␠=… », « ⇥=… ») : certains tableurs les sautent avant de lire une formule.
+  if (/^(\s*[=+\-@]|\t)/.test(t)) t = `'${t}`;
+  return `"${t.replace(/"/g, '""')}"`;
+}
+const ENTETE_CSV = ['heure', 'adresse', 'machine', 'type', 'nom', 'resultat', 'code', 'liste', 'regle', 'reponse', 'ms', 'serveur'];
+/** Une question du journal lisible (une ligne abîmée relue du disque ne l'est pas : elle est sautée). Pur. */
+const questionLisible = (e: unknown): e is LogEntry => { const t = Number((e as Partial<LogEntry> | null)?.t); return Boolean(e) && typeof e === 'object' && Number.isFinite(t) && Math.abs(t) <= 8.64e15; };
+/** Le journal en texte de tableur (CSV), du plus ancien au plus récent, borné. Pur. */
+export function journalCsv(entrees: readonly LogEntry[], max = EXPORT_MAX): { texte: string; lignes: number; coupe: boolean } {
+  const out = [ENTETE_CSV.join(',')]; let octets = out[0].length + 1, n = 0, coupe = false;
+  // Les plus récentes d'abord dans la limite : on part de la fin, puis on remet dans l'ordre.
+  const garde: string[] = [];
+  for (let k = entrees.length - 1; k >= 0; k--) {
+    if (n >= max.lignes) { coupe = true; break; }
+    // Une ligne abîmée (relue du disque) est sautée : elle ne fait jamais tomber tout l'export.
+    const e = entrees[k]; if (!questionLisible(e)) continue;
+    const t = Number(e.t);
+    const l = [new Date(t).toISOString(), texteSur(String(e.client ?? '').replace(/^::ffff:/, ''), 45), texteSur(e.clientName ?? '', 60), texteSur(e.type, 12), texteSur(e.name, 253), texteSur(e.status, 12), texteSur(e.rcode, 12), texteSur(e.list ?? '', 80), texteSur(e.rule ?? '', 160), texteSur(e.answer ?? '', 200), Number(e.ms) || 0, texteSur(e.upstream ?? '', 120)].map(caseCsv).join(',');
+    const taille = Buffer.byteLength(l) + 1;
+    if (octets + taille > max.octets) { coupe = true; break; }
+    garde.push(l); octets += taille; n++;
+  }
+  return { texte: `${[...out, ...garde.reverse()].join('\n')}\n`, lignes: n, coupe };
+}
+/** Les jours du journal gardés sur le disque (« 2026-12-01 »), du plus récent au plus ancien. */
+function joursSurDisque(ctx: ModCtx): string[] {
+  try { return readdirSync(join(ctx.dir, 'journal')).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).map((f) => f.slice(0, 10)).sort().reverse(); } catch { return []; }
+}
+/** L'export : ce que le journal en mémoire montre (filtre et machine comme à l'écran), ou un jour entier gardé sur le disque. */
+function exporterJournal(ctx: ModCtx, i: Record<string, unknown>): { nom: string; type: string; contenu: string; lignes: number; coupe: boolean; jour: string } {
+  const jour = s(i.jour).trim();
+  let entrees: LogEntry[];
+  if (jour) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || !joursSurDisque(ctx).includes(jour)) throw new Error('ce jour n\'est pas gardé sur le disque d\'Odin');
+    let taille = 0; try { taille = statSync(join(ctx.dir, 'journal', `${jour}.jsonl`)).size; } catch { /* lu comme vide */ }
+    if (taille > EXPORT_MAX.fichierJour) throw new Error(`le journal de ce jour est trop gros pour être exporté en une fois (${Math.round(taille / 1048576)} Mo)`);
+    // Seules les dernières lignes du fichier sont lues comme des questions (une de plus que la borne : « coupé » reste dit) :
+    // la mémoire reste bornée même pour un jour très chargé ; une ligne abîmée est sautée.
+    entrees = [];
+    let txt = ''; try { txt = readFileSync(join(ctx.dir, 'journal', `${jour}.jsonl`), 'utf8'); } catch { /* lu comme vide */ }
+    for (let fin = txt.length; fin > 0 && entrees.length <= EXPORT_MAX.lignes;) {
+      const debut = txt.lastIndexOf('\n', fin - 1), l = txt.slice(debut + 1, fin); fin = debut < 0 ? 0 : debut;
+      if (l.trim()) try { const e: unknown = JSON.parse(l); if (questionLisible(e)) entrees.push(e); } catch { /* ligne coupée */ }
+    }
+    entrees.reverse();
+  } else {
+    const filtre = s(i.filtre) === 'bloque' || s(i.filtre) === 'maison' ? s(i.filtre) : 'tout', machine = s(i.machine).trim(), dom = domaineMaison(ctx);
+    const maison = (e: LogEntry) => e.list === 'Noms de la maison' || dansMaison(cleanDomain(e.name), dom);
+    entrees = ring.filter((e) => (filtre === 'tout' || (filtre === 'bloque' ? e.status === 'bloqué' : maison(e))) && (!machine || ipDe(e) === machine));
+  }
+  const c = journalCsv(entrees), quand = jour || localDay(ctx.now().getTime());
+  return { nom: `sphinx-journal-${quand}.csv`, type: 'text/csv;charset=utf-8', contenu: c.texte, lignes: c.lignes, coupe: c.coupe, jour };
+}
+
 /** Écran « DNS · Blocage » : les listes (interrupteurs), tes règles (bloqués, autorisés, à horaires), la pause. Au propriétaire. */
 function blocageVu(ctx: ModCtx) {
   const d = settingsOf(ctx), now = ctx.now().getTime();
@@ -820,6 +911,8 @@ function serveursVu(ctx: ModCtx) {
     secours: d.fallback.map((x) => texteSur(x, 120)), secoursPossibles: SECOURS_PUBLICS.map((x) => texteSur(x, 120)),
     secoursAujourdhui: { n: parSecours.length, dernier: parSecours.length ? parSecours[parSecours.length - 1].t : null }, temps: lignesTemps, cache: { reponses: srv?.cache.size ?? 0 },
     dot: { actif: ctx.settings.dot === true, port: Number(ctx.settings.dotPort ?? 853), possible: Boolean(dotMaterial) }, domaine: domaineMaison(ctx), dns: { allume: Boolean(srv) },
+    // Le cache et les réponses (les valeurs en vigueur ; celles d'usine tant que le propriétaire n'a rien changé).
+    avance: { cacheTaille: d.cache.size, cacheMin: d.cache.minTtl, cacheMax: d.cache.maxTtl, optimiste: d.cache.optimistic, ttlBloque: d.blockTtl, refuseAny: d.refuseAny, limite: d.rateLimit },
   };
 }
 
@@ -1265,7 +1358,17 @@ export function vidarr(o: { names?: () => ((ip: string) => string | undefined) |
         { key: 'recherche_sure', label: 'Recherche sécurisée pour tous', kind: 'boolean', default: false },
         { key: 'parental', label: 'Contrôle parental pour tous', kind: 'boolean', default: false },
         { key: 'limite', label: 'Requêtes par seconde par machine (0 = sans limite)', kind: 'number', default: 50 },
-      ], run: (ctx, i) => {
+        // Le cache, les réponses et la garde du journal : vide = inchangé (un formulaire qui envoie tout ne change rien ici).
+        { key: 'cache_taille', label: 'Réponses gardées en mémoire, au plus (0 à 100000 ; vide = inchangé)', kind: 'number' },
+        { key: 'cache_min', label: 'Durée minimale d\'une réponse gardée, en secondes (0 à 3600 ; vide = inchangé)', kind: 'number' },
+        { key: 'cache_max', label: 'Durée maximale d\'une réponse gardée, en secondes (60 à 604800 ; vide = inchangé)', kind: 'number' },
+        { key: 'cache_optimiste', label: 'Servir une réponse expirée pendant qu\'Odin la rafraîchit', kind: 'select', options: ['', 'oui', 'non'], default: '' },
+        { key: 'ttl_bloque', label: 'Durée d\'une réponse bloquée, en secondes (0 à 3600 ; vide = inchangé)', kind: 'number' },
+        { key: 'refuser_any', label: 'Refuser les questions « ANY »', kind: 'select', options: ['', 'oui', 'non'], default: '' },
+        { key: 'journal_disque', label: 'Garder le journal sur le disque d\'Odin', kind: 'select', options: ['', 'oui', 'non'], default: '' },
+        { key: 'journal_jours', label: 'Combien de jours le garder (1 à 365 ; vide = inchangé)', kind: 'number' },
+      // Baisser la durée de garde efface des jours déjà gardés : son accord d'abord, avec les jours nommés.
+      ], grave: (i, ctx) => journalEfface(ctx, i), run: (ctx, i) => {
         // Écran « DNS · Serveurs » (lot R6) : seul ce qui est donné change (choisir la racine ne coupe plus le contrôle
         // parental ni la recherche sécurisée, ni le secours). Le secours (choix du propriétaire, 25/11 : « La racine d'abord.
         // Si elle ne répond pas, Odin demande à un serveur public ») se retire seulement par « Racine seule » (secours : non),
@@ -1287,10 +1390,34 @@ export function vidarr(o: { names?: () => ((ip: string) => string | undefined) |
         if (i.recherche_sure !== undefined) patch.safeSearch = i.recherche_sure === true;
         if (i.parental !== undefined) patch.parental = i.parental === true;
         if (i.limite !== undefined) patch.rateLimit = Math.max(0, Math.min(10_000, Number(i.limite) || 0));
-        if (!Object.keys(patch).length) throw new Error('rien à changer');
+        // Le cache et les réponses : chaque valeur est vérifiée ; une seule fausse et rien n'est écrit.
+        const donne = (k: string) => i[k] !== undefined && i[k] !== null && s(i[k]).trim() !== '';
+        const entier = (k: string, min: number, max: number, nom: string) => { const n = Number(i[k]); if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${nom} : un nombre entier de ${min} à ${max}`); return n; };
+        const ouiNon = (k: string, nom: string) => { const v = s(i[k]).trim().toLowerCase(); if (v !== 'oui' && v !== 'non') throw new Error(`${nom} : oui ou non`); return v === 'oui'; };
+        const cache = { ...settingsOf(ctx).cache }; let cacheChange = false;
+        if (donne('cache_taille')) { cache.size = entier('cache_taille', 0, 100_000, 'réponses gardées'); cacheChange = true; }
+        if (donne('cache_min')) { cache.minTtl = entier('cache_min', 0, 3600, 'durée minimale'); cacheChange = true; }
+        if (donne('cache_max')) { cache.maxTtl = entier('cache_max', 60, 604_800, 'durée maximale'); cacheChange = true; }
+        if (donne('cache_optimiste')) { cache.optimistic = ouiNon('cache_optimiste', 'réponse expirée servie'); cacheChange = true; }
+        if (cacheChange && cache.minTtl > cache.maxTtl) throw new Error('la durée minimale dépasse la durée maximale');
+        if (cacheChange) patch.cache = cache;
+        if (donne('ttl_bloque')) patch.blockTtl = entier('ttl_bloque', 0, 3600, 'durée d\'une réponse bloquée');
+        if (donne('refuser_any')) patch.refuseAny = ouiNon('refuser_any', 'questions « ANY »');
+        const journal: Record<string, unknown> = {};
+        // La garde du journal (ce que chaque appareil a demandé) : depuis sa session seulement, jamais d'une tablette.
+        if ((donne('journal_disque') || donne('journal_jours')) && tabletteQuiDemande()) throw new Error('la garde du journal se règle depuis ta session d\'Odin, pas depuis une tablette');
+        if (donne('journal_disque')) journal.journal = ouiNon('journal_disque', 'journal sur le disque');
+        if (donne('journal_jours')) journal.retention = entier('journal_jours', 1, 365, 'jours de journal');
+        if (!Object.keys(patch).length && !Object.keys(journal).length) throw new Error('rien à changer');
+        if (Object.keys(journal).length) ctx.saveSettings(journal);
+        if (!Object.keys(patch).length) {
+          const jj = joursGardes(ctx.settings.retention);
+          return { text: ctx.settings.journal === false ? `🗒 Le journal n'est plus écrit sur le disque (les questions récentes restent en mémoire). Les jours déjà gardés restent sur le disque jusqu'au bout de leur garde (${jj} jour${jj > 1 ? 's' : ''}) : tu peux encore les exporter.` : `🗒 Journal gardé ${jj} jour${jj > 1 ? 's' : ''} sur le disque d'Odin.` };
+        }
         saveDns(ctx, patch); srv?.cache.clear();
+        if (cacheChange && srv) srv.cache.regler({ max: cache.size, minTtl: cache.minTtl, maxTtl: cache.maxTtl, optimistic: cache.optimistic });
         const n = settingsOf(ctx);
-        return { text: `⚙️ Amont : ${n.upstreams.join(', ')} (${n.strategy}) · ${n.fallback.length ? `secours : ${n.fallback.join(', ')}` : 'sans secours'} · blocage : ${n.mode}${n.safeSearch ? ' · recherche sécurisée' : ''}${n.parental ? ' · contrôle parental' : ''}` };
+        return { text: `⚙️ Amont : ${n.upstreams.join(', ')} (${n.strategy}) · ${n.fallback.length ? `secours : ${n.fallback.join(', ')}` : 'sans secours'} · blocage : ${n.mode}${n.safeSearch ? ' · recherche sécurisée' : ''}${n.parental ? ' · contrôle parental' : ''}${cacheChange || patch.blockTtl !== undefined ? ` · cache : ${n.cache.size} réponses, ${n.cache.minTtl} à ${n.cache.maxTtl} s${n.cache.optimistic ? ', expirées servies pendant le rafraîchissement' : ''} · réponse bloquée : ${n.blockTtl} s` : ''}${patch.refuseAny !== undefined ? ` · questions « ANY » ${n.refuseAny ? 'refusées' : 'acceptées'}` : ''}${Object.keys(journal).length ? ` · journal ${ctx.settings.journal === false ? 'en mémoire seulement' : `gardé ${joursGardes(ctx.settings.retention)} j sur le disque`}` : ''}` };
       } },
       { id: 'vider_cache', label: 'Vider le cache', what: 'Oublie les réponses gardées', quick: false, run: () => { const n = srv?.cache.size ?? 0; srv?.cache.clear(); return { text: `🧹 Cache vidé (${n} réponses).` }; } },
       { id: 'journal', label: 'Journal des requêtes', what: 'Les dernières requêtes, filtrées', read: true, params: [{ key: 'filtre', label: 'Domaine ou appareil (facultatif)', kind: 'text', default: '' }, { key: 'statut', label: 'Statut', kind: 'select', options: ['tous', 'bloqué', 'ok', 'cache', 'réécrit', 'erreur'], default: 'tous' }], run: (ctx, i) => {
@@ -1298,6 +1425,18 @@ export function vidarr(o: { names?: () => ((ip: string) => string | undefined) |
         const rows = anneauVisible(ctx).filter((e) => (st === 'tous' || e.status === st) && (!f || e.name.includes(f) || e.client.includes(f) || (e.clientName ?? '').toLowerCase().includes(f))).slice(-40).reverse();
         return { text: rows.map((e) => `${new Date(e.t).toLocaleTimeString('fr-FR')} ${e.clientName ?? e.client} ${e.type} ${e.name} → ${e.status}${e.rule ? ` (${e.rule})` : ''} ${e.ms} ms`).join('\n') || 'Rien.' };
       } },
+      // Export du journal (« Ce qui reste à faire » de sa fiche) : ce que chaque appareil de la maison a demandé, donc au
+      // propriétaire en personne seulement (ni un membre, ni une tablette, ni une clé, ni une automatisation), noté « qui a
+      // fait quoi ». Le fichier part DANS la réponse (jamais par une adresse de fichier qu'un autre pourrait deviner), borné ;
+      // ses noms viennent du réseau : c'est une donnée, jamais un ordre.
+      { id: 'exporter_journal', label: 'Exporter le journal', what: 'Le journal des questions DNS en fichier de tableur (CSV) : ce que montre l\'écran, ou un jour gardé sur le disque', read: true, external: true, quick: false, proprietaireSeul: true,
+        params: [{ key: 'filtre', label: 'Filtre', kind: 'select', options: ['tout', 'bloque', 'maison'], default: 'tout' }, { key: 'machine', label: 'Une machine (adresse IP, facultatif)', kind: 'text', default: '' }, { key: 'jour', label: 'Un jour gardé sur le disque (AAAA-MM-JJ, facultatif)', kind: 'text', default: '' }],
+        run: (ctx, i) => {
+          // Une tablette, même « complet », n'exporte pas ce que chaque appareil a demandé : sa session à lui seulement.
+          const t = tabletteQuiDemande(); if (t) return { ok: false, text: `Refusé depuis ${texteSur(t, 80)} : le journal de la maison s'exporte depuis ta session d'Odin. Rien n'est montré.`, data: { code: 'session' } };
+          const f = exporterJournal(ctx, i);
+          return { text: `📄 ${f.nom} : ${f.lignes} question${f.lignes > 1 ? 's' : ''}${f.coupe ? ` (coupé aux ${f.lignes} plus récentes : le fichier serait trop gros)` : ''}.`, data: f };
+        } },
     ])),
       // Lot R3 (maquette Réseau) : le plan de tout le réseau et les adresses fixes ; avec `mac` et `ip`, la vérification d'une
       // adresse AVANT de réserver (rien n'est écrit). Les noms viennent du réseau : nettoyés, et la réponse est une donnée,

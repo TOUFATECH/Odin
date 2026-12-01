@@ -45,6 +45,11 @@
     'a.maison': 'Nom de la maison : il se change dans « Noms (DNS) ».', 'a.rien': 'Rien à autoriser ou bloquer pour cette ligne ({r}).',
     'j.garde': 'Gardé sur Odin : les {max} dernières questions en mémoire{disque}. La page lit ce journal sur Odin, elle ne l\'envoie nulle part. Une machine qui demande un site dangereux déclenche une alerte.',
     'j.disque': ', et {j} jours sur son disque',
+    'x.titre': 'Garder et exporter', 'x.lead': 'Où et combien de temps Odin garde ce journal, et le prendre dans un fichier.',
+    'x.disque': 'Garder le journal sur le disque d\'Odin', 'x.disque.p': 'Sinon, seules les questions récentes restent, en mémoire, jusqu\'au redémarrage.',
+    'x.jours': 'Combien de jours', 'x.j1': '1 jour', 'x.jn': '{n} jours',
+    'x.export': 'Exporter (tableur CSV)', 'x.source': 'Quoi exporter', 'x.ecran': 'Ce que montre l\'écran (en mémoire)', 'x.jour': 'Tout le {d} (sur le disque)',
+    'x.prep': 'Odin prépare le fichier…', 'x.pret': 'Enregistré sur cet appareil : {f} ({n}).', 'x.n1': '1 question', 'x.nn': '{n} questions', 'x.coupe': ' Seules les plus récentes y sont : le fichier aurait été trop gros.', 'x.note': 'Le fichier part d\'Odin vers cet écran seulement. Il dit ce que chaque appareil de la maison a demandé : garde-le pour toi.',
     // Blocage
     't.titre': 'Tester un nom', 't.lead': 'Est-ce qu\'il est bloqué, et pourquoi ? Odin pose vraiment la question et dit ce qu\'il répond.', 't.nom': 'Nom à tester', 't.ex': 'site.example', 't.ok': 'Tester', 't.demande': 'Odin teste…',
     't.bloque': '{nom} est bloqué', 't.passe': '{nom} passe', 't.maison': '{nom} : nom de la maison', 't.reecrit': '{nom} est remplacé', 't.rep': 'Odin répond : {r}',
@@ -52,7 +57,7 @@
     'l.titre': 'Les listes de blocage', 'l.lead': 'Pour toutes les machines de la maison et du VPN.', 'l.pause': 'Pause 5 min', 'l.reprendre': 'Reprendre',
     'l.enpause': 'Blocage en pause jusqu\'à {h}. Les sites dangereux restent bloqués.', 'l.noms': '{n} noms', 'l.nom1': '1 nom', 'l.erreur': 'Le dernier téléchargement n\'a pas abouti.', 'l.pas': 'pas encore téléchargée', 'l.coupee': 'coupée', 'l.maj': 'mise à jour {q}', 'l.de': 'de {s}',
     'l.s.blocage': 'pubs et pisteurs', 'l.s.menace': 'sites dangereux', 'l.s.parental': 'contrôle parental', 'l.s.autorisation': 'liste d\'autorisation',
-    'l.telecharger': 'Télécharger les listes', 'l.atelecharger': 'Une liste active n\'est pas encore téléchargée : elle ne bloque rien.', 'l.social': 'Pubs des réseaux sociaux', 'l.social.p': 'Les vidéos passent, la pub et le pistage non.',
+    'l.telecharger': 'Télécharger les listes', 'l.atelecharger': 'Une liste active n\'est pas encore téléchargée\u00a0: elle ne bloque rien.', 'l.social': 'Pubs des réseaux sociaux', 'l.social.p': 'Les vidéos passent, la pub et le pistage non.',
     'l.note': 'Les listes viennent de sites publics : c\'est la seule chose que Sphinx télécharge. Tu peux les couper et garder seulement tes règles.',
     'g.titre': 'Tes règles', 'g.bloques': 'Bloqués par toi', 'g.autorises': 'Autorisés par toi', 'g.vide': 'Aucune.', 'g.etait': 'était dans « {l} »',
     'g.s.domaine': 'le nom et ce qu\'il y a dessous', 'g.s.exact': 'ce nom seulement', 'g.s.joker': 'tout ce qu\'il y a dessous', 'g.s.expression': 'expression', 'g.s.autre': 'règle', 'g.horaire': '{mots}', 'g.pour': ' · pour {qui}',
@@ -73,6 +78,12 @@
     'rg.titre': 'Réglages', 'rg.dot': 'DNS chiffré pour les téléphones', 'rg.dot.p': 'Les téléphones qui savent le faire chiffrent leurs questions jusqu\'à Odin (port {p}).', 'rg.dot.non': 'Il faut d\'abord le HTTPS de l\'interface (Réglages → Accès) : son certificat sert aussi au DNS chiffré.',
     'rg.cache': 'Garder les réponses', 'rg.cache.p': '{n} réponses en mémoire : plus rapide.', 'rg.vider': 'Vider', 'rg.maison': 'Les noms « .{d} » ne sortent jamais', 'rg.maison.p': 'Toujours vrai, on ne peut pas le couper.', 'rg.toujours': 'toujours',
     's.proprio': 'Les serveurs du DNS : le propriétaire seul.',
+    'av.titre': 'Le cache et les réponses', 'av.lead': 'Pour les curieux : les valeurs d\'usine conviennent à presque toutes les maisons.',
+    'av.taille': 'Réponses gardées, au plus', 'av.min': 'Durée minimale d\'une réponse gardée (secondes)', 'av.max': 'Durée maximale d\'une réponse gardée (secondes)',
+    'av.bloque': 'Durée d\'une réponse bloquée (secondes)', 'av.limite': 'Questions par seconde par machine (0 = sans limite)',
+    'av.opt': 'Répondre tout de suite avec une réponse expirée', 'av.opt.p': 'Odin la rafraîchit pendant ce temps : plus rapide, la réponse peut avoir quelques secondes de retard.',
+    'av.any': 'Refuser les questions « ANY »', 'av.any.p': 'Elles servent surtout aux attaques par rebond ; aucun appareil normal n\'en a besoin.',
+    'av.ok': 'Enregistrer', 'av.rien': 'Rien n\'a changé.',
   };
   const mot = (k, v = {}) => String(MOTS[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? ''));
 
@@ -99,7 +110,7 @@
 .sd-act p.bad{color:var(--bad);font-weight:600}
 .sd-outils{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .sd-outils .sa-chips{margin:0}
-.sd-outils select,.sd-champ input,.sd-ligne input{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2,var(--panel));color:var(--ink);padding:0 12px;font:inherit;font-size:14px;min-width:0}
+.sd-outils select,.sd-champ input,.sd-ligne input,.sd-ligne select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2,var(--panel));color:var(--ink);padding:0 12px;font:inherit;font-size:14px;min-width:0}
 .sd-ligne{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .sd-ligne input{flex:1 1 220px}
 .sd-note{margin:10px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}
@@ -183,7 +194,13 @@
   /** La clé d'une ligne du journal (elle reste la même d'une relecture à l'autre). Pur. */
   const cleLigne = (l) => `${l.t}|${l.ip}|${l.type}|${l.ascii}`;
   const estTel = () => { try { return Boolean(W.matchMedia && W.matchMedia('(max-width:720px)').matches); } catch { return false; } };
-  const ecrit = () => { const c = document.activeElement?.getAttribute?.('data-f'); return c && /^(t-nom|g-nom|s-liste)$/.test(c) ? c : ''; };
+  const ecrit = () => { const c = document.activeElement?.getAttribute?.('data-f'); return c && /^(t-nom|g-nom|s-liste|av-\w+|x-source)$/.test(c) ? c : ''; };
+  /** Enregistre un texte reçu d'Odin dans un fichier, sur cet appareil (rien ne repasse par une adresse du serveur). */
+  function enregistrer(nom, type, contenu) {
+    const u = URL.createObjectURL(new Blob([contenu], { type }));
+    const a = el('a', { href: u, download: nom }); document.body.append(a); a.click(); a.remove();
+    if (typeof W.setTimeout === 'function') W.setTimeout(() => URL.revokeObjectURL(u), 1000); else URL.revokeObjectURL(u);
+  }
 
   /** La question du serveur, dans la page : le texte, « oui » (qui renvoie le geste confirmé), « annuler ». */
   function question(S, redessiner, viser, retour) {
@@ -305,7 +322,38 @@
           el('div', { class: 'sd-tete', 'aria-hidden': 'true' }, el('span', {}, mot('j.col.heure')), el('span', {}, mot('j.col.machine')), el('span', {}, mot('j.col.nom')), el('span', {}, mot('j.col.rep')), el('span', { style: 'text-align:right' }, mot('j.col.temps'))),
           D.lignes.length ? el('ul', { class: 'sd-liste' }, D.lignes.map(ligne)) : el('p', { class: 'sa-vide' }, S.filtre === 'tout' && !S.machine ? mot('j.aucun') : mot('j.vide')),
           el('p', { class: 'sd-note' }, mot('j.garde', { max: nombre(g.max), disque: g.disque ? mot('j.disque', { j: g.jours }) : '' }))),
+        ...(P() ? [vueGarde(g)] : []),
       ];
+    }
+    /** La carte « Garder et exporter » (le propriétaire seul) : le journal sur le disque, sa durée, l'export en fichier. */
+    function vueGarde(g) {
+      const D = S.D, jours = Array.isArray(D.joursDisque) ? D.joursDisque : [];
+      if (S.source && !jours.includes(S.source)) S.source = '';
+      const reglage = (input, retour) => { S.ou = 'garde'; S.sel = ''; S.retourGarde = retour; void geste(S, redessiner, viser, 'reglages', input, async (r) => { S.ou = 'garde'; S.res = { ok: reussi(r), text: texteDe(r) }; await relire(); }, retour); };
+      const duree = [...new Set([1, 7, 30, 90, Number(g.jours) || 7])].sort((a, b) => a - b);
+      const source = el('select', { 'aria-label': mot('x.source'), 'data-f': 'x-source', disabled: S.occupe, onchange: (e) => { S.source = String(e.target.value); } },
+        el('option', { value: '' }, mot('x.ecran')), jours.map((d) => el('option', { value: d, ...(S.source === d ? { selected: true } : {}) }, mot('x.jour', { d }))));
+      source.value = S.source || '';
+      async function exporter() {
+        if (S.occupe) return;
+        S.occupe = true; S.ou = 'export'; S.sel = ''; S.res = null; redessiner();
+        let r; try { r = await demander('exporter_journal', S.source ? { jour: S.source } : { filtre: S.filtre, machine: S.machine }); } finally { S.occupe = false; }
+        const f = r && r.data;
+        if (reussi(r) && f && typeof f.contenu === 'string' && typeof f.nom === 'string') {
+          try { enregistrer(f.nom, String(f.type || 'text/csv'), f.contenu); S.res = { ok: true, text: mot('x.pret', { f: f.nom, n: Number(f.lignes) === 1 ? mot('x.n1') : mot('x.nn', { n: nombre(f.lignes) }) }) + (f.coupe ? mot('x.coupe') : '') }; } catch { S.res = { ok: false, text: mot('e.lecture') }; }
+        } else S.res = { ok: false, text: texteDe(r) };
+        redessiner(); viser('x-export');
+      }
+      return el('section', { class: 'sa-card' }, el('h2', {}, mot('x.titre')), el('p', { class: 'sa-lead' }, mot('x.lead')),
+        el('div', { class: 'sd-opt' }, el('span', { class: 'sd-tx' }, el('b', { id: 'sd-l-disque' }, mot('x.disque')), el('small', {}, mot('x.disque.p'))),
+          el('button', { type: 'button', class: 'sd-sw', role: 'switch', 'aria-checked': String(Boolean(g.disque)), 'aria-labelledby': 'sd-l-disque', 'data-f': 'sw:disque', disabled: S.occupe, onclick: () => reglage({ journal_disque: g.disque ? 'non' : 'oui' }, 'sw:disque') }, el('i', { 'aria-hidden': 'true' }))),
+        g.disque ? el('div', { class: 'sd-champ' }, el('span', { class: 'sd-lab', id: 'sd-l-jours' }, mot('x.jours')),
+          el('div', { class: 'sd-seg', role: 'group', 'aria-labelledby': 'sd-l-jours' }, duree.map((n) => el('button', { type: 'button', 'aria-pressed': String(Number(g.jours) === n), 'data-f': `xj:${n}`, disabled: S.occupe,
+            onclick: () => { if (Number(g.jours) !== n) reglage({ journal_jours: n }, `xj:${n}`); } }, n === 1 ? mot('x.j1') : mot('x.jn', { n }))))) : null,
+        el('div', { class: 'sd-ligne', style: 'margin-top:12px' }, source,
+          el('button', { type: 'button', class: 'sa-btn', 'data-f': 'x-export', disabled: S.occupe, onclick: exporter }, S.occupe && S.ou === 'export' ? mot('x.prep') : mot('x.export'))),
+        el('p', { class: 'sd-note' }, mot('x.note')),
+        S.ou === 'garde' && S.q ? question(S, redessiner, viser, S.retourGarde || 'sw:disque') : null, S.ou === 'garde' || S.ou === 'export' ? resultat(S) : null);
     }
     return { relire, etat: S };
   }
@@ -399,7 +447,7 @@
     const S = { D: null, ouvrir: false, liste: null, q: null, occupe: false, res: null, ou: '' };
     const m = monter(racine, S, () => demander('dns_vu', { vue: 'serveurs' }), dessiner);
     const { viser, redessiner, relire } = m;
-    const faire = (ou, action, input, retour) => { S.ou = ou; void geste(S, redessiner, viser, action, input, async (r) => { S.ou = ou; S.res = { ok: reussi(r), text: texteDe(r) }; if (reussi(r) && ou === 'amont') { S.ouvrir = false; S.liste = null; } await relire(); if (retour) viser(retour); }, retour); };
+    const faire = (ou, action, input, retour) => { S.ou = ou; void geste(S, redessiner, viser, action, input, async (r) => { S.ou = ou; S.res = { ok: reussi(r), text: texteDe(r) }; if (reussi(r) && ou === 'amont') { S.ouvrir = false; S.liste = null; } if (reussi(r) && ou === 'avance') S.av = {}; await relire(); if (retour) viser(retour); }, retour); };
     const IDS = ['racine', 'chiffre', 'box'];
     function choisir(id) {
       const D = S.D;
@@ -469,9 +517,33 @@
         D.domaine ? el('div', { class: 'sd-opt' }, el('span', { class: 'sd-tx' }, el('b', {}, mot('rg.maison', { d: D.domaine })), el('small', {}, mot('rg.maison.p'))), el('span', { class: 'sa-tag' }, ic('cadenas', 14), ' ', mot('rg.toujours'))) : null,
         S.ou === 'reglages' && S.q ? question(S, redessiner, viser, 'rg-vider') : null, S.ou === 'reglages' ? resultat(S) : null);
     }
+    /** « Le cache et les réponses » : les valeurs en vigueur, à changer ; seules les cases changées partent au serveur. */
+    function vueAvance() {
+      const A = S.D.avance; if (!A) return null;
+      if (!S.av) S.av = {};
+      const CHAMPS = [['cache_taille', 'av.taille', A.cacheTaille], ['cache_min', 'av.min', A.cacheMin], ['cache_max', 'av.max', A.cacheMax], ['ttl_bloque', 'av.bloque', A.ttlBloque], ['limite', 'av.limite', A.limite]];
+      const champ = ([k, m, v]) => {
+        const id = `sd-av-${k}`, n = el('input', { id, type: 'number', inputmode: 'numeric', min: '0', step: '1', 'data-f': `av-${k}`, value: S.av[k] ?? String(v ?? ''), oninput: (e) => { S.av[k] = String(e.target.value); } });
+        n.value = S.av[k] ?? String(v ?? '');
+        return el('div', { class: 'sd-champ' }, el('label', { for: id }, mot(m)), n);
+      };
+      const envoyer = () => {
+        const input = {};
+        for (const [k, , v] of CHAMPS) { const x = String(S.av[k] ?? '').trim(); if (x !== '' && x !== String(v)) input[k] = Number(x); }
+        if (!Object.keys(input).length) { S.ou = 'avance'; S.res = { ok: true, text: mot('av.rien') }; redessiner(); return; }
+        faire('avance', 'reglages', input, 'av-ok');
+      };
+      const bascule = (k, cle, on, m) => el('div', { class: 'sd-opt' }, el('span', { class: 'sd-tx' }, el('b', { id: `sd-l-${k}` }, mot(m)), el('small', {}, mot(`${m}.p`))),
+        el('button', { type: 'button', class: 'sd-sw', role: 'switch', 'aria-checked': String(Boolean(on)), 'aria-labelledby': `sd-l-${k}`, 'data-f': `sw:${k}`, disabled: S.occupe, onclick: () => faire('avance', 'reglages', { [cle]: on ? 'non' : 'oui' }, `sw:${k}`) }, el('i', { 'aria-hidden': 'true' })));
+      return el('section', { class: 'sa-card' }, el('h2', {}, mot('av.titre')), el('p', { class: 'sa-lead' }, mot('av.lead')),
+        bascule('opt', 'cache_optimiste', A.optimiste, 'av.opt'), bascule('any', 'refuser_any', A.refuseAny, 'av.any'),
+        el('div', { class: 'sd-deux' }, CHAMPS.map(champ)),
+        el('div', { class: 'sa-acts', style: 'margin-top:12px' }, el('button', { type: 'button', class: 'sa-btn pri', 'data-f': 'av-ok', disabled: S.occupe, onclick: envoyer }, ic('check', 18), mot('av.ok'))),
+        S.ou === 'avance' && S.q ? question(S, redessiner, viser, 'av-ok') : null, S.ou === 'avance' ? resultat(S) : null);
+    }
     function dessiner() {
       const D = S.D; if (!D || !D.proprietaire) return [];
-      return [vueChoix(), vueTemps(), vueReglages()];
+      return [vueChoix(), vueTemps(), vueReglages(), vueAvance()].filter(Boolean);
     }
     return { relire, etat: S };
   }

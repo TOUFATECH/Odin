@@ -80,6 +80,11 @@ export class DnsCache {
     while (this.m.size > this.o.max) this.m.delete(this.m.keys().next().value!);
   }
   clear(): void { this.m.clear(); }
+  /** Change la taille et les durées en marche (réglages du propriétaire) ; au-delà de la nouvelle taille, les plus anciennes partent. */
+  regler(o: { max: number; minTtl: number; maxTtl: number; optimistic: boolean }): void {
+    this.o = { ...this.o, ...o };
+    while (this.m.size > this.o.max) this.m.delete(this.m.keys().next().value!);
+  }
   get size(): number { return this.m.size; }
 }
 

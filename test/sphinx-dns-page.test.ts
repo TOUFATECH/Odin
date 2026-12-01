@@ -78,6 +78,7 @@ class Noeud {
     for (let n: Noeud | null = this; n; n = n.parent) for (const f of [...(n.ecoutes[t] ?? [])]) await f({ ...e, currentTarget: n });
   }
   click() { return this.emettre('click'); }
+  remove() { this.parent?.retirer(this); }
   focus() { actif = this; }
   tous(): Noeud[] { return this.children.flatMap((c) => [c, ...c.tous()]); }
   /** Les sélecteurs dont la page et l'essai ont besoin : « [attribut] », « [attribut="valeur"] », « .classe », « balise », « #id ». */
@@ -133,7 +134,10 @@ async function page(o: { membre?: boolean; depuis?: () => string } = {}) {
   };
   const fetch = async (_u: string, op: { body: string }) => { const b = JSON.parse(op.body); appels.push({ action: b.action, input: b.input, confirm: Boolean(b.confirm) }); const r = await repondre(b); return { json: async () => JSON.parse(JSON.stringify(r)) }; };
   const window: Record<string, any> = {}; const rythmes: Array<() => unknown> = [];
-  const vctx = { window, document, Date, setInterval: (f: () => unknown) => { rythmes.push(f); return rythmes.length; }, clearInterval: () => {}, fetch };
+  // Un fichier enregistré par la page (l'export du journal) : gardé ici, rien n'est écrit sur le disque.
+  const enregistres: Blob[] = [];
+  const URLessai = { createObjectURL: (b: Blob) => { enregistres.push(b); return `blob:essai-${enregistres.length}`; }, revokeObjectURL: () => {} };
+  const vctx = { window, document, Date, setInterval: (f: () => unknown) => { rythmes.push(f); return rythmes.length; }, clearInterval: () => {}, fetch, URL: URLessai, Blob };
   vm.createContext(vctx);
   for (const n of FICHIERS) vm.runInContext(lire(n), vctx);
   const host = new Noeud('div'); corps.append(host);
@@ -152,7 +156,7 @@ async function page(o: { membre?: boolean; depuis?: () => string } = {}) {
   const ecrit = () => appels.filter((a) => !['baux_vus', 'plan_adresses', 'dhcp_etat', 'noms_vus', 'dns_vu', 'tester'].includes(a.action));
   const dns = () => v.ctx('vidarr').settings.dns as Record<string, any>;
   const fin = () => { v.stop(); PRISE_DHCP.ecouter = PRISE; LOCAL.macs = MACS; AMONT_RACINE.essai = undefined; AMONT_SECOURS.essai = undefined; };
-  return { v, corps, q, qa, f, clic, saisir, touche, onglet, tic, lignes, ligne, appels, ecrit, dns, ips, demande, fin, actif: () => actif, texte: () => corps.textContent };
+  return { v, corps, q, qa, f, clic, saisir, touche, onglet, tic, lignes, ligne, appels, ecrit, dns, ips, demande, fin, actif: () => actif, texte: () => corps.textContent, enregistres, ctx };
 }
 
 test('Journal · page : les trois onglets après « Noms (DNS) » ; les chiffres, qui demande quoi, la réponse, le temps ; filtres ; une machine', async () => {
@@ -359,5 +363,95 @@ test('Serveurs · page : « La racine d\'abord ; si elle ne répond pas, Odin de
     assert.match(P.f('s-secours')!.textContent, /^Remettre le secours \(9\.9\.9\.9, 1\.1\.1\.1\)$/);
     await P.clic('s-secours'); assert.deepEqual(P.dns().fallback, ['9.9.9.9', '1.1.1.1']);
     assert.ok(P.f('s-seule'));
+  } finally { P.fin(); }
+});
+
+// ------------------------------------------------------------------ lot « parité » : garder et exporter, le cache et les réponses
+test('Journal · page : « Garder et exporter » : le fichier CSV arrive dans la page, filtré comme l\'écran ; la garde sur le disque se règle', async () => {
+  const P = await page();
+  try {
+    await P.onglet('journal');
+    assert.match(P.texte(), /Garder et exporter/);
+    // Exporter ce que montre l'écran (filtre « Bloqués ») : le fichier est enregistré par la page, depuis la réponse.
+    await P.clic('f:bloque');
+    await P.clic('x-export');
+    const appel = P.appels.filter((a) => a.action === 'exporter_journal').pop()!;
+    assert.deepEqual(appel.input, { filtre: 'bloque', machine: '' });
+    assert.equal(P.enregistres.length, 1, 'un fichier enregistré');
+    const csv = await P.enregistres[0].text();
+    assert.match(csv, /^heure,adresse,machine,type,nom,resultat/);
+    assert.ok(csv.trim().split('\n').slice(1).every((l) => l.includes('"bloqué"')), csv);
+    assert.match(P.texte(), /Enregistré sur cet appareil : sphinx-journal-\d{4}-\d{2}-\d{2}\.csv \(\d+ questions?\)\./, P.texte().slice(-400));
+    // La garde : 30 jours, puis plus rien sur le disque, puis de nouveau.
+    await P.clic('xj:30');
+    assert.equal(P.ctx.settings.retention, 30);
+    assert.equal(P.f('xj:30')!.attrs['aria-pressed'], 'true');
+    await P.clic('sw:disque');
+    assert.equal(P.ctx.settings.journal, false);
+    assert.equal(P.f('sw:disque')!.attrs['aria-checked'], 'false');
+    assert.equal(P.f('xj:30'), null, 'sans disque, pas de durée à choisir');
+    await P.clic('sw:disque');
+    assert.equal(P.ctx.settings.journal, true);
+    assert.ok(!/\bnull\b|\bundefined\b/.test(P.texte()), P.texte().match(/.{0,80}\b(null|undefined)\b.{0,40}/)?.[0]);
+  } finally { P.fin(); }
+});
+
+test('Membre · page : ni « Garder et exporter », ni « Le cache et les réponses »', async () => {
+  let ici = '';
+  const P = await page({ membre: true, depuis: () => ici });
+  try {
+    ici = P.ips[M.tel];
+    await P.onglet('journal');
+    assert.equal(P.f('x-export'), null); assert.equal(P.f('sw:disque'), null); assert.ok(!/Garder et exporter/.test(P.texte()));
+    await P.onglet('amont');
+    assert.equal(P.f('av-ok'), null); assert.ok(!/Le cache et les réponses/.test(P.texte()));
+    assert.ok(!P.appels.some((a) => a.action === 'exporter_journal'));
+    assert.deepEqual(P.ecrit(), []);
+  } finally { P.fin(); }
+});
+
+test('Serveurs · page : « Le cache et les réponses » : les valeurs en vigueur ; seules les cases changées partent ; une valeur fausse est dite', async () => {
+  const P = await page();
+  try {
+    await P.onglet('amont');
+    assert.match(P.texte(), /Le cache et les réponses/);
+    assert.equal(P.f('av-cache_taille')!.value, '10000'); assert.equal(P.f('av-ttl_bloque')!.value, '10');
+    assert.equal(P.f('sw:opt')!.attrs['aria-checked'], 'true'); assert.equal(P.f('sw:any')!.attrs['aria-checked'], 'true');
+    // Rien changé : rien ne part.
+    const n0 = P.appels.length; await P.clic('av-ok');
+    assert.equal(P.appels.length, n0); assert.match(P.texte(), /Rien n'a changé/);
+    // Deux cases changées : elles seules partent.
+    await P.saisir('av-cache_taille', '500'); await P.saisir('av-ttl_bloque', '60');
+    await P.clic('av-ok');
+    assert.deepEqual(P.appels.filter((a) => a.action === 'reglages').pop()!.input, { cache_taille: 500, ttl_bloque: 60 });
+    assert.deepEqual([P.dns().cache.size, P.dns().blockTtl], [500, 60]);
+    assert.equal(P.f('av-cache_taille')!.value, '500', 'la page montre la valeur enregistrée');
+    // Une valeur fausse : refusée par le serveur, dite dans la page, rien d'écrit.
+    await P.saisir('av-cache_min', '99999'); await P.clic('av-ok');
+    assert.match(P.texte(), /durée minimale : un nombre entier de 0 à 3600/);
+    assert.equal(P.dns().cache.minTtl, 0);
+    // Les deux interrupteurs.
+    await P.clic('sw:opt'); assert.equal(P.dns().cache.optimistic, false); assert.equal(P.f('sw:opt')!.attrs['aria-checked'], 'false');
+    await P.clic('sw:any'); assert.equal(P.dns().refuseAny, false);
+    const carte = P.qa('section').find((s) => s.textContent.startsWith('Le cache et les réponses'))!;
+    assert.ok(carte && !/\bnull\b|\bundefined\b/.test(carte.textContent), carte?.textContent.slice(-300));
+  } finally { P.fin(); }
+});
+
+test('Journal · page (relecture) : baisser la durée de garde nomme les jours qui seront effacés ; « Non » ne change rien', async () => {
+  const P = await page();
+  try {
+    const dir = join(P.ctx.dir, 'journal'); mkdirSync(dir, { recursive: true });
+    const j = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    for (let n = 1; n <= 12; n++) writeFileSync(join(dir, `${j(n)}.jsonl`), '{}\n');
+    await P.onglet('journal');
+    await P.clic('xj:30'); assert.equal(P.ctx.settings.retention, 30, 'monter : sans question');
+    await P.clic('xj:7');
+    assert.match(P.texte(), /5 jours déjà gardés sur le disque \(du .+ au .+\) seront effacés, sans retour possible \?/, P.texte().slice(-500));
+    assert.equal(P.ctx.settings.retention, 30, 'rien avant sa réponse');
+    await P.clic('q-non');
+    assert.equal(P.ctx.settings.retention, 30); assert.equal(P.actif()?.attrs?.['data-f'], 'xj:7', 'le focus revient au bouton touché');
+    await P.clic('xj:7'); await P.clic('q-ok');
+    assert.equal(P.ctx.settings.retention, 7);
   } finally { P.fin(); }
 });
