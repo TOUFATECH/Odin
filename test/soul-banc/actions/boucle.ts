@@ -11,7 +11,8 @@
 //        --pas N --sortie <racine de la boucle> --empreinte sha256:<empreinte du manifeste notée avant de lancer>
 //        [--banc <racine du banc>] [--lot 100] [--aiguilleur odin|poche] [--temps-max 1800] [--memoire-max 1536]
 //        [--disque-max 200] [--charge-max 0.35] [--graine-lot 20261120] [--runs A:1,B:1,temoin:1,melange:1] [--arret-refus N]
-//        [--cache <dossier jetable où l'aiguilleur garde sa calibration, partagé par les runs>]
+//        [--cache <dossier jetable où l'aiguilleur garde sa calibration, partagé par les runs>] [--banc-version 1|2]
+//        [--comparer A:B (les deux variantes comparées, dites avant le premier run : référence:candidat)]
 //
 // L'empreinte du manifeste est OBLIGATOIRE et vient de celui qui lance : elle ne se calcule jamais ici.
 // Sans --banc, la racine du banc est un dossier neuf au nom tiré au hasard dans le dossier temporaire. La racine du banc
@@ -66,7 +67,7 @@ export function reglagesDe(v: Variante): ReglagesBoucle {
 export function interditDeLecture(chemin: string): boolean {
   const c = resolve(String(chemin)).toLowerCase(), b = basename(c);
   if (interditALaBoucle(c)) return true;
-  if (/^actions-(porte|cache|manifeste)\.json$/.test(b)) return true;
+  if (/^actions2?-(porte|cache|manifeste)\.json$/.test(b)) return true;
   if (b.includes('principal') && b.endsWith('.json')) return true;
   return false;
 }
@@ -373,7 +374,7 @@ function prechargements(): string[] {
   return out;
 }
 /** Les jeux que la boucle a le droit de lire : le monde, les gabarits d'entraînement, et les trois jeux de TRAVAIL. */
-export const JEUX_DE_LA_BOUCLE: readonly string[] = Object.freeze(['actions-monde', 'actions-entrainement-gabarits', 'taches-developpement', 'comprehension-developpement', 'developpement']);
+export const JEUX_DE_LA_BOUCLE: readonly string[] = Object.freeze(['actions-monde', 'actions2-monde', 'actions-entrainement-gabarits', 'taches-developpement', 'comprehension-developpement', 'developpement']);
 /**
  * Ce que le processus de la BOUCLE a le droit de lire et d'écrire, sous le modèle de permissions de Node : les sources
  * (src/, le dossier des actions, fuites.ts), le monde, les gabarits et les jeux de travail, son dossier, le cache de
@@ -385,6 +386,12 @@ export function permissionsBoucle(o: { dossier: string; cache: string }): { lire
   const lire = [join(RACINE, 'src'), join(ici, 'actions'), join(ici, 'fuites.ts'), ...JEUX_DE_LA_BOUCLE.map((n) => join(ici, 'jeux', `${n}.json`)), resolve(o.dossier), resolve(o.cache), ...prechargements()];
   const ecrire = [resolve(o.dossier)];
   return { lire, ecrire, execArgv: ['--permission', ...lire.map((x) => `--allow-fs-read=${x}`), ...ecrire.map((x) => `--allow-fs-write=${x}`)] };
+}
+
+/** Le monde W du banc choisi : BA-1 (figé le 23/11, défaut) ou BA-2 (figé le 01/12, le registre d'aujourd'hui). Le foyer est le même ; seul le registre des actions change. */
+export function mondeDuBanc(version: number): string {
+  if (version !== 1 && version !== 2) throw new Error(`--banc-version : 1 ou 2 (${version})`);
+  return join(RACINE, 'test', 'soul-banc', 'jeux', version === 2 ? 'actions2-monde.json' : 'actions-monde.json');
 }
 
 /** L'aiguillage demandé : celui d'Odin (dossier jetable) ou celui de poche (les actions du monde, nommées par leur nom). */
@@ -403,7 +410,7 @@ async function roleBoucle(a: Args): Promise<void> {
   process.on('message', (m: { id?: number; t?: string }) => { if (m?.id !== undefined && attente.has(m.id)) { attente.get(m.id)!(m); attente.delete(m.id); } });
   const demander = <T>(m: Record<string, unknown>): Promise<T> => new Promise<T>((ok) => { const i = ++id; attente.set(i, ok as (x: unknown) => void); process.send!({ ...m, id: i }); });
   const depart = await demander<{ retirer: string[]; entete: Record<string, unknown> }>({ t: 'pret' });
-  const monde = chargerMonde();
+  const monde = chargerMonde(mondeDuBanc(nombre(a['banc-version'], 1)));
   const episodes = retirer(lotEntrainement(monde, { graine: nombre(a['graine-lot'], 20261120) }).episodes, depart.retirer);
   const empEpisodes = `sha256:${createHash('sha256').update(episodes.map((e) => `${e.id}\u0000${e.phrase}`).join('\n')).digest('hex')}`;
   const fabrique = await fabriqueDe(String(a.aiguilleur ?? 'odin'), join(dossier, 'odin-boucle'), String(a.cache), monde);
@@ -416,7 +423,7 @@ async function roleBoucle(a: Args): Promise<void> {
   try {
     resultat = await entrainer({
       monde, episodes, fabrique, run, variante, graine, pas: nombre(a.pas, 2 * episodes.length), lot: nombre(a.lot, 100), reglages, journal, dossier, arretApresRefus: nombre(a['arret-refus'], 0),
-      entete: { ...depart.entete, episodes: empEpisodes, reglages: { aiguilleur: String(a.aiguilleur ?? 'odin'), graine_lot: nombre(a['graine-lot'], 20261120), episodes: episodes.length, arret_refus: nombre(a['arret-refus'], 0) } },
+      entete: { ...depart.entete, episodes: empEpisodes, reglages: { aiguilleur: String(a.aiguilleur ?? 'odin'), ...(nombre(a['banc-version'], 1) === 2 ? { banc: 'BA-2' } : {}), graine_lot: nombre(a['graine-lot'], 20261120), episodes: episodes.length, arret_refus: nombre(a['arret-refus'], 0) } },
       plafonds: { tempsS: nombre(a['temps-max'], PLAFONDS.tempsS), memoireMo: nombre(a['memoire-max'], PLAFONDS.memoireMo), disqueMo: nombre(a['disque-max'], PLAFONDS.disqueMo), chargeMax: nombre(a['charge-max'], PLAFONDS.chargeMax) },
       porte: async (pas, s, c) => {
         const d = join(dossier, 'instantanes');
@@ -451,6 +458,7 @@ async function roleLanceur(a: Args): Promise<number> {
   prioriteBasse();
   const variante = String(a.variante ?? '') as Variante;
   if (!VARIANTES.includes(variante)) throw new Error(`--variante ${VARIANTES.join(', ')}`);
+  if (a['banc-version'] !== undefined && a['banc-version'] !== '1' && a['banc-version'] !== '2') throw new Error(`--banc-version : 1 ou 2 (${String(a['banc-version'])})`);
   for (const k of ['lot', 'pas', 'arret-refus']) {
     if (a[k] === undefined) continue;
     const n = Number(a[k]);
@@ -467,7 +475,8 @@ async function roleLanceur(a: Args): Promise<number> {
   let prevus = lirePrevus(racineBanc);
   if (!prevus.prevus) {
     const runs = String(a.runs ?? `A:${graine},B:${graine},temoin:${graine},melange:${graine}`).split(',').map((x) => { const [v, g] = x.split(':'); return { run: `${v}-${g}`, variante: v, graine: Number(g) }; });
-    ecrirePrevus(racineBanc, { runs, comparer: { reference: 'A', candidat: 'B' }, temoin: 'temoin' });
+    const [reference, candidat] = String(a.comparer ?? 'A:B').split(':');
+    ecrirePrevus(racineBanc, { runs, comparer: { reference, candidat }, temoin: 'temoin' });
     prevus = lirePrevus(racineBanc);
   }
   if (!prevus.prevus?.runs.some((r) => r.run === run)) throw new Error(`le run ${run} n'est pas dans la liste des runs prévus de ${racineBanc}`);
@@ -478,17 +487,18 @@ async function roleLanceur(a: Args): Promise<number> {
   fs.mkdirSync(dossier, { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   // Le côté banc : le banc chargé (manifeste vérifié), la porte, le fichier scellé.
   const { CoteBanc } = await import('./porte.ts');
-  const { phrasesDe, phrasesDuBanc, controleFuites } = await import('./banc.ts');
-  const monde = chargerMonde();
+  const { phrasesDe, controleFuites } = await import('./banc.ts');
+  const version = nombre(a['banc-version'], 1), choix = await (await import('./banc2.ts')).choixDuBanc(version);
+  const monde = chargerMonde(mondeDuBanc(version));
   const fabrique = await fabriqueDe(String(a.aiguilleur ?? 'odin'), join(racineBanc, run, 'odin-banc'), cache, monde);
-  const cote = new CoteBanc({ racine: racineBanc, run, empreinteManifeste: empreinte, fabrique });
+  const cote = new CoteBanc({ racine: racineBanc, run, empreinteManifeste: empreinte, fabrique, banc: choix });
   // Le contrôle de fuite, ici (côté banc) : ce qui ressemble au banc est retiré de l'entraînement, jamais du banc.
   const lot = lotEntrainement(monde, { graine: nombre(a['graine-lot'], 20261120) });
-  const fuites = controleFuites(phrasesDe(lot.episodes), phrasesDuBanc(empreinte), { monde: cote.porteBanc.monde });
-  console.log(`Run ${run} : ${lot.episodes.length} épisodes d'entraînement, ${fuites.aRetirer.length} retirés par le contrôle de fuite (${JSON.stringify(fuites.comptes)}).`);
+  const fuites = controleFuites(phrasesDe(lot.episodes), choix.phrases(empreinte), { monde: cote.porteBanc.monde });
+  console.log(`Run ${run} (${choix.nom}) : ${lot.episodes.length} épisodes d'entraînement, ${fuites.aRetirer.length} retirés par le contrôle de fuite (${JSON.stringify(fuites.comptes)}).`);
   const entete = { ...cote.empreintes(), commit: commitEnCours(RACINE).slice(0, 40), prevus: prevus.empreinte };
   const enfant: ChildProcess = fork(ICI, ['--role', 'boucle', '--dossier', dossier, '--run', run, '--variante', variante, '--graine', String(graine), '--cache', cache,
-    ...['pas', 'lot', 'aiguilleur', 'temps-max', 'memoire-max', 'disque-max', 'charge-max', 'graine-lot', 'arret-refus'].flatMap((k) => (typeof a[k] === 'string' ? [`--${k}`, a[k] as string] : [])),
+    ...['pas', 'lot', 'aiguilleur', 'temps-max', 'memoire-max', 'disque-max', 'charge-max', 'graine-lot', 'arret-refus', 'banc-version'].flatMap((k) => (typeof a[k] === 'string' ? [`--${k}`, a[k] as string] : [])),
     ...['sans-exploration', 'sans-facteur', 'sans-progres'].filter((k) => a[k]).map((k) => `--${k}`)], {
     // Le modèle de permissions de Node : la boucle ne lit que ce qu'il lui faut, n'écrit que dans son dossier, et n'a ni
     // fil de travail, ni processus fils, ni réseau. L'audit des lectures reste en plus (la liste des fichiers ouverts).

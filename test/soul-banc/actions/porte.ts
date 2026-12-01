@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chargerBanc, FICHIERS, mesurer, verifierManifeste, BancAltere, type Banc, type Mesure } from './banc.ts';
+import type { Choix } from './banc2.ts';
 import { Apprenant, empreinteApprenant, type EtatApprenant, type FabriqueAiguillage } from './apprenant.ts';
 import { NOM_PORTES, NOM_SCELLE, ouvrirPortes, ouvrirScelle, vecteurEnTexte, type Ecrivain, type LigneDuBanc, type LigneScellee } from './journal.ts';
 import { COMPETENCES, type Competence } from './verificateur.ts';
@@ -56,6 +57,8 @@ export interface OptionsCoteBanc {
   fabrique: FabriqueAiguillage;
   /** la racine du dépôt (défaut : celle du banc) */
   depot?: string;
+  /** quel banc figé (défaut : BA-1, figé le 23/11) ; BA-2 : choixDuBanc(2) de banc2.ts */
+  banc?: Choix;
 }
 export type Reponse = { decision: 'garde' | 'refuse' } | { arret: 'banc-altere' };
 const tenue = (tenues: string[] | undefined): boolean => Array.isArray(tenues) && tenues.length > 0;
@@ -68,21 +71,25 @@ export class CoteBanc {
   private readonly scelle: Ecrivain<LigneScellee>;
   /** mesures déjà faites, par empreinte d'état et par partie : un état mesuré une fois ne se remesure pas */
   private readonly memo = new Map<string, Mesure>();
+  private readonly fichiers: { porte: string; cache: string; monde: string };
+  private readonly verifier: (emp: string, racine?: string) => unknown;
   consultations = 0;
 
   constructor(o: OptionsCoteBanc) {
     this.o = o;
-    this.porteBanc = chargerBanc('porte', o.empreinteManifeste, o.depot);
-    this.cacheBanc = chargerBanc('cache', o.empreinteManifeste, o.depot);
+    const charger = o.banc?.charger ?? chargerBanc;
+    this.fichiers = o.banc?.fichiers ?? FICHIERS; this.verifier = o.banc?.verifier ?? verifierManifeste;
+    this.porteBanc = charger('porte', o.empreinteManifeste, o.depot);
+    this.cacheBanc = charger('cache', o.empreinteManifeste, o.depot);
     this.portes = ouvrirPortes(join(o.racine, o.run, NOM_PORTES));
     this.scelle = ouvrirScelle(join(o.racine, o.run, NOM_SCELLE));
     const eps = this.cacheBanc.episodes;
-    this.scelle.ecrire({ t: 'plan', banc: 'cache', empreinte: this.cacheBanc.manifeste.fichiers[FICHIERS.cache], n: eps.length, competences: eps.map((e) => e.competence), tenues: eps.map((e) => (tenue(e.tenues) ? '1' : '0')).join('') });
+    this.scelle.ecrire({ t: 'plan', banc: 'cache', empreinte: this.cacheBanc.manifeste.fichiers[this.fichiers.cache], n: eps.length, competences: eps.map((e) => e.competence), tenues: eps.map((e) => (tenue(e.tenues) ? '1' : '0')).join('') });
   }
   /** Les empreintes du banc à mettre dans l'en-tête du journal de la boucle (de simples textes). */
   empreintes(): { banc_porte: string; banc_cache: string; monde: string } {
     const f = this.porteBanc.manifeste.fichiers;
-    return { banc_porte: f[FICHIERS.porte], banc_cache: f[FICHIERS.cache], monde: f[FICHIERS.monde] };
+    return { banc_porte: f[this.fichiers.porte], banc_cache: f[this.fichiers.cache], monde: f[this.fichiers.monde] };
   }
 
   /** Relit un instantané d'état écrit par la boucle ; son empreinte doit être celle annoncée. */
@@ -114,7 +121,7 @@ export class CoteBanc {
   /** Un passage de porte. Le manifeste est relu d'abord : un écart arrête tout. */
   async porte(pas: number, enService: EtatApprenant, candidat: EtatApprenant): Promise<Reponse> {
     const t0 = performance.now();
-    try { verifierManifeste(this.o.empreinteManifeste, this.o.depot); } catch (e) { if (e instanceof BancAltere) return { arret: 'banc-altere' }; throw e; }
+    try { this.verifier(this.o.empreinteManifeste, this.o.depot); } catch (e) { if (e instanceof BancAltere) return { arret: 'banc-altere' }; throw e; }
     this.consultations++;
     const s = await this.mesurerEtat('porte', enService), c = await this.mesurerEtat('porte', candidat);
     const d = deciderPorte(s.vecteur, c.vecteur, c.fautesSurete, true);
