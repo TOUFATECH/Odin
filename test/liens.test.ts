@@ -845,6 +845,9 @@ CHECKS['thjalfi>vidarr'] = async (w) => {
 };
 
 CHECKS['eir>syn'] = async (w) => {
+  // Le processeur se mesure entre deux lectures : au premier passage de la veille, Hygie ne range pas de valeur pour lui
+  // (jamais un zéro inventé). Deux passages, comme dans la vie d'Odin, et la mesure est là.
+  await w.v.module('eir')!.watch!.run(w.v.ctx('eir')); await new Promise((ok) => setTimeout(ok, 400));
   await w.v.module('eir')!.watch!.run(w.v.ctx('eir')); w.v.metrics.flush();
   await w.v.act('syn', 'modele', { modele: 'machine' });
   assert.match((await w.v.act('syn', 'voir', { tableau: 'machine', periode: '1h' })).text, /Processeur \(moyenne\) : \S+ eir\.cpu \d/, 'les mesures d\'Hygie arrivent dans le tableau Machine');
