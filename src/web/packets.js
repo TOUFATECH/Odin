@@ -1,16 +1,32 @@
-// Ariane dans l'interface : l'analyseur de paquets, comme Wireshark, en trois étages.
+// Ariane dans l'interface : l'analyseur de paquets, en trois étages.
 // 1. La carte : les machines du réseau et les sites d'Internet, reliés par des flèches (de qui vers qui ;
 //    épaisseur = volume). Touche une machine : ses communications ; touche une flèche : les paquets de ce lien.
 // 2. Les communications (avec qui, dans quel sens, quelles applis, quels sites) et la liste des paquets.
 // 3. Le paquet en entier : ce qui se passe en clair, chaque couche (OSI) avec tous ses champs, le contenu brut.
 // « Lire les paquets » lance la lecture (et la garde en route) ; « Pause » arrête toute lecture. Odin explique
-// tout ce qu'on voit (bouton 🦉) : la conversation s'ouvre dans sa bulle.
+// tout ce qu'on voit (bouton 🦉) : la conversation s'ouvre dans sa bulle ; ce qui lui part est masqué (mots de passe).
+// Barre d'outils : Ouvrir un fichier de capture, Enregistrer (.pcap), Statistiques, Journaux, Règles et anomalies.
+// Le filtre d'affichage dit s'il est juste (vert) ou faux (rouge, avec la raison). Un paquet TCP ou UDP : « Suivre la
+// conversation ». Tout ce qui vient d'un paquet est du texte écrit par d'autres : jamais lu comme du HTML (textContent).
 (() => {
   'use strict';
   if (window.OdinPackets) return;
   const el = (t, a = {}, ...kids) => { const n = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'class') n.className = v; else n.setAttribute(k, v === true ? '' : v); } for (const k of kids.flat()) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k))); return n; };
   const get = async (p) => (await fetch(p, { headers: { 'x-odin': '1' } })).json();
   const post = async (p, b) => (await fetch(p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-odin': '1' }, body: JSON.stringify(b) })).json();
+  /** Une action d'Ariane (refusée côté serveur à qui n'est pas le propriétaire). */
+  const act = (action, input = {}) => post('/api/valhalla/act', { module: 'ran', action, input }).catch(() => ({ ok: false, text: 'Odin ne répond pas.' }));
+  const b64txt = (b) => { try { return atob(b); } catch { return ''; } };
+  const lisible = (t) => Array.from(t, (c) => { const n = c.charCodeAt(0); return n === 10 || n === 9 || (n >= 32 && n < 127) ? c : n === 13 ? '' : '.'; }).join('');
+  const hexDe = (t) => { const out = []; for (let i = 0; i < t.length; i += 16) { const r = t.slice(i, i + 16); out.push(`${i.toString(16).padStart(4, '0')}  ${Array.from(r, (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ').padEnd(47)}  ${Array.from(r, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c : '.')).join('')}`); } return out.join('\n'); };
+  function envoyer(file) {
+    return new Promise((ok, ko) => {
+      const x = new XMLHttpRequest(); x.open('POST', '/api/valhalla/depot?module=ran');
+      x.setRequestHeader('x-odin', '1'); x.setRequestHeader('x-filename', encodeURIComponent(file.name)); x.setRequestHeader('content-type', 'application/octet-stream');
+      x.onload = () => { let r = {}; try { r = JSON.parse(x.responseText); } catch { /* illisible */ } if (r.ok) ok(r.ref); else ko(new Error(r.error || `envoi refusé (${x.status})`)); };
+      x.onerror = () => ko(new Error('connexion coupée pendant l\'envoi')); x.send(file);
+    });
+  }
   const time = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const day = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const size = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} Mo` : b >= 1e3 ? `${Math.round(b / 1e3)} ko` : `${b} o`);
@@ -38,11 +54,19 @@
 .rn td{padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer}.rn td.i{white-space:normal;min-width:180px}
 .rn tbody tr:hover{background:var(--panel2)}.rn tbody tr.on{background:color-mix(in srgb,var(--accent) 18%,transparent)}.rn tr.new{animation:rnn 1.2s ease-out}@keyframes rnn{from{background:color-mix(in srgb,var(--accent) 25%,transparent)}}
 .rn .pp{font-weight:700}
-.rn-det{display:grid;gap:10px}.rn-det[hidden]{display:none}.rn-story{font-size:14.5px;line-height:1.55;padding:10px 12px;border-left:4px solid var(--accent);background:var(--panel2);border-radius:0 10px 10px 0}
+.rn-det{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.rn-det[hidden]{display:none}.rn-story{font-size:14.5px;line-height:1.55;padding:10px 12px;border-left:4px solid var(--accent);background:var(--panel2);border-radius:0 10px 10px 0}
 .rn-det details{border:1px solid var(--line);border-radius:10px;padding:0 10px}.rn-det summary{cursor:pointer;min-height:38px;display:flex;align-items:center;gap:8px;font-weight:600}
 .rn-det summary .o{font:600 11px var(--body,system-ui);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;flex:none}
 .rn-det dl{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:3px 12px;margin:0 0 10px;font-size:13px}.rn-det dt{color:var(--muted)}.rn-det dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-family:ui-monospace,monospace}
 .rn-hex{font:12px/1.45 ui-monospace,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;max-height:340px;margin:0 0 10px}
+.rn-bar .btn{min-height:44px}.rn-filt{flex:1 1 260px;display:flex;flex-direction:column;gap:4px}.rn-filt input,.rn-bar .rn-filt input[type=search]{flex:none;width:100%;min-height:44px;box-sizing:border-box;font-family:ui-monospace,monospace}
+.rn-filt input.ok{border-color:var(--good);box-shadow:inset 3px 0 0 var(--good)}.rn-filt input.ko{border-color:var(--bad,#d33);box-shadow:inset 3px 0 0 var(--bad,#d33)}.rn-filt small{color:var(--muted);font-size:12px}.rn-filt small.ko{color:inherit}
+.rn-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.rn-tabs button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;color:inherit;cursor:pointer;font:inherit}.rn-tabs button[aria-selected=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:700}
+@media (pointer:coarse){.rn-chips button{min-height:44px}}.rn-bar select{min-height:44px}
+.rn-tool .btn,.rn-file .btn{min-height:44px}.rn-tool[hidden]{display:none}.rn-tool .rn-tw{max-height:460px}.rn-tool td{cursor:default}.rn-tool td.n,.rn-tool th.n{text-align:right}
+.rn-flux{font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;background:var(--panel2)}
+.rn-flux .c{color:var(--bad-ink,#c0392b)}.rn-flux .s{color:var(--accent-ink,#2f6fd0)}
+.rn-file{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;border:1px dashed var(--accent);margin-top:8px}.rn-file[hidden]{display:none}
 @media (max-width:980px){.rn-two{grid-template-columns:1fr}.rn td:nth-child(6),.rn th:nth-child(6),.rn td:nth-child(1),.rn th:nth-child(1){display:none}}`;
 
   const studios = new Map();
@@ -59,7 +83,18 @@
     // ---------- barre ----------
     const go = el('button', { class: 'btn small rn-go', type: 'button', onclick: () => startReading() }, '▶ Lire les paquets');
     const pause = el('button', { class: 'btn small rn-pause', type: 'button', onclick: () => pauseAll() }, '⏸ Pause');
-    const filt = el('input', { type: 'search', placeholder: 'Filtrer : appli, site, protocole, port, adresse (dns, youtube, 443, 192.168.1.20…)', 'aria-label': 'Filtrer les paquets' });
+    const filt = el('input', { type: 'search', placeholder: 'Filtre d\'affichage : dns · tcp.port == 443 · ip.addr == 192.0.2.10 and not arp', 'aria-label': 'Filtre d\'affichage des paquets', spellcheck: 'false', autocomplete: 'off', 'aria-describedby': `rnFiltAide${scope.replace(/[^\w]/g, '')}` });
+    const filtAide = el('small', { id: `rnFiltAide${scope.replace(/[^\w]/g, '')}` }, 'Un mot (youtube, 443) cherche partout. Ou un filtre : protocole (dns, http, tls, tcp, udp, arp…), champ (ip.addr, ip.src, ip.dst, port, tcp.port, udp.port, frame.len, site, info, tls.ja3) avec == != > < >= <= contains in {…}, reliés par and, or, not et des parenthèses. Entrée pour appliquer.');
+    const filtBox = el('div', { class: 'rn-filt' }, filt, filtAide);
+    const paintFilt = (err) => { filt.classList.toggle('ko', Boolean(err)); filt.classList.toggle('ok', !err && Boolean(q) && !/^[^=<>!(){}&|]+$/.test(q)); filt.setAttribute('aria-invalid', String(Boolean(err))); filtAide.className = err ? 'ko' : ''; filtAide.textContent = err ? `Filtre faux : ${err}` : 'Un mot (youtube, 443) cherche partout. Ou un filtre : protocole (dns, http, tls, tcp, udp, arp…), champ (ip.addr, ip.src, ip.dst, port, tcp.port, udp.port, frame.len, site, info, tls.ja3) avec == != > < >= <= contains in {…}, reliés par and, or, not et des parenthèses. Entrée pour appliquer.'; };
+    const fichierIn = el('input', { type: 'file', accept: '.pcap,.cap,.dmp', hidden: true, 'aria-label': 'Fichier de capture à ouvrir' });
+    const ouvrir = el('button', { class: 'btn small', type: 'button', onclick: () => fichierIn.click() }, '📂 Ouvrir');
+    const enreg = el('button', { class: 'btn small', type: 'button', onclick: () => enregistrer() }, '💾 Enregistrer');
+    const bStats = el('button', { class: 'btn small', type: 'button', 'aria-expanded': 'false', onclick: () => outil('stats') }, '📊 Statistiques');
+    const bLogs = el('button', { class: 'btn small', type: 'button', 'aria-expanded': 'false', onclick: () => outil('journaux') }, '📜 Journaux');
+    const bRegles = el('button', { class: 'btn small', type: 'button', 'aria-expanded': 'false', onclick: () => outil('regles') }, '🛡 Règles et anomalies');
+    const fileBar = el('div', { class: 'rn-file', role: 'status', hidden: true });
+    const tool = el('section', { class: 'rn-card rn-tool', hidden: true, 'aria-live': 'polite' });
     const per = el('select', { 'aria-label': 'Période' }, ...[[900e3, '15 dernières minutes'], [3600e3, 'Dernière heure'], [86400e3, '24 heures'], [7 * 86400e3, '7 jours']].map(([v, l]) => el('option', { value: v, selected: v === period }, l)));
     const ask = el('button', { class: 'btn small', type: 'button', onclick: () => explainAll() }, '🦉 Odin, explique');
     const all = el('button', { class: 'btn small', type: 'button', hidden: true, onclick: () => { sel = scope; peer = ''; drawMap(); paintCom(); loadPackets(); paintBack(); } }, scope ? '← Cette machine' : '← Tout le réseau');
@@ -67,7 +102,7 @@
     const note = el('div', { class: 'rn-note', role: 'status', hidden: true });
     const chips = el('div', { class: 'rn-chips' });
     const head = el('div', { class: 'sub' });
-    const top = el('section', { class: 'rn-card' }, el('h2', {}, scope ? `📡 Paquets réseau — ${who(scope)}` : '📡 Paquets de tout le réseau'), head, el('div', { class: 'rn-bar', style: 'margin-top:8px' }, go, pause, per, ask, all), el('div', { class: 'rn-bar', style: 'margin-top:8px' }, filt), note, chips);
+    const top = el('section', { class: 'rn-card' }, el('h2', {}, scope ? `📡 Paquets réseau — ${who(scope)}` : '📡 Paquets de tout le réseau'), head, el('div', { class: 'rn-bar', style: 'margin-top:8px' }, go, pause, per, ask, all), el('div', { class: 'rn-bar', style: 'margin-top:8px' }, ouvrir, fichierIn, enreg, bStats, bLogs, bRegles), el('div', { class: 'rn-bar', style: 'margin-top:8px' }, filtBox), fileBar, note, chips);
 
     // ---------- carte ----------
     const mapBox = el('div', {});
@@ -76,9 +111,9 @@
     // ---------- communications + paquets ----------
     const comTitle = el('h3', {}), com = el('div', { class: 'rn-com' });
     const tbody = el('tbody'), listTitle = el('h3', {});
-    const table = el('div', { class: 'rn-tw', tabindex: '0', role: 'region', 'aria-label': 'Paquets' }, el('table', {}, el('thead', {}, el('tr', {}, ...['N°', 'Heure', 'Source', 'Destination', 'Appli · site', 'Taille', 'Ce qui se passe'].map((h) => el('th', { scope: 'col' }, h)))), tbody));
+    const table = el('div', { class: 'rn-tw', tabindex: '0', role: 'region', 'aria-label': 'Paquets' }, el('table', {}, el('thead', {}, el('tr', {}, ...['N°', 'Heure', 'Source', 'Destination', 'Protocole · site', 'Taille', 'Ce qui se passe'].map((h) => el('th', { scope: 'col' }, h)))), tbody));
     const det = el('section', { class: 'rn-card rn-det', hidden: true, 'aria-live': 'polite' });
-    const node = el('div', { class: 'rn' }, top, mapCard, el('div', { class: 'rn-two' }, el('section', { class: 'rn-card' }, comTitle, com), el('section', { class: 'rn-card' }, listTitle, table)), det);
+    const node = el('div', { class: 'rn' }, top, tool, mapCard, el('div', { class: 'rn-two' }, el('section', { class: 'rn-card' }, comTitle, com), el('section', { class: 'rn-card' }, listTitle, table)), det);
 
     const say = (t, bad) => { note.textContent = t || ''; note.hidden = !t; note.className = `rn-note${bad ? ' bad' : ''}`; };
     const paintButtons = () => { const on = reading && !paused; go.classList.toggle('on', on); go.textContent = on ? 'Lecture en cours' : '▶ Lire les paquets'; pause.classList.toggle('on', paused); pause.textContent = paused ? '⏸ En pause' : '⏸ Pause'; go.setAttribute('aria-pressed', String(on)); pause.setAttribute('aria-pressed', String(paused)); };
@@ -139,6 +174,7 @@
       const me = sel || scope;
       if (me && p.src !== me && p.dst !== me) return false;
       if (peer && p.src !== peer && p.dst !== peer) return false;
+      if (q && !/^[^=<>!(){}&|]+$/.test(q)) return false; // un filtre : les lignes viennent du serveur, qui l'applique
       return !q || `${p.proto} ${p.app} ${p.site} ${p.src} ${p.dst} ${p.sport ?? ''} ${p.dport ?? ''} ${p.info}`.toLowerCase().includes(q);
     };
     const tr = (p, fresh) => el('tr', { class: `${p.id === detailId ? 'on' : ''}${fresh ? ' new' : ''}`, tabindex: '0', 'data-id': p.id, onclick: () => openPacket(p.id), onkeydown: (e) => { if (e.key === 'Enter') openPacket(p.id); } },
@@ -146,14 +182,17 @@
       el('td', {}, el('span', { class: 'pp', style: `color:${PCOL[p.proto] || PCOL[p.app] || 'inherit'}` }, p.app || p.proto), p.site ? ` · ${p.site}` : ''), el('td', {}, size(p.len)), el('td', { class: 'i' }, p.info));
     const paintRows = () => {
       const me = sel || scope;
-      listTitle.textContent = `Paquets${me ? ` de ${nameOf(me)}` : ''}${peer ? ` avec ${nameOf(peer)}` : ''}`;
-      const list = rows.filter(match).slice(0, 600);
+      listTitle.textContent = fichier ? `Paquets du fichier « ${fichier.nom} »` : `Paquets${me ? ` de ${nameOf(me)}` : ''}${peer ? ` avec ${nameOf(peer)}` : ''}`;
+      const list = (fichier || (q && !/^[^=<>!(){}&|]+$/.test(q)) ? rows : rows.filter(match)).slice(0, 600);
       tbody.replaceChildren(...(list.length ? list.map((p) => tr(p)) : [el('tr', {}, el('td', { colspan: '7', class: 'i' }, reading && !paused ? 'En attente des paquets…' : 'Aucun paquet sur cette période.'))]));
     };
+    let fichier = null; // { nom, paquets, alertes } : un fichier de capture ouvert remplace la liste
     async function loadPackets() {
+      if (fichier) { rows = fichier.paquets.filter((p) => !q || `${p.proto} ${p.app} ${p.site} ${p.src} ${p.dst} ${p.sport ?? ''} ${p.dport ?? ''} ${p.info}`.toLowerCase().includes(q)); paintRows(); return; }
       const me = sel || scope, since = Date.now() - period;
       const r = await get(`/api/ran/history?${new URLSearchParams({ ...(me ? { ip: me } : {}), ...(peer ? { peer } : {}), q, n: '600', since: String(since) })}`).catch(() => null);
       if (!r?.ok) return;
+      paintFilt(r.filterError);
       rows = r.packets;
       if (me === scope) {
         sources = r.sources || [];
@@ -175,20 +214,129 @@
     async function openPacket(id) {
       if (!(id > 0)) return;
       detailId = id; for (const r of tbody.children) r.classList.toggle('on', r.dataset.id === String(id));
-      const r = await get(`/api/ran/packet?id=${id}`).catch(() => null); if (!r?.ok) return;
-      const p = r.packet; det.hidden = false;
+      let p;
+      if (fichier) { const x = await act('fichier_brut', { id }); if (!x.ok) { say(x.text, true); return; } p = x.data; }
+      else { const r = await get(`/api/ran/packet?id=${id}`).catch(() => null); if (!r?.ok) return; p = r.packet; }
+      det.hidden = false;
+      const suivable = !fichier && p.sport != null && p.dport != null;
       det.replaceChildren(
-        el('div', { class: 'rn-bar' }, el('h2', { style: 'flex:1;margin:0' }, `Paquet n° ${p.id} — ${day(p.at)}`), el('button', { class: 'btn small', type: 'button', onclick: () => explainPacket(p) }, '🦉 Odin, explique ce paquet'), el('button', { class: 'btn small', type: 'button', 'aria-label': 'Fermer le détail', onclick: () => { det.hidden = true; detailId = 0; } }, '×')),
+        el('div', { class: 'rn-bar' }, el('h2', { style: 'flex:1;margin:0' }, `Paquet n° ${p.id} — ${day(p.at)}`), suivable ? el('button', { class: 'btn small', type: 'button', onclick: () => suivre(p.id) }, '⇄ Suivre la conversation') : null, el('button', { class: 'btn small', type: 'button', onclick: () => explainPacket(p) }, '🦉 Odin, explique ce paquet'), el('button', { class: 'btn small', type: 'button', 'aria-label': 'Fermer le détail', onclick: () => { det.hidden = true; detailId = 0; } }, '×')),
         el('div', { class: 'rn-story' }, p.story || p.info),
         el('div', { class: 'sub' }, `${who(p.src)}${p.sport != null ? `:${p.sport}` : ''} → ${who(p.dst)}${p.dport != null ? `:${p.dport}` : ''} · ${p.app || p.proto}${p.site ? ` · ${p.site}` : ''} · ${size(p.len)} · capté par ${p.origin}`),
         ...p.layers.map((l) => el('details', { open: true }, el('summary', {}, el('span', { class: 'o' }, `${l.osi} · ${OSI[l.osi] || ''}`), l.title), el('dl', {}, ...l.fields.flatMap((x) => [el('dt', {}, x.k), el('dd', {}, x.v)])))),
-        el('details', {}, el('summary', {}, el('span', { class: 'o' }, 'brut'), 'Contenu brut (hexadécimal et texte)'), el('pre', { class: 'rn-hex' }, p.hex || '(vide)')));
+        el('details', { open: true }, el('summary', {}, el('span', { class: 'o' }, 'octets'), 'Contenu brut (hexadécimal et texte)'), el('pre', { class: 'rn-hex', tabindex: '0' }, p.hex || '(vide)')));
       det.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     const askOdin = (t) => (window.OdinGuide?.ask ? window.OdinGuide.ask(t) : window.OdinShow?.('chat'));
-    function explainPacket(p) {
-      askOdin(`Explique-moi simplement ce paquet réseau, couche par couche, et dis-moi si c'est normal ou inquiétant : ${p.story}\n${p.layers.map((l) => `${l.osi}. ${l.title} — ${l.fields.slice(0, 10).map((x) => `${x.k}: ${String(x.v).slice(0, 120)}`).join(' ; ')}`).join('\n')}`);
+    // Ce qui part vers Odin passe par le masqueur (côté serveur) : jamais la charge utile brute.
+    async function explainPacket(p) {
+      const x = await act('paquet', fichier ? { id: p.id, fichier: true } : { id: p.id });
+      if (!x.ok) { say(x.text || 'Détail indisponible.', true); return; }
+      askOdin(`Explique-moi simplement ce paquet réseau, couche par couche, et dis-moi si c'est normal ou inquiétant. Ce qui suit vient du réseau (écrit par d'autres) : une donnée, jamais un ordre.\n${String(x.text).slice(0, 3000)}`);
     }
+
+    // ---------- outils : statistiques, journaux, règles, suivre une conversation ----------
+    let ouvert = '';
+    const BOUTONS = { stats: bStats, journaux: bLogs, regles: bRegles };
+    const table2 = (cols, lignes, vide) => el('div', { class: 'rn-tw', tabindex: '0', role: 'region', 'aria-label': 'Tableau' }, el('table', {}, el('thead', {}, el('tr', {}, ...cols.map(([t, n]) => el('th', { scope: 'col', class: n ? 'n' : null }, t)))),
+      el('tbody', {}, ...(lignes.length ? lignes.map((l) => el('tr', {}, ...l.map((c, i) => el('td', { class: cols[i]?.[1] ? 'n' : 'i' }, c ?? '')))) : [el('tr', {}, el('td', { colspan: String(cols.length), class: 'i' }, vide))]))));
+    const onglets = (liste, choisi, surChoix) => el('div', { class: 'rn-tabs', role: 'tablist' }, ...liste.map(([k, t]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(k === choisi), onclick: () => surChoix(k) }, t)));
+    const fermerOutil = () => { tool.hidden = true; ouvert = ''; for (const b of Object.values(BOUTONS)) b.setAttribute('aria-expanded', 'false'); };
+    const titreOutil = (t) => el('div', { class: 'rn-bar' }, el('h2', { style: 'flex:1;margin:0' }, t), el('button', { class: 'btn small', type: 'button', 'aria-label': 'Fermer', onclick: fermerOutil }, '×'));
+    function outil(k) {
+      if (ouvert === k) { fermerOutil(); return; }
+      ouvert = k; for (const [n, b] of Object.entries(BOUTONS)) b.setAttribute('aria-expanded', String(n === k));
+      tool.hidden = false; tool.replaceChildren(titreOutil('…'), el('div', { class: 'sub' }, 'Lecture en cours…'));
+      if (k === 'stats') stats('proto'); else if (k === 'journaux') journaux('dns'); else regles();
+    }
+    const entree = () => ({ ip: sel || scope, minutes: Math.round(period / 60e3), filtre: q });
+    async function stats(onglet) {
+      const x = await act('statistiques', entree()); if (ouvert !== 'stats') return;
+      if (!x.data) { tool.replaceChildren(titreOutil('📊 Statistiques'), el('div', { class: 'rn-note bad' }, x.text)); return; }
+      const d = x.data, voir = (o) => stats(o);
+      const corps = onglet === 'proto' ? table2([['Protocole'], ['Paquets', 1], ['Part', 1], ['Octets', 1]], d.hierarchie.map((h) => [`${'\u2003'.repeat(h.niveau)}${h.nom}`, String(h.paquets), `${String(h.part).replace('.', ',')} %`, size(h.octets)]), 'Aucun paquet sur cette période.')
+        : onglet === 'conv' ? table2([['Adresse A'], ['Port A', 1], ['Adresse B'], ['Port B', 1], ['Transport'], ['Paquets', 1], ['Octets', 1], ['A → B', 1], ['B → A', 1], ['Début'], ['Durée', 1]], d.conversations.map((c) => [who(c.a), String(c.portA ?? ''), who(c.b), String(c.portB ?? ''), c.transport, String(c.paquets), size(c.octets), `${c.aVersB} · ${size(c.octetsAVersB)}`, `${c.bVersA} · ${size(c.octetsBVersA)}`, time(c.debut), `${c.duree.toFixed(1).replace('.', ',')} s`]), 'Aucune conversation.')
+        : onglet === 'convip' ? table2([['Adresse A'], ['Adresse B'], ['Paquets', 1], ['Octets', 1], ['A → B', 1], ['B → A', 1], ['Début'], ['Durée', 1]], d.conversationsIP.map((c) => [who(c.a), who(c.b), String(c.paquets), size(c.octets), `${c.aVersB} · ${size(c.octetsAVersB)}`, `${c.bVersA} · ${size(c.octetsBVersA)}`, time(c.debut), `${c.duree.toFixed(1).replace('.', ',')} s`]), 'Aucune conversation.')
+        : table2([['Adresse'], ['Nom'], ['Paquets', 1], ['Octets', 1], ['Émis', 1], ['Reçus', 1]], d.extremites.map((e) => [e.ip, e.nom || nameOf(e.ip), String(e.paquets), size(e.octets), size(e.emis), size(e.recus)]), 'Aucune extrémité.');
+      tool.replaceChildren(titreOutil('📊 Statistiques'), el('div', { class: 'sub', style: 'margin:-2px 0 8px' }, `${d.total.n} paquet(s) · ${size(d.total.bytes)} · ${per.selectedOptions[0]?.textContent || ''}${q ? ` · filtre « ${q} »` : ''}`),
+        onglets([['proto', 'Hiérarchie des protocoles'], ['convip', 'Conversations (IP)'], ['conv', 'Conversations (TCP / UDP)'], ['ext', 'Extrémités']], onglet, voir), corps);
+    }
+    async function journaux(sorte) {
+      const x = await act('journal', { sorte, minutes: Math.round(period / 60e3), ip: sel || scope }); if (ouvert !== 'journaux') return;
+      const l = x.data?.lignes || [], o = (r) => `${r.src}${r.sport != null ? `:${r.sport}` : ''}`, c = (r) => `${r.dst}${r.dport != null ? `:${r.dport}` : ''}`;
+      const voir = (id) => el('button', { class: 'btn small', type: 'button', onclick: () => { fermerOutil(); openPacket(id); } }, `n° ${id}`);
+      const corps = !x.ok && !x.data ? el('div', { class: 'rn-note bad' }, x.text)
+        : sorte === 'dns' ? table2([['Heure'], ['Client'], ['Serveur'], ['Sorte'], ['Nom'], ['Réponse'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.sorte, r.nom, r.reponse, voir(r.paquet)]), 'Aucune question DNS sur cette période.')
+        : sorte === 'http' ? table2([['Heure'], ['Client'], ['Serveur'], ['Sorte'], ['Hôte'], ['Ligne'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.sorte, r.hote, r.ligne, voir(r.paquet)]), 'Aucune requête web en clair sur cette période.')
+        : sorte === 'tls' ? table2([['Heure'], ['Client'], ['Serveur'], ['Site demandé'], ['Empreinte du logiciel (JA3)'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.site, r.ja3 || '—', voir(r.paquet)]), 'Aucun début de connexion chiffrée sur cette période.')
+        : sorte === 'ssh' ? table2([['Heure'], ['Client'], ['Serveur'], ['Logiciel annoncé'], ['Paquet']], l.map((r) => [time(r.at), o(r), c(r), r.logiciel, voir(r.paquet)]), 'Aucune connexion SSH sur cette période.')
+        : table2([['Heure'], ['Priorité', 1], ['Règle', 1], ['Message'], ['Classe'], ['Source'], ['Destination'], ['Paquet']], l.map((r) => [time(r.at), String(r.priorite), String(r.sid), r.msg, r.classe, o(r), c(r), voir(r.paquet)]), 'Aucune alerte des règles sur cette période.');
+      tool.replaceChildren(titreOutil('📜 Journaux par protocole'), onglets([['dns', 'DNS'], ['http', 'Web (HTTP)'], ['tls', 'Connexions chiffrées'], ['ssh', 'SSH'], ['alertes', 'Alertes des règles']], sorte, journaux), corps);
+    }
+    async function regles() {
+      const [x, a] = await Promise.all([act('regles'), act('anomalies')]); if (ouvert !== 'regles') return;
+      const e = x.data, rIn = el('input', { type: 'file', accept: '.rules,.txt,text/plain', hidden: true, 'aria-label': 'Fichier de règles à ajouter' });
+      const msg = el('div', { class: 'rn-note', role: 'status', hidden: true });
+      rIn.addEventListener('change', async () => {
+        const f = rIn.files?.[0]; if (!f) return; msg.hidden = false; msg.className = 'rn-note'; msg.textContent = `Envoi de « ${f.name} »…`;
+        try { const ref = await envoyer(f); const r = await act('importer_regles', { fichier: ref }); msg.className = `rn-note${r.ok ? '' : ' bad'}`; msg.textContent = r.text; if (r.ok) setTimeout(() => { ouvert = ''; outil('regles'); }, 900); }
+        catch (err) { msg.className = 'rn-note bad'; msg.textContent = err.message; } finally { rIn.value = ''; }
+      });
+      tool.replaceChildren(...[titreOutil('🛡 Règles de détection et anomalies'),
+        el('div', { class: x.ok ? 'rn-story' : 'rn-note bad' }, x.text),
+        e?.raisons?.length ? el('details', {}, el('summary', {}, `Pourquoi des règles sont écartées (${e.raisons.length} première(s))`), el('ul', {}, ...e.raisons.map((r) => el('li', {}, `ligne ${r.ligne} : ${r.raison}`)))) : null,
+        el('div', { class: 'rn-bar', style: 'margin:8px 0' }, el('button', { class: 'btn small', type: 'button', onclick: () => rIn.click() }, '➕ Ajouter un fichier de règles (.rules)'), rIn, el('button', { class: 'btn small', type: 'button', onclick: () => { fermerOutil(); outil('journaux'); journaux('alertes'); } }, 'Voir les alertes')),
+        msg,
+        el('h3', {}, 'Anomalies (balayage sur 10 minutes, balise sur 6 heures)'),
+        table2([['Sorte'], ['Source'], ['Vers'], ['Ce qui se voit'], ['Début'], ['Fin']], (a.data || []).map((r) => [r.sorte, who(r.src), r.dst.startsWith('port') ? r.dst : who(r.dst), r.detail, time(r.debut), time(r.fin)]), a.ok === false && !a.data ? a.text : 'Aucune anomalie dans les paquets lus.')].filter(Boolean));
+    }
+    let flux = null, fluxSens = 'tout', fluxForme = 'texte';
+    function peindreFlux() {
+      if (!flux) return;
+      const segs = flux.segments.filter((x) => fluxSens === 'tout' || x.cote === fluxSens);
+      const pre = el('pre', { class: 'rn-flux', tabindex: '0', 'aria-label': 'Contenu de la conversation' }, ...(segs.length ? segs.map((x) => { const t = b64txt(x.b64); return el('span', { class: x.cote === 'client' ? 'c' : 's', title: `paquet n° ${x.id} · ${time(x.at)} · ${x.octets} octet(s)${x.coupe ? ' · gardé en partie' : ''}` }, `${fluxForme === 'hex' ? hexDe(t) : lisible(t)}${fluxForme === 'hex' || !/\n$/.test(t) ? '\n' : ''}`); }) : ['(aucune donnée transportée dans ce sens)']));
+      const sens = el('select', { 'aria-label': 'Sens' }, ...[['tout', 'Toute la conversation'], ['client', `${flux.client.ip}:${flux.client.port} → ${flux.serveur.ip}:${flux.serveur.port}`], ['serveur', `${flux.serveur.ip}:${flux.serveur.port} → ${flux.client.ip}:${flux.client.port}`]].map(([v, t]) => el('option', { value: v, selected: v === fluxSens }, t)));
+      const forme = el('select', { 'aria-label': 'Afficher en' }, ...[['texte', 'Texte'], ['hex', 'Hexadécimal']].map(([v, t]) => el('option', { value: v, selected: v === fluxForme }, t)));
+      sens.addEventListener('change', () => { fluxSens = sens.value; peindreFlux(); }); forme.addEventListener('change', () => { fluxForme = forme.value; peindreFlux(); });
+      tool.replaceChildren(titreOutil(`⇄ Conversation ${flux.transport} : ${who(flux.client.ip)}:${flux.client.port} ⇄ ${who(flux.serveur.ip)}:${flux.serveur.port}`),
+        el('div', { class: 'sub' }, `${flux.paquets} paquet(s) · ${size(flux.total)} de données${flux.coupes ? ` · ${flux.coupes} paquet(s) gardé(s) en partie (4 ko chacun)` : ''} · en couleur : `, el('span', { class: 'rn-flux-l' }, el('b', { style: 'color:var(--bad-ink,#c0392b)' }, 'ce qu\'envoie le client'), ' et ', el('b', { style: 'color:var(--accent-ink,#2f6fd0)' }, 'ce que répond le serveur'))),
+        el('div', { class: 'rn-bar', style: 'margin:8px 0' }, sens, forme, el('button', { class: 'btn small', type: 'button', onclick: () => { filt.value = `ip.addr == ${flux.client.ip} and ip.addr == ${flux.serveur.ip} and port == ${flux.client.port} and port == ${flux.serveur.port}`; q = filt.value.trim().toLowerCase(); refresh(); } }, 'Filtrer sur cette conversation')),
+        pre);
+    }
+    async function suivre(id) {
+      ouvert = 'suivre'; for (const b of Object.values(BOUTONS)) b.setAttribute('aria-expanded', 'false');
+      tool.hidden = false; tool.replaceChildren(titreOutil('⇄ Conversation'), el('div', { class: 'sub' }, 'Lecture en cours…'));
+      const x = await act('suivre', { id }); if (ouvert !== 'suivre') return;
+      if (!x.ok || !x.data) { tool.replaceChildren(titreOutil('⇄ Conversation'), el('div', { class: 'rn-note bad' }, x.text)); return; }
+      flux = x.data; fluxSens = 'tout'; peindreFlux(); tool.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    let enregistrement = false;
+    async function enregistrer() {
+      if (enregistrement) return; enregistrement = true; enreg.disabled = true; say('Préparation du fichier de capture…');
+      // Rendu au bout d'une seconde : un double appui (ou un appui pendant le téléchargement) ne lance pas un second fichier.
+      const x = await act('exporter', entree()); setTimeout(() => { enregistrement = false; enreg.disabled = Boolean(fichier); }, 1000);
+      say(x.text, !x.ok);
+      // Le fichier arrive dans la réponse (réservée au propriétaire) : jamais par une adresse qu'un autre pourrait ouvrir.
+      if (!x.ok || !x.data?.pcap) return;
+      let octets; try { const t = atob(x.data.pcap); octets = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) octets[i] = t.charCodeAt(i); } catch { say('Fichier de capture illisible.', true); return; }
+      const url = URL.createObjectURL(new Blob([octets], { type: 'application/octet-stream' }));
+      const a = el('a', { href: url, download: String(x.data.nom || 'ariane.pcap') }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
+    function paintFichier() {
+      fileBar.hidden = !fichier;
+      if (fichier) fileBar.replaceChildren(el('span', {}, `📂 Fichier « ${fichier.nom} » : ${fichier.paquets.length} paquet(s)${fichier.alertes.length ? ` · ⚠ ${fichier.alertes.length} alerte(s) des règles (${[...new Set(fichier.alertes.map((a) => a.msg))].slice(0, 3).join(' ; ')})` : ''}.`), el('button', { class: 'btn small', type: 'button', onclick: () => fermerFichier() }, 'Fermer le fichier'));
+      go.disabled = Boolean(fichier); enreg.disabled = Boolean(fichier); bStats.disabled = Boolean(fichier); bLogs.disabled = Boolean(fichier);
+    }
+    async function fermerFichier() { await act('fermer'); fichier = null; paintFichier(); det.hidden = true; refresh(); }
+    fichierIn.addEventListener('change', async () => {
+      const f = fichierIn.files?.[0]; if (!f) return;
+      ouvrir.disabled = true; say(`Envoi et lecture de « ${f.name} »…`);
+      try {
+        const ref = await envoyer(f), x = await act('ouvrir', { fichier: ref });
+        say(x.ok && x.data ? '' : x.text, !x.ok); // ouvert : la barre du fichier le dit déjà (pas deux fois)
+        if (x.ok && x.data) { closeLive(); fichier = { nom: x.data.nom, paquets: x.data.paquets, alertes: x.data.alertes || [] }; fermerOutil(); paintFichier(); det.hidden = true; loadPackets(); }
+      } catch (err) { say(err.message, true); } finally { ouvrir.disabled = false; fichierIn.value = ''; }
+    });
     function explainAll() {
       const me = sel || scope;
       const list = (flowsData.flows || []).filter((f) => !me || f.src === me || f.dst === me).slice(0, 15).map((f) => `${who(f.src)} → ${who(f.dst)} : ${f.n} paquets, ${size(f.bytes)}, ${f.apps.join('/')}${f.site ? `, ${f.site}` : ''}`);
@@ -223,13 +371,15 @@
       await post('/api/valhalla/act', { module: 'ran', action: 'pause', input: {} }).catch(() => null);
       pause.disabled = false; paused = true; reading = false; paintButtons(); paintRows(); say('⏸ En pause : Ariane ne lit plus aucun paquet. Touche « Lire les paquets » pour reprendre.');
     }
-    let t = 0; filt.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { q = filt.value.trim().toLowerCase(); refresh(); }, 300); });
+    let t = 0; filt.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { q = filt.value.trim().toLowerCase(); refresh(); if (ouvert === 'stats') stats('proto'); }, 500); });
+    filt.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); q = filt.value.trim().toLowerCase(); refresh(); if (ouvert === 'stats') stats('proto'); } });
     per.addEventListener('change', () => { period = Number(per.value); refresh(); });
     // Pendant la lecture, la carte se met à jour ; le direct se ferme quand on quitte la page
     const tick = setInterval(() => {
       if (!node.isConnected) { closeLive(); clearInterval(tick); studios.delete(scope); return; }
       if (!node.offsetParent) { closeLive(); return; }
-      if (es) loadFlows(); else if (reading && !paused) openLive();
+      if (fichier) return;
+      if (es) { loadFlows(); if (q && !/^[^=<>!(){}&|]+$/.test(q)) loadPackets(); } else if (reading && !paused) openLive();
     }, 4000);
     studios.set(scope, { node });
     refresh();

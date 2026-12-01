@@ -89,7 +89,9 @@ test('historique, noms appris, qui parle à qui, détail, ménage', () => {
   const h = history(home, PC);
   assert.equal(h.total, 6); assert.ok(h.sites.some((x) => x.site === 'www.youtube.com'));
   assert.equal(history(home, PC, { peer: YT }).total, 2);
-  assert.equal(history(home, undefined, { q: 'http' }).total >= 2, true);
+  // « http » est un nom de protocole du filtre : les paquets HTTP seuls ; « https », un mot seul : la recherche simple.
+  assert.equal(history(home, undefined, { q: 'http' }).total, 1);
+  assert.equal(history(home, undefined, { q: 'https' }).total >= 1, true);
   const f = flows(home, undefined);
   assert.ok(f.flows.some((x) => x.src === PC && x.dst === YT && x.n === 2));
   assert.equal(f.names[YT], 'www.youtube.com');
@@ -97,7 +99,10 @@ test('historique, noms appris, qui parle à qui, détail, ménage', () => {
   assert.equal(p.site, 'www.youtube.com'); assert.ok(p.layers.length >= 5); assert.match(p.hex, /^0000 /); assert.match(p.story, /chiffrée/);
   assert.match(summary(home, NETWORK, 60), /Qui parle à qui/);
   assert.match(summary(home, PC, 60), /www\.youtube\.com/);
-  assert.equal(prune(home, Date.now() + 8 * 864e5), 6);
+  // Une heure qui saute 8 jours en avant n'efface rien ; 8 jours qui passent normalement (un ménage par jour) : tout part.
+  const t0 = Date.now(); assert.equal(prune(home, t0), 0); assert.equal(prune(home, t0 + 8 * 864e5), 0);
+  let parti = 0; for (let j = 1; j <= 8; j++) parti += prune(home, t0 + 8 * 864e5 + j * 864e5);
+  assert.equal(parti, 6);
   save(home, list); assert.equal(clear(home, PC), 6);
 });
 

@@ -1,9 +1,11 @@
-// Ariane : le décodeur de paquets, couche par couche (modèle OSI), comme Wireshark.
+// Ariane : le décodeur de paquets, couche par couche (modèle OSI).
 // Entrée : le flux « pcap » que tcpdump écrit (-w -). Sortie : pour chaque paquet, ses couches (liaison, réseau,
 // transport, session/présentation, application) avec tous leurs champs, l'appli reconnue, le site (nom DNS,
 // nom TLS « SNI », hôte HTTP), un résumé, une explication en français et le contenu brut (hexadécimal).
 // Le contenu d'une connexion chiffrée (HTTPS, SSH, QUIC…) ne se lit pas : seuls ses en-têtes et le nom du site
-// demandé (quand il est en clair) le sont, comme dans Wireshark sans les clés.
+// demandé (quand il est en clair) le sont, comme dans tout analyseur sans les clés.
+
+import { createHash } from 'node:crypto';
 
 export interface Field { k: string; v: string }
 export interface Layer { osi: number; name: string; title: string; fields: Field[] }
@@ -25,7 +27,19 @@ export interface Decoded {
   raw: Uint8Array;
   /** ce qui se passe, en clair */
   story?: string;
+  /** type de lien du flux de capture (1 Ethernet, 113 et 276 capture Linux, 101 IP brut…) : pour réécrire un fichier de capture */
+  link?: number;
+  /** transport : TCP, UDP, ou rien */
+  l4?: 'TCP' | 'UDP' | '';
+  /** drapeaux TCP (octet brut) et numéro de séquence */
+  flags?: number; seq?: number;
+  /** où commencent les données transportées dans la trame, et leur taille (pour suivre une conversation) */
+  plAt?: number; plLen?: number;
+  /** empreinte JA3 du logiciel qui ouvre une connexion chiffrée (somme MD5, 32 caractères) */
+  ja3?: string;
 }
+/** Valeurs « GREASE » (0x0a0a, 0x1a1a…) ajoutées au hasard par les navigateurs : écartées de l'empreinte JA3. */
+const grease = (v: number) => (v & 0x0f0f) === 0x0a0a && (v >> 8) === (v & 0xff);
 
 const PORTS: Record<number, string> = { 20: 'FTP-données', 21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 53: 'DNS', 67: 'DHCP', 68: 'DHCP', 69: 'TFTP', 80: 'HTTP', 88: 'Kerberos', 110: 'POP3', 123: 'NTP', 137: 'NetBIOS', 138: 'NetBIOS', 139: 'SMB', 143: 'IMAP', 161: 'SNMP', 162: 'SNMP', 389: 'LDAP', 443: 'HTTPS', 445: 'SMB', 465: 'SMTPS', 500: 'IPsec', 514: 'Syslog', 548: 'AFP', 554: 'RTSP', 587: 'SMTP', 631: 'Imprimante (IPP)', 636: 'LDAPS', 853: 'DNS chiffré', 873: 'rsync', 993: 'IMAPS', 995: 'POP3S', 1194: 'OpenVPN', 1433: 'SQL Server', 1883: 'MQTT', 1900: 'SSDP (UPnP)', 2049: 'NFS', 3000: 'HTTP', 3306: 'MySQL', 3389: 'Bureau à distance', 3478: 'STUN', 5000: 'HTTP', 5060: 'SIP', 5222: 'XMPP', 5353: 'mDNS', 5355: 'LLMNR', 5432: 'PostgreSQL', 5900: 'VNC', 6379: 'Redis', 6881: 'BitTorrent', 8888: 'Odin', 8000: 'HTTP', 8006: 'Proxmox', 8080: 'HTTP', 8096: 'Jellyfin / Venus', 8123: 'Home Assistant', 8443: 'HTTPS', 8883: 'MQTT chiffré', 9000: 'HTTP', 9090: 'HTTP', 9100: 'Imprimante', 10000: 'Webmin', 27017: 'MongoDB', 32400: 'Plex', 51820: 'WireGuard' };
 export const portName = (p?: number) => (p != null ? PORTS[p] : undefined);
@@ -115,20 +129,29 @@ function tls(b: Uint8Array, d: Decoded): Layer | undefined {
     d.info = `TLS ${TLSHS[hs]?.split(' ')[0] ?? 'poignée de main'}`;
     if (hs === 1 || hs === 2) {
       let p = 9; const v2 = u16(b, p); p += 2 + 32; fields.push(f('Version proposée', TLSVER[v2] ?? v2));
+      const ciphers: number[] = [], exts: number[] = [], groups: number[] = [], formats: number[] = [];
       const sid = b[p]; p += 1 + sid;
-      if (hs === 1) { const cs = u16(b, p); fields.push(f('Suites de chiffrement proposées', cs / 2)); p += 2 + cs; const cm = b[p]; p += 1 + cm; }
+      if (hs === 1) { const cs = u16(b, p); fields.push(f('Suites de chiffrement proposées', cs / 2)); for (let q = p + 2; q + 1 < Math.min(b.length, p + 2 + cs) && ciphers.length < 512; q += 2) ciphers.push(u16(b, q)); p += 2 + cs; const cm = b[p]; p += 1 + cm; }
       else { fields.push(f('Suite de chiffrement choisie', `0x${u16(b, p).toString(16)}`)); p += 3; }
       if (p + 2 <= b.length) {
         const end = Math.min(b.length, p + 2 + u16(b, p)); p += 2;
         while (p + 4 <= end) {
           const t = u16(b, p), l = u16(b, p + 2), x = p + 4;
+          if (exts.length < 256) exts.push(t);
+          if (t === 10 && x + 2 <= b.length) for (let q = x + 2; q + 1 < Math.min(b.length, x + 2 + u16(b, x)) && groups.length < 256; q += 2) groups.push(u16(b, q));
+          if (t === 11 && x + 1 <= b.length) for (let q = x + 1; q < Math.min(b.length, x + 1 + b[x]) && formats.length < 64; q++) formats.push(b[q]);
           if (t === 0 && hs === 1 && x + 5 <= b.length) { const n = ascii(b.subarray(x + 5, x + 5 + u16(b, x + 3))); d.site = n; if (!isPrivate(d.dst)) d.names.push([d.dst, n]); fields.push(f('Site demandé (SNI)', n)); }
           if (t === 16 && x + 2 <= b.length) { const alpn: string[] = []; let q = x + 2; while (q < x + l && q < b.length) { const n = b[q]; alpn.push(ascii(b.subarray(q + 1, q + 1 + n))); q += 1 + n; } fields.push(f('Protocoles proposés (ALPN)', alpn.join(', '))); }
           if (t === 43 && hs === 2 && x + 2 <= b.length) fields.push(f('Version choisie', TLSVER[u16(b, x)] ?? u16(b, x)));
           p = x + l;
         }
       }
-      if (hs === 1) d.info = `Début de connexion chiffrée${d.site ? ` vers ${d.site}` : ''}`;
+      if (hs === 1) {
+        d.info = `Début de connexion chiffrée${d.site ? ` vers ${d.site}` : ''}`;
+        const net = (a: number[]) => a.filter((v) => !grease(v)).join('-');
+        d.ja3 = createHash('md5').update(`${v2},${net(ciphers)},${net(exts)},${net(groups)},${formats.join('-')}`).digest('hex');
+        fields.push(f('Empreinte du logiciel (JA3)', d.ja3));
+      }
       title = `TLS : ${TLSHS[hs]}`;
     }
   }
@@ -180,13 +203,15 @@ function transport(b: Uint8Array, o: number, end: number, proto: number, d: Deco
   if (proto === 6 && o + 20 <= end) {
     const off = (b[o + 12] >> 4) * 4, flags = b[o + 13], fl = TCPFLAGS.filter((_, i) => flags & (1 << i));
     d.sport = u16(b, o); d.dport = u16(b, o + 2);
-    const pl = b.subarray(o + off, end);
+    const pl = b.subarray(Math.min(end, o + off), end);
+    d.l4 = 'TCP'; d.flags = flags; d.seq = u32(b, o + 4); d.plAt = Math.min(end, o + off); d.plLen = pl.length;
     d.layers.push({ osi: 4, name: 'TCP', title: `TCP (transport fiable) : port ${d.sport} → ${d.dport}${fl.length ? ` [${fl.join(', ')}]` : ''}`, fields: [f('Port source', `${d.sport}${portName(d.sport) ? ` (${portName(d.sport)})` : ''}`), f('Port destination', `${d.dport}${portName(d.dport) ? ` (${portName(d.dport)})` : ''}`), f('Numéro de séquence', u32(b, o + 4)), f('Accusé de réception', u32(b, o + 8)), f('Drapeaux', fl.join(', ') || 'aucun'), f('Fenêtre', u16(b, o + 14)), f('Taille de l\'en-tête', `${off} octets`), f('Données transportées', size(pl.length))] });
     d.proto = 'TCP'; d.app = portName(d.dport) ?? portName(d.sport) ?? '';
     d.info = flags & 2 ? (flags & 16 ? 'Ouverture de connexion acceptée' : `Ouverture de connexion${d.app ? ` (${d.app})` : ''}`) : flags & 4 ? 'Connexion refusée / coupée' : flags & 1 ? 'Fin de connexion' : pl.length ? `${d.app || 'TCP'} : ${size(pl.length)} de données` : 'Accusé de réception';
     d.layers.push(...application(pl, d, true));
   } else if (proto === 17 && o + 8 <= end) {
     d.sport = u16(b, o); d.dport = u16(b, o + 2); const pl = b.subarray(o + 8, end);
+    d.l4 = 'UDP'; d.plAt = o + 8; d.plLen = pl.length;
     d.layers.push({ osi: 4, name: 'UDP', title: `UDP (transport rapide, sans garantie) : port ${d.sport} → ${d.dport}`, fields: [f('Port source', `${d.sport}${portName(d.sport) ? ` (${portName(d.sport)})` : ''}`), f('Port destination', `${d.dport}${portName(d.dport) ? ` (${portName(d.dport)})` : ''}`), f('Longueur', size(u16(b, o + 4)))] });
     d.proto = 'UDP'; d.app = portName(d.dport) ?? portName(d.sport) ?? ''; d.info = `${d.app || 'UDP'} : ${size(pl.length)}`;
     d.layers.push(...application(pl, d, false));
@@ -217,7 +242,7 @@ function network(b: Uint8Array, o: number, type: number, d: Decoded): void {
 
 /** Décode une trame selon le type de lien du flux pcap (1 Ethernet, 113 Linux SLL, 276 Linux SLL2, 0/12/101 IP brut). */
 export function decode(frame: Uint8Array, link: number, at: number, len: number, iface = ''): Decoded {
-  const d: Decoded = { at, len, caplen: frame.length, src: '', dst: '', proto: '?', app: '', site: '', info: '', way: '', layers: [], names: [], raw: frame };
+  const d: Decoded = { at, len, caplen: frame.length, src: '', dst: '', proto: '?', app: '', site: '', info: '', way: '', layers: [], names: [], raw: frame, link };
   d.layers.push({ osi: 1, name: 'Trame', title: `Trame : ${size(len)} sur le fil${frame.length < len ? ` (${size(frame.length)} capturés)` : ''}`, fields: [f('Heure', new Date(at).toISOString()), f('Taille sur le fil', size(len)), f('Taille capturée', size(frame.length)), ...(iface ? [f('Point de capture', iface)] : [])] });
   let type = 0, o = 0;
   if (link === 1 && frame.length >= 14) {
@@ -291,7 +316,7 @@ export class PcapReader {
   }
 }
 
-/** Contenu brut en hexadécimal et en texte, comme le panneau du bas de Wireshark. */
+/** Contenu brut en hexadécimal et en texte (le panneau des octets). */
 export function hexdump(b: Uint8Array, max = 4096): string {
   const lines: string[] = [];
   for (let i = 0; i < Math.min(b.length, max); i += 16) {
