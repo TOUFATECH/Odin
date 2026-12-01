@@ -4,10 +4,15 @@
 import { readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { cpus, loadavg, totalmem, freemem, uptime } from 'node:os';
 import type { Kpi, Module, ModCtx } from '../types.ts';
-import { cpuPct, DEFAULT_LIMITS, health, PAGE, processusDecrit, level, parseMem, parseNvidia, parsePs, parsePsLarge, parseSmart, parseStat, parseWho, PS_LARGE, toSeries, trierProcs, TRIS, type Health, type Limits, type Lvl, type Tri } from '../eir/collect.ts';
+import { cpuPct, DEFAULT_LIMITS, health, PAGE, processusDecrit, level, parseMem, parseNvidia, parsePs, parsePsLarge, parseSmart, parseStat, parseWho, PS_LARGE, systemeLu, toSeries, trierProcs, TRIS, VEILLE, type Health, type Limits, type Lvl, type Tri } from '../eir/collect.ts';
+import { LECTEUR_WINDOWS } from '../eir/windows.ts';
+import { frais, PERIODE_SUIVI, postesSuivis, SUIVI, MAX_SUIVIS, type EtatPoste, type Releve } from '../eir/suivi.ts';
 import { choixDePoste, PARAM_POSTE, posteDe, type Poste } from '../postes.ts';
+import { findMachine, listMachines, type Machine } from '../../machines/access.ts';
 import { metrics } from '../metrics.ts';
 import { Redactor } from '../../heimdall/redact.ts';
+import { refusAppli } from '../sso/acces.ts';
+import { activeDans, lireActivation } from '../activation.ts';
 
 // Une ligne de commande peut porter un mot de passe ou un jeton (« --password=… », une adresse avec identifiants) : masqués
 // par les formes du masqueur d'Odin avant de quitter l'appli (page, réponse, Odin).
@@ -109,10 +114,33 @@ async function slow(ctx: ModCtx): Promise<void> {
   extra = { at: extra.at, smart, gpu: gpu.code === 0 ? parseNvidia(gpu.out) : [], who: who.code === 0 ? parseWho(who.out) : [] };
 }
 // La veille garde ses relevés (fenêtre d'une minute) ; ce qui est lu pour la page ou une réponse a les siens (PAGE).
+// Sous Windows, les disques, le réseau et les processus viennent des outils de Windows (une lecture à la fois, gardée
+// 4 secondes, 12 secondes au plus) : la page qui se relit toutes les 5 secondes n'en lance jamais deux à la fois.
 let lastPage: Health | undefined;
-function current(age = 20_000): Health { const t = Date.now(); return last && t - last.at < age ? last : lastPage && t - lastPage.at < age ? lastPage : (lastPage = health(t, undefined, PAGE)); }
+const lectureWindows = (ctx: ModCtx) => (systemeLu() === 'win32' ? LECTEUR_WINDOWS.lire(ctx.run) : Promise.resolve(undefined));
+async function current(ctx: ModCtx, age = 20_000): Promise<Health> {
+  const t = Date.now(); if (last && t >= last.at && t - last.at < age) return last; if (lastPage && t >= lastPage.at && t - lastPage.at < age) return lastPage;
+  const w = await lectureWindows(ctx);
+  return (lastPage = health(Date.now(), undefined, PAGE, w));
+}
 /** Ce qui n'est pas lu sur ce système, en une phrase (« sous Windows » ou « sur ce système »). */
 const surCeSysteme = (h: Health) => (h.systeme === 'win32' ? 'sous Windows' : 'sur ce système');
+const enListe = (l: string[]) => l.join(', ').replace(/, ([^,]*)$/, ' et $1');
+/** Ce qui n'a pas été lu cette fois (hors de Linux), en mots. */
+const pasLus = (h: Health): string[] => [...(h.lu.fs ? [] : ['les disques']), ...(h.lu.net ? [] : ['le réseau']), 'les capteurs', ...(h.lu.load ? [] : ['la charge']), ...(h.lu.procs ? [] : ['les processus'])];
+/** La phrase « ce qu'Odin lit sur ce système » (hors de Linux). */
+const phraseNonLus = (h: Health) => `Odin lit ${enListe(['le processeur', 'la mémoire', ...(h.lu.fs ? ['les disques'] : []), ...(h.lu.net ? ['le réseau'] : []), ...(h.lu.procs ? ['les processus'] : [])])} de cette machine. ${enListe(pasLus(h)).replace(/^./, (c) => c.toUpperCase())} ne sont pas encore lus ${surCeSysteme(h)} : rien n'est montré à leur place.${h.lu.fs && !h.lu.net ? ' Le débit du réseau et des disques se mesure entre deux lectures.' : ''}`;
+/** Les processus de la machine d'Odin sous Windows (lus par les outils de Windows), lignes de commande masquées. */
+const procsWindows = (h: Health) => (h.procsWin ?? []).map(sansSecret);
+/** Les processus du cœur de Windows : arrêtés, la machine plante ou se ferme. « Arrêter » les refuse. */
+const COEUR_WINDOWS = new Set(['system', 'registry', 'smss.exe', 'csrss.exe', 'wininit.exe', 'winlogon.exe', 'services.exe', 'lsass.exe', 'lsaiso.exe', 'svchost.exe', 'dwm.exe', 'fontdrvhost.exe', 'memory compression', 'secure system']);
+/** Le relevé rendu tel quel (action « etat ») : sans les processus de Windows, dont les lignes de commande ne sont pas encore masquées. */
+const sansLignes = (h: Health): Omit<Health, 'procsWin'> => { const { procsWin: _p, ...reste } = h; return reste; };
+/** Sous Windows : ce qu'est un processus, d'après la dernière lecture d'Odin lui-même (jamais d'après la page). */
+const decritWindows = (pid: number) => { const p = systemeLu() === 'win32' ? LECTEUR_WINDOWS.dernier?.procs.find((x) => x.pid === pid) : undefined; return p ? { cmd: p.cmd || p.nom, user: '' } : undefined; };
+/** Les applis qui ont les écrans d'administration (services, journaux, comptes, terminal) : un lien depuis Hygie. */
+// Seulement les applis présentes, actives, et auxquelles la personne qui regarde a droit (un membre sans le droit n'a pas de lien).
+const liensAdmin = (ctx: ModCtx) => { const act = lireActivation(ctx.home); return ['hermod', 'mimisbrunnr'].map((id) => ctx.modules().find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => Boolean(m) && activeDans(act, m!.id) && !refusAppli(m!.id)).map((m) => ({ id: m.id, nom: m.name })); };
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
 
 /**
@@ -120,16 +148,17 @@ const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 :
  * niveau ; ce qui n'est pas lu est `null` (la page le dit), jamais un zéro. Les processus triés comme demandé.
  */
 async function tableau(ctx: ModCtx, tri: Tri): Promise<Record<string, unknown>> {
-  const h = current(3_000), lv = (v: number, k: string) => level(v, limits(ctx, k)), lu = h.lu, mp = pct(h.mem.used, h.mem.total);
+  const h = await current(ctx, 3_000), lv = (v: number, k: string) => level(v, limits(ctx, k)), lu = h.lu, mp = pct(h.mem.used, h.mem.total);
   let liste: ReturnType<typeof parsePsLarge> | null = null, triPris: Exclude<Tri, 'auto'> = 'processeur';
-  if (lu.procs) {
+  if (lu.procs && h.procsWin) { const t = trierProcs(procsWindows(h), tri, lu.cpu ? h.cpu.total : undefined, lu.mem ? mp : undefined); triPris = t.tri; liste = t.procs.slice(0, 60); }
+  else if (lu.procs) {
     const r = await ctx.run('ps', ['-eo', PS_LARGE], { timeoutMs: 15_000 }).catch(() => ({ code: 1, out: '', err: '' }));
     const l = r.code === 0 ? parsePsLarge(r.out) : [];
     if (l.length) { const t = trierProcs(l, tri, lu.cpu ? h.cpu.total : undefined, lu.mem ? mp : undefined); triPris = t.tri; liste = t.procs.slice(0, 60).map(sansSecret); }
   }
   const seuils = Object.fromEntries(Object.keys(DEFAULT_LIMITS).map((k) => [k, limits(ctx, k)]));
   return {
-    at: h.at, systeme: h.systeme, nonLu: surCeSysteme(h), host: h.host, os: h.os, uptime: h.uptime, cores: h.cores, lu,
+    at: h.at, systeme: h.systeme, nonLu: surCeSysteme(h), ...(h.systeme !== 'linux' ? { phraseNonLus: phraseNonLus(h) } : {}), host: h.host, os: h.os, uptime: h.uptime, cores: h.cores, lu,
     cpu: lu.cpu ? { total: h.cpu.total, niveau: lv(h.cpu.total, 'cpu'), parCoeur: h.cpu.perCore.map((v) => ({ v, niveau: lv(v, 'cpu') })), ...(lu.detailCpu ? { user: h.cpu.user, system: h.cpu.system, iowait: h.cpu.iowait, steal: h.cpu.steal, niveauAttente: lv(h.cpu.iowait, 'iowait') } : {}) } : null,
     mem: lu.mem ? { total: h.mem.total, used: h.mem.used, free: h.mem.available, pct: mp, niveau: lv(Math.round(mp), 'mem'), ...(h.systeme === 'linux' ? { buffers: h.mem.buffers, cached: h.mem.cached } : {}) } : null,
     swap: lu.swap ? { total: h.mem.swapTotal, used: h.mem.swapUsed, free: h.mem.swapTotal - h.mem.swapUsed, pct: pct(h.mem.swapUsed, h.mem.swapTotal), niveau: lv(pct(h.mem.swapUsed, h.mem.swapTotal), 'swap') } : null,
@@ -141,8 +170,96 @@ async function tableau(ctx: ModCtx, tri: Tri): Promise<Record<string, unknown>> 
     batteries: h.batteries, raid: h.raid,
     smart: extra.smart, gpu: extra.gpu.map((g) => ({ ...g, niveau: lv(g.util, 'gpu') })), who: extra.who,
     taches: lu.procs ? h.procs : null, tcp: lu.tcp ? h.tcp : null,
-    processus: { tri: triPris, demande: tri, liste },
-    seuils, tiresias: tiresias(ctx) ?? null,
+    // « Arrêter » : sous Linux (signal TERM) et sous Windows (Windows demande au programme de se fermer, sans le forcer).
+    processus: { tri: triPris, demande: tri, liste, arret: h.systeme === 'linux' || h.systeme === 'win32' },
+    seuils, tiresias: tiresias(ctx) ?? null, liens: liensAdmin(ctx), suivi: suiviPourPage(ctx),
+  };
+}
+
+// ---------------- Les postes suivis en continu (toutes les 5 minutes, par SSH) ----------------
+/** Le nom d'un poste à montrer : son nom dans le coffre, jamais son adresse (un poste nommé par son adresse devient « Poste n° … »). */
+function nomPublic(home: string, m: Machine | undefined, id: string): string {
+  if (!m) return 'Poste retiré du coffre';
+  if (m.label.trim().toLowerCase() !== m.host.trim().toLowerCase()) return m.label;
+  const k = listMachines(home).findIndex((x) => x.id === m.id);
+  return `Poste n° ${k >= 0 ? k + 1 : id.slice(-4)}`;
+}
+/** Pour un essai : lire les postes autrement que par le vrai SSH (tout le reste du chemin est le vrai). */
+let posteDuSuivi: (ctx: ModCtx, id: string) => Poste = posteDe;
+export function posteSuiviPour(f?: (ctx: ModCtx, id: string) => Poste): void { posteDuSuivi = f ?? posteDe; }
+/** Ce que le poste écrit pour le suivi : la sonde, puis ses 30 processus les plus gourmands (si « ps » sait les trier). */
+const sondeSuivi = () => `${SONDE_POSTE}; echo ---PS; ps -eo pid,user,pcpu,pmem,rss,stat,time,args --sort -pcpu 2>/dev/null | head -n 31`;
+/** Un poste suivi, lu une fois. */
+async function lirePosteSuivi(ctx: ModCtx, id: string): Promise<{ nom: string; releve: Releve }> {
+  const m = findMachine(ctx.home, id);
+  if (!m || m.id !== id) throw new Error('poste inconnu');
+  const p = posteDuSuivi(ctx, id), r = await p.run('sh', ['-c', sondeSuivi()], { timeoutMs: 30_000 });
+  if (!/---SYS/.test(r.out)) throw new Error(r.code === 0 ? 'réponse vide' : 'pas de réponse');
+  const k = r.out.search(/^---PS\s*$/m), e = lireSonde('', k >= 0 ? r.out.slice(0, k) : r.out), procs = k >= 0 ? parsePs(r.out.slice(k).split('\n').slice(1).join('\n')).slice(0, 30).map(sansSecret) : [];
+  return { nom: nomPublic(ctx.home, m, id), releve: { systeme: e.systeme, noyau: e.noyau, allumeDepuis: e.allumeDepuis, coeurs: e.coeurs, ...(e.cpu !== undefined ? { cpu: e.cpu, attente: e.attente } : {}), charge: e.charge, ...(e.mem ? { mem: e.mem } : {}), disques: e.disques.slice(0, MAX_DISQUES_POSTE).map((d) => ({ ...d, mount: d.mount.slice(0, 120) })), ...(procs.length ? { procs } : {}) } };
+}
+/** Un poste qui monte des centaines de dossiers (partages réseau…) ne crée pas des centaines de séries et d'alertes à chaque passage. */
+const MAX_DISQUES_POSTE = 24;
+const cleSerie = (x: string) => x.replace(/[^\w.-]/g, '_').replace(/^_+/, '') || 'racine';
+const prefixePoste = (id: string) => `eir.poste.${cleSerie(id)}.`;
+/** Après la lecture d'un poste : ses mesures rangées (courbes), ses alertes (disque plein, mémoire saturée, poste muet). */
+function apresPoste(ctx: ModCtx, e: EtatPoste, avant: EtatPoste['etat']): void {
+  // Jamais lu (le nom vient de la lecture) : le nom du coffre, sans adresse.
+  if (e.nom === e.id) { const m = findMachine(ctx.home, e.id); e.nom = nomPublic(ctx.home, m && m.id === e.id ? m : undefined, e.id); }
+  if (e.etat === 'injoignable') {
+    // Un poste retiré du coffre n'est plus lu (rien n'est tenté) : pas d'alerte « ne répond plus » pour lui.
+    if (avant !== 'injoignable' && findMachine(ctx.home, e.id)?.id === e.id) ctx.alert({ level: 'moyenne', title: `${e.nom} ne répond plus`, detail: `Hygie suit ce poste toutes les 5 minutes par SSH : ${e.raison ?? 'pas de réponse'}.`, key: `poste:${e.id}:muet`, steps: ['Vérifie qu\'il est allumé et sur le même réseau.', 'Hygie le relit tout seul au prochain passage.'] });
+    return;
+  }
+  const r = e.releve; if (!r) return;
+  const pre = prefixePoste(e.id), mp = r.mem && r.mem.total > 0 ? Math.round((r.mem.utilisee / r.mem.total) * 1000) / 10 : undefined;
+  const s: Record<string, number> = { ...(r.cpu !== undefined ? { [`${pre}cpu`]: r.cpu } : {}), ...(r.attente !== undefined ? { [`${pre}cpu.iowait`]: r.attente } : {}), ...(mp !== undefined ? { [`${pre}mem`]: mp } : {}), ...(r.charge.length >= 3 ? { [`${pre}load1`]: r.charge[0], [`${pre}load5`]: r.charge[1], [`${pre}load15`]: r.charge[2] } : {}) };
+  for (const d of r.disques) s[`${pre}fs.${d.mount === '/' ? 'racine' : cleSerie(d.mount.slice(1).replace(/\//g, '.'))}`] = d.pct;
+  metrics()?.put(s);
+  const fsL = limits(ctx, 'fs'), memL = limits(ctx, 'mem');
+  for (const d of r.disques) if (d.pct >= fsL.grave) ctx.alert({ level: d.pct >= 97 ? 'critique' : 'haute', title: `${e.nom} : disque ${d.mount} plein à ${Math.round(d.pct)} %`, detail: `Reste ${human(d.libre)}.`, key: `poste:${e.id}:disk:${d.mount}`, lien: 'eir-alerte-saturation', steps: ['Regarde ce qui prend de la place sur ce poste (gros fichiers, journaux, sauvegardes).', 'Vide les corbeilles et les vieux journaux.', 'Ou ajoute un disque.'] });
+  if (mp !== undefined && mp >= Math.max(95, memL.grave)) ctx.alert({ level: 'haute', title: `${e.nom} : mémoire saturée (${Math.round(mp)} %)`, key: `poste:${e.id}:mem`, lien: 'eir-alerte-saturation', steps: ['Regarde les processus de ce poste qui consomment le plus de mémoire (choisis-le dans « Sur quel poste ? »).', 'Redémarre le programme fautif.'] });
+}
+/** Lance un passage du suivi s'il est dû, sans l'attendre (la veille de la machine d'Odin n'attend jamais un poste). */
+export function suivreLesPostes(ctx: ModCtx): Promise<void> {
+  if (!postesSuivis(ctx.settings).length && !SUIVI.etats.size) return Promise.resolve();
+  return SUIVI.passage(ctx, () => Date.now(), (id) => lirePosteSuivi(ctx, id), (e, avant) => apresPoste(ctx, e, avant)).catch(() => {});
+}
+/** L'état d'un poste suivi pour la page : « ok » (mesures fraîches), « ancien », « injoignable » ou « attente ». */
+function etatPage(ctx: ModCtx, id: string, t: number) {
+  const e = SUIVI.etats.get(id), m = findMachine(ctx.home, id), f = frais(e, t);
+  return { e, f, r: f ? e!.releve : undefined, nom: e?.nom && e.nom !== id ? e.nom : nomPublic(ctx.home, m && m.id === id ? m : undefined, id), etat: f ? 'ok' : e?.etat === 'injoignable' ? 'injoignable' : e?.etat === 'ok' ? 'ancien' : 'attente' };
+}
+const memPct = (r: Releve | undefined) => (r?.mem && r.mem.total > 0 ? Math.round((r.mem.utilisee / r.mem.total) * 1000) / 10 : undefined);
+/** Le bloc « Postes suivis » de la page : chaque poste suivi, son état, et les postes qu'on peut suivre (noms seulement). */
+function suiviPourPage(ctx: ModCtx): Record<string, unknown> {
+  const ids = postesSuivis(ctx.settings), t = Date.now(), lv = (v: number, k: string) => level(v, limits(ctx, k));
+  const postes = ids.map((id) => {
+    const { e, r, nom, etat } = etatPage(ctx, id, t), mp = memPct(r), plein = r?.disques.length ? r.disques.reduce((a, d) => (d.pct > a.pct ? d : a)) : undefined;
+    return { id, nom, etat, ...(e?.mesureA !== undefined ? { mesureA: e.mesureA } : {}), ...(e?.etat === 'injoignable' ? { injoignableDepuis: e.injoignableDepuis, raison: e.raison } : {}),
+      ...(r ? { cpu: r.cpu !== undefined ? { v: r.cpu, niveau: lv(r.cpu, 'cpu') } : null, mem: mp !== undefined ? { v: mp, niveau: lv(mp, 'mem') } : null, disque: plein ? { mount: plein.mount, v: plein.pct, niveau: lv(plein.pct, 'fs') } : null, charge: r.charge.length ? r.charge[0] : null } : {}) };
+  });
+  const proposables = listMachines(ctx.home).filter((m) => m.via !== 'smb' && !ids.includes(m.id)).map((m) => ({ id: m.id, nom: nomPublic(ctx.home, m, m.id) }));
+  return { postes, proposables, periodeMin: PERIODE_SUIVI / 60_000, max: MAX_SUIVIS };
+}
+/** Le tableau d'un poste suivi : ses dernières mesures, seulement si elles sont fraîches ; sinon son état (« pas joignable depuis … »). */
+function tableauPoste(ctx: ModCtx, id: string, tri: Tri): Record<string, unknown> | undefined {
+  if (!postesSuivis(ctx.settings).includes(id)) return undefined;
+  const t = Date.now(), { e, f, r, nom, etat } = etatPage(ctx, id, t), lv = (v: number, k: string) => level(v, limits(ctx, k)), mp = memPct(r);
+  const procs = r?.procs ? trierProcs(r.procs, tri, r.cpu, mp) : undefined;
+  const seuils = Object.fromEntries(Object.keys(DEFAULT_LIMITS).map((k) => [k, limits(ctx, k)]));
+  return {
+    poste: { id, nom, etat, frais: f, periodeMin: PERIODE_SUIVI / 60_000, ...(e?.mesureA !== undefined ? { mesureA: e.mesureA } : {}), ...(e?.etat === 'injoignable' ? { injoignableDepuis: e.injoignableDepuis, raison: e.raison } : {}) },
+    at: f ? e!.mesureA : t, systeme: 'distant', nonLu: 'sur ce poste', host: nom, os: r ? `${r.systeme}${r.noyau ? ` ${r.noyau}` : ''}` : '', uptime: r?.allumeDepuis ?? 0, cores: r?.coeurs ?? 0,
+    lu: { cpu: r?.cpu !== undefined, detailCpu: false, mem: mp !== undefined, swap: false, load: Boolean(r && r.charge.length >= 3), net: false, io: false, fs: Boolean(r?.disques.length), capteurs: false, procs: Boolean(procs), tcp: false },
+    cpu: r?.cpu !== undefined ? { total: r.cpu, niveau: lv(r.cpu, 'cpu'), parCoeur: [], ...(r.attente !== undefined ? { iowait: r.attente, niveauAttente: lv(r.attente, 'iowait') } : {}) } : null,
+    mem: r?.mem && mp !== undefined ? { total: r.mem.total, used: r.mem.utilisee, free: r.mem.total - r.mem.utilisee, pct: mp, niveau: lv(Math.round(mp), 'mem') } : null,
+    swap: null, load: r && r.charge.length >= 3 ? { l1: r.charge[0], l5: r.charge[1], l15: r.charge[2], niveau: lv(r.charge[0] / Math.max(1, r.coeurs), 'load') } : null,
+    net: null, io: null, fs: r?.disques.length ? r.disques.map((d) => ({ mount: d.mount, dev: d.mount, fs: '', size: d.taille, used: d.taille - d.libre, free: d.libre, pct: d.pct, niveau: lv(d.pct, 'fs') })) : null,
+    capteurs: null, batteries: [], raid: [], smart: [], gpu: [], who: [], taches: null, tcp: null,
+    // Pas de bouton « Arrêter » pour un autre poste : ce bouton agit sur la machine d'Odin.
+    processus: { tri: procs?.tri ?? 'processeur', demande: tri, liste: procs ? procs.procs : null, arret: false },
+    seuils, tiresias: null, liens: liensAdmin(ctx),
   };
 }
 /** Les courbes d'une période, sur une grille d'heures régulière : null pour un instant sans relevé. */
@@ -152,7 +269,7 @@ const COURBES: Array<{ titre: string; unite: string; series: Array<{ nom: string
   { titre: 'Charge', unite: '', series: [{ nom: '1 min', serie: 'eir.load1' }, { nom: '5 min', serie: 'eir.load5' }, { nom: '15 min', serie: 'eir.load15' }] },
   { titre: 'Réseau', unite: 'Mb/s', series: [{ nom: 'Reçu', serie: 'eir.net.rx', facteur: 8 / 1e6 }, { nom: 'Envoyé', serie: 'eir.net.tx', facteur: 8 / 1e6 }] },
 ];
-export function courbes(periode: string, maintenant = Date.now()): { periode: string; de: number; a: number; courbes: Array<{ titre: string; unite: string; t: number[]; series: Array<{ nom: string; points: Array<number | null> }> }> } {
+export function courbes(periode: string, maintenant = Date.now(), pre = 'eir.'): { periode: string; de: number; a: number; courbes: Array<{ titre: string; unite: string; t: number[]; series: Array<{ nom: string; points: Array<number | null> }> }> } {
   const m = metrics(), span = PERIODS[periode] ?? PERIODS['24h'], de = maintenant - span, out: ReturnType<typeof courbes>['courbes'] = [];
   if (!m) return { periode, de, a: maintenant, courbes: out };
   // La même grille que le magasin de mesures (des paquets de `pas`) : chaque instant de la période a sa case, avec
@@ -165,16 +282,19 @@ export function courbes(periode: string, maintenant = Date.now()): { periode: st
     if (!lues.length || !lues.some((x) => x.s.size >= 2)) return;
     out.push({ titre, unite, t: grille, series: lues.map((x) => ({ nom: x.d.nom, points: grille.map((k) => (x.s.has(k) ? Math.round(x.s.get(k)! * (x.d.facteur ?? 1) * 100) / 100 : null)) })) });
   };
-  for (const c of COURBES) faire(c.titre, c.unite, c.series);
-  const fs = m.names('eir.fs.'); if (fs.length) faire('Disques (place)', '%', fs.slice(0, 6).map((n) => ({ nom: n === 'eir.fs.racine' ? '/' : `/${n.slice(7).replace(/\./g, '/')}`, serie: n })));
-  const temp = m.names('eir.temp.'); if (temp.length) faire('Températures', '°C', temp.slice(0, 6).map((n) => ({ nom: n.slice(9), serie: n })));
+  // Un poste suivi a ses séries sous « eir.poste.<identifiant>. » : les mêmes courbes, avec ce préfixe.
+  for (const c of COURBES) faire(c.titre, c.unite, c.series.map((x) => ({ ...x, serie: pre + x.serie.slice(4) })));
+  // Un disque : « racine » est « / », une lettre seule est un disque de Windows (« C: »).
+  const fs = m.names(`${pre}fs.`), nomFs = (n: string) => { const k = n.slice(pre.length + 3); return k === 'racine' ? '/' : /^[a-z]$/.test(k) ? `${k.toUpperCase()}:` : `/${k.replace(/\./g, '/')}`; };
+  if (fs.length) faire('Disques (place)', '%', fs.slice(0, 6).map((n) => ({ nom: nomFs(n), serie: n })));
+  const temp = m.names(`${pre}temp.`); if (temp.length) faire('Températures', '°C', temp.slice(0, 6).map((n) => ({ nom: n.slice(pre.length + 5), serie: n })));
   return { periode, de, a: maintenant, courbes: out };
 }
 
 // ---------------- Un autre poste (Linux ou Mac), lu par SSH ----------------
 export interface EtatDistant { poste: string; systeme: string; hote: string; noyau: string; allumeDepuis: number; coeurs: number; cpu?: number; attente?: number; charge: number[]; mem?: { total: number; utilisee: number; echange: number }; disques: Array<{ mount: string; pct: number; libre: number; taille: number }> }
 /** Ce que le poste écrit quand on lui demande son état : une suite de rubriques « ---NOM ». */
-const SONDE = 'echo ---SYS; uname -s; uname -n; uname -r; echo ---STAT; head -1 /proc/stat 2>/dev/null; sleep 1; head -1 /proc/stat 2>/dev/null; echo ---MEM; cat /proc/meminfo 2>/dev/null; echo ---CHARGE; cat /proc/loadavg 2>/dev/null || uptime; echo ---DUREE; cat /proc/uptime 2>/dev/null; echo ---COEURS; nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null; echo ---DISQUES; df -P -k 2>/dev/null';
+const SONDE_POSTE = 'echo ---SYS; uname -s; uname -n; uname -r; echo ---STAT; head -1 /proc/stat 2>/dev/null; sleep 1; head -1 /proc/stat 2>/dev/null; echo ---MEM; cat /proc/meminfo 2>/dev/null; echo ---CHARGE; cat /proc/loadavg 2>/dev/null || uptime; echo ---DUREE; cat /proc/uptime 2>/dev/null; echo ---COEURS; nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null; echo ---DISQUES; df -P -k 2>/dev/null';
 /** La réponse d'un poste à la sonde → son état. Pur. */
 export function lireSonde(poste: string, out: string): EtatDistant {
   const r: Record<string, string[]> = {}; let cur = '';
@@ -190,7 +310,7 @@ export function lireSonde(poste: string, out: string): EtatDistant {
   return { poste, systeme: /Darwin/i.test(sys[0] ?? '') ? 'macOS' : (sys[0] ?? '').trim() || 'inconnu', hote: (sys[1] ?? '').trim(), noyau: (sys[2] ?? '').trim(), allumeDepuis: Math.round(Number((r.DUREE ?? [])[0]?.trim().split(/\s+/)[0]) || 0), coeurs: Number((r.COEURS ?? [])[0]) || 0, ...(pc ? { cpu: pc.total, attente: pc.iowait } : {}), charge, ...(mem ? { mem: { total: mem.total, utilisee: mem.used, echange: mem.swapUsed } } : {}), disques: uniques };
 }
 async function etatDistant(p: Poste): Promise<EtatDistant> {
-  const r = await p.run('sh', ['-c', SONDE], { timeoutMs: 30_000 });
+  const r = await p.run('sh', ['-c', SONDE_POSTE], { timeoutMs: 30_000 });
   if (r.code !== 0 && !/---SYS/.test(r.out)) throw new Error(`${p.nom} n'a pas répondu à la demande d'état${r.err.trim() ? ` : ${r.err.trim().split('\n').at(-1)!.slice(0, 160)}` : ''}`);
   return lireSonde(p.nom, r.out);
 }
@@ -211,18 +331,32 @@ export const eir: Module = {
   actions: [
     { id: 'etat', label: 'État de la machine', what: 'Mesures du moment, avec leur niveau (de cette machine, ou d\'un autre poste Linux ou Mac)', read: true, params: [PARAM_POSTE], words: ['etat', 'état', 'comment va', 'sante', 'santé'], run: async (ctx, i) => {
       const poste = posteDe(ctx, i.poste); if (!poste.local) { const e = await etatDistant(poste), lvd = (v: number, k: string) => WORD[level(v, limits(ctx, k))]; return { text: texteDistant(e, lvd), data: e }; }
-      const h = current(), mp = Math.round((h.mem.used / h.mem.total) * 100), lv = (v: number, k: string) => WORD[level(v, limits(ctx, k))], lu = h.lu, nl = surCeSysteme(h);
+      const h = await current(ctx), mp = Math.round((h.mem.used / h.mem.total) * 100), lv = (v: number, k: string) => WORD[level(v, limits(ctx, k))], lu = h.lu, nl = surCeSysteme(h);
       const temps = h.sensors.filter((x) => x.kind === 'temp').sort((a, b) => b.value - a.value).slice(0, 4);
-      return { text: [`${h.host} · ${h.os} · allumée depuis ${dur(h.uptime)}`, `${lu.cpu ? `Processeur ${h.cpu.total} % (${lv(h.cpu.total, 'cpu')})` : 'Processeur : mesure en cours (il se mesure entre deux lectures)'} · ${h.cores} cœurs · ${lu.load ? `charge ${h.load.map((x) => x.toFixed(1)).join(' / ')}` : `charge non lue ${nl}`}${lu.detailCpu && h.cpu.iowait > 5 ? ` · attente disque ${h.cpu.iowait} %` : ''}`, lu.mem ? `Mémoire ${human(h.mem.used)} / ${human(h.mem.total)} (${mp} %, ${lv(mp, 'mem')})${h.mem.swapTotal ? ` · échange ${human(h.mem.swapUsed)}` : ''}` : `Mémoire non lue ${nl}`, ...(lu.fs ? [] : [`Disques, réseau, capteurs et processus : pas encore lus ${nl}.`]), ...h.fs.map((f) => `Disque ${f.mount} : ${f.pct} % (${lv(f.pct, 'fs')}) · ${human(f.free)} libres`), ...(temps.length ? [`Températures : ${temps.map((x) => `${x.label} ${x.value} °C`).join(', ')}`] : []), ...h.raid.map((r) => `RAID ${r.name} (${r.level}) : ${r.state}${r.progress ? ` ${r.progress} %` : ''}`), ...extra.smart.filter((x) => x.passed === false || (x.reallocated ?? 0) > 0).map((x) => `⚠ SMART ${x.dev} : ${x.passed === false ? 'défaillant' : `${x.reallocated} secteurs réalloués`}`)].join('\n'), data: h };
+      return { text: [`${h.host} · ${h.os} · allumée depuis ${dur(h.uptime)}`, `${lu.cpu ? `Processeur ${h.cpu.total} % (${lv(h.cpu.total, 'cpu')})` : 'Processeur : mesure en cours (il se mesure entre deux lectures)'} · ${h.cores} cœurs · ${lu.load ? `charge ${h.load.map((x) => x.toFixed(1)).join(' / ')}` : `charge non lue ${nl}`}${lu.detailCpu && h.cpu.iowait > 5 ? ` · attente disque ${h.cpu.iowait} %` : ''}`, lu.mem ? `Mémoire ${human(h.mem.used)} / ${human(h.mem.total)} (${mp} %, ${lv(mp, 'mem')})${h.mem.swapTotal ? ` · échange ${human(h.mem.swapUsed)}` : ''}` : `Mémoire non lue ${nl}`, ...(h.systeme !== 'linux' ? [`${enListe(pasLus(h)).replace(/^./, (c) => c.toUpperCase())} : pas encore lus ${nl}.`] : []), ...h.fs.map((f) => `Disque ${f.mount} : ${f.pct} % (${lv(f.pct, 'fs')}) · ${human(f.free)} libres`), ...(temps.length ? [`Températures : ${temps.map((x) => `${x.label} ${x.value} °C`).join(', ')}`] : []), ...h.raid.map((r) => `RAID ${r.name} (${r.level}) : ${r.state}${r.progress ? ` ${r.progress} %` : ''}`), ...extra.smart.filter((x) => x.passed === false || (x.reallocated ?? 0) > 0).map((x) => `⚠ SMART ${x.dev} : ${x.passed === false ? 'défaillant' : `${x.reallocated} secteurs réalloués`}`)].join('\n'), data: sansLignes(h) };
     } },
     { id: 'processus', label: 'Processus', what: 'Les processus qui consomment le plus (processeur ou mémoire)', read: true, words: ['processus', 'qui consomme', 'gourmand'], external: true, params: [{ key: 'tri', label: 'Trier par', kind: 'select', options: ['processeur', 'memoire'], default: 'processeur' }, { key: 'n', label: 'Combien', kind: 'number', default: 15 }, PARAM_POSTE], run: async (ctx, i) => {
-      const poste = posteDe(ctx, i.poste), r = await poste.run('ps', ['-eo', 'pid,user,pcpu,pmem,rss,stat,time,args', '--sort', i.tri === 'memoire' ? '-rss' : '-pcpu']);
-      const l = parsePs(r.out).slice(0, Math.min(100, Number(i.n) || 15)).map(sansSecret);
+      const poste = posteDe(ctx, i.poste), combien = Math.min(100, Number(i.n) || 15);
+      // La machine d'Odin sous Windows : les processus lus par les outils de Windows.
+      if (poste.local && systemeLu() === 'win32') {
+        const h = await current(ctx, 3_000), l = trierProcs(procsWindows(h), i.tri === 'memoire' ? 'memoire' : 'processeur', undefined, undefined).procs.slice(0, combien);
+        return { text: l.map((p) => `${p.pid} · ${p.cpu} % proc. · ${human(p.rss)} · ${p.cmd}`).join('\n') || 'liste indisponible.', data: l };
+      }
+      const r = await poste.run('ps', ['-eo', 'pid,user,pcpu,pmem,rss,stat,time,args', '--sort', i.tri === 'memoire' ? '-rss' : '-pcpu']);
+      const l = parsePs(r.out).slice(0, combien).map(sansSecret);
       return { text: (poste.local ? '' : `Sur ${poste.nom} :\n`) + l.map((p) => `${p.pid} · ${p.user} · ${p.cpu} % proc. · ${human(p.rss)} · ${p.cmd}`).join('\n') || `${poste.local ? '' : `Sur ${poste.nom} : `}liste indisponible.`, data: l };
     } },
-    { id: 'arreter_processus', label: 'Arrêter un processus', what: 'Demande poliment à un programme de s\'arrêter (signal TERM)', quick: false, grave: (i) => { const d = processusDecrit(Number(i.pid)); return `arrêter le processus ${String(i.pid)}${d ? ` : « ${masquerLigne(d.cmd).slice(0, 160)} », lancé par ${d.user}` : ''}`; }, params: [{ key: 'pid', label: 'Numéro du processus (PID)', kind: 'number', required: true }], run: async (ctx, i) => {
+    { id: 'arreter_processus', label: 'Arrêter un processus', what: 'Demande poliment à un programme de s\'arrêter (signal TERM sous Linux ; sous Windows, la fermeture demandée sans la forcer)', quick: false, grave: (i) => { const d = processusDecrit(Number(i.pid)) ?? decritWindows(Number(i.pid)); return `arrêter le processus ${String(i.pid)}${d ? ` : « ${masquerLigne(d.cmd).slice(0, 160)} »${d.user ? `, lancé par ${d.user}` : ''}` : ''}`; }, params: [{ key: 'pid', label: 'Numéro du processus (PID)', kind: 'number', required: true }], run: async (ctx, i) => {
       const pid = Number(i.pid); if (!Number.isInteger(pid) || pid < 2) throw new Error('numéro invalide'); if (pid === process.pid) throw new Error('c\'est Odin lui-même');
-      const r = await ctx.run('kill', ['-TERM', String(pid)], { sudo: true }); if (r.code !== 0) throw new Error(r.err.trim() || 'refusé');
+      // Sous Windows : seulement un processus de la dernière lecture d'Odin (la confirmation l'a nommé d'après elle), jamais
+      // un processus du cœur de Windows ; Windows demande au programme de se fermer (sans /F : jamais forcé).
+      if (systemeLu() === 'win32') {
+        const lu = LECTEUR_WINDOWS.dernier?.procs.find((x) => x.pid === pid);
+        if (!lu) throw new Error('ce processus n\'est pas dans la dernière lecture d\'Odin (il est peut-être déjà arrêté) : relis la liste');
+        if (pid === 4 || COEUR_WINDOWS.has(lu.nom.toLowerCase())) throw new Error(`« ${lu.nom.slice(0, 60)} » fait partie du cœur de Windows : Odin ne l'arrête pas`);
+      }
+      const r = systemeLu() === 'win32' ? await ctx.run('taskkill', ['/PID', String(pid)], { timeoutMs: 15_000 }) : await ctx.run('kill', ['-TERM', String(pid)], { sudo: true });
+      if (r.code !== 0) throw new Error(r.err.trim().slice(0, 300) || 'refusé');
       return { text: `⏹ Processus ${pid} prié de s'arrêter.` };
     } },
     { id: 'mesures', label: 'Courbe d\'une mesure', what: 'Les valeurs d\'une mesure sur une période (1h, 24h, 7j, 30j, 1an)', read: true, words: ['courbe de mesure', 'courbe', 'mesure'], params: [{ key: 'serie', label: 'Mesure (ex. eir.cpu)', kind: 'text', default: 'eir.cpu' }, { key: 'periode', label: 'Période', kind: 'select', options: Object.keys(PERIODS), default: '24h' }], run: (_ctx, i) => {
@@ -237,13 +371,33 @@ export const eir: Module = {
       ctx.saveSettings({ seuils: { ...((ctx.settings.seuils as object) ?? {}), [k]: l } });
       return { text: `Seuils de ${k} : bleu ${l.suivre}, orange ${l.attention}, rouge ${l.grave}.` };
     } },
-    { id: 'tableau', label: 'Tableau de la machine', what: 'Toutes les mesures du moment, chacune avec son niveau, et les processus triés (processeur, mémoire, nom, temps, ou tri automatique)', read: true, external: true, quick: false, quiet: true, params: [{ key: 'tri', label: 'Trier les processus par', kind: 'select', options: [...TRIS], default: 'auto' }], run: async (ctx, i) => {
-      const tri = (TRIS as readonly string[]).includes(String(i.tri)) ? String(i.tri) as Tri : 'auto', d = await tableau(ctx, tri), h = current();
+    { id: 'tableau', label: 'Tableau de la machine', what: 'Toutes les mesures du moment, chacune avec son niveau, et les processus triés (processeur, mémoire, nom, temps, ou tri automatique) ; ou les dernières mesures d\'un poste suivi', read: true, external: true, quick: false, quiet: true, params: [{ key: 'tri', label: 'Trier les processus par', kind: 'select', options: [...TRIS], default: 'auto' }, { key: 'suivi', label: 'Poste suivi (son identifiant ; vide : cette machine)', kind: 'text' }], run: async (ctx, i) => {
+      const tri = (TRIS as readonly string[]).includes(String(i.tri)) ? String(i.tri) as Tri : 'auto';
+      // Un poste suivi : ses dernières mesures, gardées par le suivi (aucune connexion à chaque relecture de la page).
+      if (i.suivi) { const d = tableauPoste(ctx, String(i.suivi), tri); if (!d) return { ok: false, text: 'Ce poste n\'est pas suivi : la page le lit à la demande.' }; const p = d.poste as { nom: string; etat: string }; return { text: `${p.nom} : ${p.etat === 'ok' ? 'mesures du dernier passage' : p.etat === 'injoignable' ? 'pas joignable' : 'pas de mesure récente'}.`, data: d }; }
+      const d = await tableau(ctx, tri), h = await current(ctx);
       return { text: `${h.host} : ${h.lu.cpu ? `processeur ${h.cpu.total} %` : 'processeur en cours de mesure'}, ${h.lu.mem ? `mémoire ${Math.round((h.mem.used / h.mem.total) * 100)} %` : `mémoire non lue ${surCeSysteme(h)}`}.`, data: d };
     } },
-    { id: 'courbes', label: 'Courbes de la machine', what: 'Processeur, mémoire, charge, réseau, place des disques et températures sur une période (1h, 24h, 7j, 30j, 1an)', read: true, quick: false, quiet: true, params: [{ key: 'periode', label: 'Période', kind: 'select', options: Object.keys(PERIODS), default: '24h' }], run: (_ctx, i) => {
-      const p = Object.hasOwn(PERIODS, String(i.periode)) ? String(i.periode) : '24h', c = courbes(p);
+    { id: 'courbes', label: 'Courbes de la machine', what: 'Processeur, mémoire, charge, réseau, place des disques et températures sur une période (1h, 24h, 7j, 30j, 1an), de cette machine ou d\'un poste suivi', read: true, quick: false, quiet: true, params: [{ key: 'periode', label: 'Période', kind: 'select', options: Object.keys(PERIODS), default: '24h' }, { key: 'suivi', label: 'Poste suivi (son identifiant ; vide : cette machine)', kind: 'text' }], run: (ctx, i) => {
+      const p = Object.hasOwn(PERIODS, String(i.periode)) ? String(i.periode) : '24h', id = String(i.suivi ?? '');
+      if (id && !postesSuivis(ctx.settings).includes(id)) return { ok: false, text: 'Ce poste n\'est pas suivi : il n\'a pas de courbes.' };
+      const c = courbes(p, Date.now(), id ? prefixePoste(id) : 'eir.');
       return { text: c.courbes.length ? `Courbes sur ${p} : ${c.courbes.map((x) => x.titre).join(', ')}.` : `Pas encore assez de mesures gardées sur ${p}.`, data: c };
+    } },
+    { id: 'suivre_poste', label: 'Suivre un poste', what: 'Odin relit ce poste toutes les 5 minutes par SSH, sans rien y installer (courbes et alertes) ; ou arrête de le suivre', quick: false, proprietaireSeul: true, words: ['suivre le poste', 'surveiller le poste'], params: [{ key: 'machine', label: 'Poste (son nom dans le coffre des machines)', kind: 'text', required: true }, { key: 'suivre', label: 'Le suivre (sinon : arrêter le suivi)', kind: 'boolean', default: true }], run: (ctx, i) => {
+      const m = findMachine(ctx.home, String(i.machine ?? '').slice(0, 120));
+      if (!m) throw new Error('ce poste n\'est pas dans le coffre des machines : ajoute-le d\'abord (« Sur quel poste ? » puis « Ajouter un poste »)');
+      if (m.via === 'smb') throw new Error('ce poste est joint par son partage de fichiers (Windows) : Hygie suit les postes Linux et Mac, par SSH');
+      const ids = postesSuivis(ctx.settings), oui = i.suivre !== false && i.suivre !== 'false', nom = nomPublic(ctx.home, m, m.id);
+      if (oui) {
+        if (ids.includes(m.id)) return { text: `${nom} est déjà suivi.` };
+        if (ids.length >= MAX_SUIVIS) throw new Error(`${MAX_SUIVIS} postes suivis au plus`);
+        ctx.saveSettings({ suivis: [...ids, m.id] }); SUIVI.bientot(); void suivreLesPostes(ctx);
+        return { text: `${nom} est suivi : Odin le relit toutes les 5 minutes par SSH, sans rien y installer. Première lecture en cours.` };
+      }
+      if (!ids.includes(m.id)) return { text: `${nom} n'était pas suivi.` };
+      ctx.saveSettings({ suivis: ids.filter((x) => x !== m.id) }); SUIVI.etats.delete(m.id);
+      return { text: `${nom} n'est plus suivi. Ses courbes gardées restent jusqu'à leur ménage habituel.` };
     } },
     { id: 'exporter', label: 'Exporter pour Prometheus', what: 'Les dernières valeurs au format Prometheus (pour Grafana ou un autre outil)', read: true, words: ['prometheus', 'exporter les mesures'], run: () => ({ text: metrics()?.prometheus() || 'Pas encore de mesures.' }) },
   ],
@@ -251,6 +405,8 @@ export const eir: Module = {
     const lv = (v: number, k: string) => level(v, limits(ctx, k)), P = choixDePoste(ctx, q);
     // Un autre poste (Linux ou Mac) choisi dans « Sur quel poste ? » : son état, lu par SSH, sans rien y installer.
     if (P.actuel) {
+      // Un poste suivi : la page montre ses mesures du dernier passage (aucune connexion à l'ouverture de la page).
+      if (postesSuivis(ctx.settings).includes(P.actuel)) { const { nom, etat } = etatPage(ctx, P.actuel, Date.now()); return { postes: P, subtitle: `${nom} · poste suivi, relu toutes les ${PERIODE_SUIVI / 60_000} minutes par SSH`, kpis: [], sections: [{ kind: 'text', title: nom, text: etat === 'ok' ? 'Mesures du dernier passage : dans le tableau.' : etat === 'injoignable' ? 'Pas joignable au dernier passage.' : 'Pas de mesure récente.' }] }; }
       const poste = posteDe(ctx, P.actuel);
       try {
         const e = await etatDistant(poste), mpd = e.mem ? Math.round((e.mem.utilisee / e.mem.total) * 100) : undefined;
@@ -265,8 +421,8 @@ export const eir: Module = {
         };
       } catch (err) { return { postes: P, subtitle: `${poste.nom} ne répond pas`, sections: [{ kind: 'text', title: `${poste.nom} ne répond pas`, tone: 'mauvais', text: `${(err as Error).message}. Vérifie qu'il est allumé et sur le même réseau, puis rouvre la page.` }] }; }
     }
-    const h = current(), mp = Math.round((h.mem.used / h.mem.total) * 100), lu = h.lu, nl = surCeSysteme(h);
-    const ps = lu.procs ? parsePs((await ctx.run('ps', ['-eo', 'pid,user,pcpu,pmem,rss,stat,time,args', '--sort', '-pcpu']).catch(() => ({ code: 1, out: '', err: '' }))).out).slice(0, 12).map(sansSecret) : [];
+    const h = await current(ctx), mp = Math.round((h.mem.used / h.mem.total) * 100), lu = h.lu, nl = surCeSysteme(h);
+    const ps = lu.procs && h.procsWin ? trierProcs(procsWindows(h), 'processeur', undefined, undefined).procs.slice(0, 12) : lu.procs ? parsePs((await ctx.run('ps', ['-eo', 'pid,user,pcpu,pmem,rss,stat,time,args', '--sort', '-pcpu']).catch(() => ({ code: 1, out: '', err: '' }))).out).slice(0, 12).map(sansSecret) : [];
     const net = h.net.filter((n) => n.kind !== 'conteneurs');
     const nonLu = (label: string): Kpi => ({ label, value: `non lu ${nl}` });
     return {
@@ -276,11 +432,11 @@ export const eir: Module = {
         lu.cpu ? { label: 'Processeur', value: `${h.cpu.total} %`, pct: h.cpu.total, tone: TONE[lv(h.cpu.total, 'cpu')] } : { label: 'Processeur', value: 'mesure en cours' },
         lu.mem ? { label: 'Mémoire', value: `${human(h.mem.used)} / ${human(h.mem.total)}`, pct: mp, tone: TONE[lv(mp, 'mem')] } : nonLu('Mémoire'),
         lu.load ? { label: 'Charge (1/5/15 min)', value: h.load.map((x) => x.toFixed(1).replace('.', ',')).join(' · '), pct: Math.min(100, Math.round((h.load[0] / h.cores) * 100)), tone: TONE[lv(h.load[0] / h.cores, 'load')] } : nonLu('Charge (1/5/15 min)'),
-        lu.net ? { label: 'Réseau', value: `↓ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0))} · ↑ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0))}` } : nonLu('Réseau'),
+        lu.net ? { label: 'Réseau', value: `↓ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0))} · ↑ ${mbps(net.filter((n) => n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0))}` } : h.systeme === 'win32' && lu.fs ? { label: 'Réseau', value: 'mesure en cours' } : nonLu('Réseau'),
       ],
       sections: [
-        ...(h.systeme !== 'linux' ? [{ kind: 'text' as const, title: `Ce qu'Odin lit ${nl}`, text: `Odin lit le processeur et la mémoire de cette machine. Les disques, le réseau, les capteurs, la charge et la liste des processus ne sont pas encore lus ${nl} : rien n'est montré à leur place.` }] : []),
-        { kind: 'table', title: 'Processus', empty: lu.procs ? 'Liste indisponible.' : `Liste des processus non lue ${nl}.`, columns: ['PID', 'Personne', 'Processeur', 'Mémoire', 'Commande'], rows: ps.map((p) => ({ cells: [String(p.pid), p.user, `${p.cpu} %`, human(p.rss), p.cmd], tone: TONE[lv(p.cpu / h.cores, 'cpu')] === 'bon' ? undefined : 'attention' as const, actions: [{ action: 'arreter_processus', label: 'Arrêter', input: { pid: p.pid } }] })) },
+        ...(h.systeme !== 'linux' ? [{ kind: 'text' as const, title: `Ce qu'Odin lit ${nl}`, text: phraseNonLus(h) }] : []),
+        { kind: 'table', title: 'Processus', empty: lu.procs ? 'Liste indisponible.' : `Liste des processus non lue ${nl}.`, columns: ['PID', 'Personne', 'Processeur', 'Mémoire', 'Commande'], rows: ps.map((p) => ({ cells: [String(p.pid), p.user || '—', `${p.cpu} %`, human(p.rss), p.cmd], tone: TONE[lv(p.cpu / h.cores, 'cpu')] === 'bon' ? undefined : 'attention' as const, actions: [{ action: 'arreter_processus', label: 'Arrêter', input: { pid: p.pid } }] })) },
         { kind: 'table', title: 'Réseau', columns: ['Carte', 'Type', 'Reçu', 'Envoyé', 'Vitesse', 'Signal', 'Erreurs'], empty: 'Aucune carte réseau.', rows: net.map((n) => ({ cells: [n.name, n.kind, mbps(n.rx), mbps(n.tx), n.speed ? `${n.speed} Mb/s` : '—', n.signal ? `${n.signal.dbm} dBm (${n.signal.word})` : '—', String(n.errors)] })) },
         { kind: 'table', title: 'Disques (débit)', columns: ['Disque', 'Lecture', 'Écriture', 'Occupé'], empty: 'Aucun disque lisible.', rows: h.io.map((d) => ({ cells: [d.name, rate(d.read), rate(d.write), `${d.busy} %`], tone: d.busy > 80 ? 'attention' as const : undefined , ...(tiresias(ctx) ? { actions: [{ module: 'durinn', action: 'ouvrir', label: `Santé (${tiresias(ctx)})`, input: { disque: d.name } }] } : {})})) },
         ...(h.raid.length ? [{ kind: 'table' as const, title: 'RAID', columns: ['Grappe', 'Type', 'Disques', 'État'], rows: h.raid.map((r) => ({ cells: [r.name, r.level, `${r.ok}/${r.disks}`, `${r.state}${r.progress ? ` (${r.progress} %)` : ''}`], tone: r.state === 'dégradé' ? 'mauvais' as const : r.state === 'reconstruction' ? 'attention' as const : 'bon' as const })) }] : []),
@@ -296,7 +452,10 @@ export const eir: Module = {
     };
   },
   watch: { every: 60, async run(ctx) {
-    const h = (last = health());
+    // Les postes suivis : relus toutes les 5 minutes, sans que la veille de cette machine les attende.
+    void suivreLesPostes(ctx);
+    const w = await lectureWindows(ctx);
+    const h = (last = health(Date.now(), undefined, VEILLE, w));
     metrics()?.put(toSeries(h));
     void slow(ctx).catch(() => {});
     const fsL = limits(ctx, 'fs'), memL = limits(ctx, 'mem'), tL = limits(ctx, 'temp'), mp = (h.mem.used / h.mem.total) * 100;

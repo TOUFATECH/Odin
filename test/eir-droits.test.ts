@@ -86,3 +86,31 @@ test('Hygie : un membre sans le droit est refusé sans une valeur ; avec le droi
   const auto = await valhallaOf()!.act('eir', 'arreter_processus', { pid: 4242 }, { auto: true, by: 'automatisation' });
   assert.equal(auto.ok, false); assert.deepEqual(lances, ['kill 4242']);
 });
+
+// Relecture du 2e lot : « Suivre un poste » (Odin relit un poste toutes les 5 minutes par SSH) est au propriétaire seul.
+// Par le vrai serveur : sans session, clé d'accès, tablette « maison » et « complet », membre (avec ou sans le droit sur
+// Hygie) : refusé, rien n'est rangé, aucun poste n'est lu. Le transport SSH est remplacé (aucune connexion ne part).
+test('Hygie : « Suivre un poste » est au propriétaire seul, refusé côté serveur sans rien ranger ni lire', async () => {
+  const { saveMachine } = await import('../src/machines/access.ts');
+  const { posteSuiviPour } = await import('../src/valhalla/modules/eir.ts');
+  const { SUIVI } = await import('../src/valhalla/eir/suivi.ts');
+  const va = valhallaOf()!, ctx = () => va.ctx('eir');
+  let lus = 0;
+  posteSuiviPour(() => ({ id: 'x', nom: 'x', local: false, has: async () => true, lire: async () => '', systeme: async () => 'linux', run: async () => { lus++; return { code: 1, out: '', err: '' }; } }));
+  try {
+    saveMachine(ctx().home, { label: 'poste-essai', host: '203.0.113.30', user: 'root', via: 'ssh' });
+    const corps = { module: 'eir', action: 'suivre_poste', input: { machine: 'poste-essai' } };
+    const autres: Array<[string, Record<string, string>]> = [['sans session', { cookie: '' }], ['clé d\'accès', { cookie: '', authorization: `Bearer ${v.token}` }], ['tablette maison', { cookie: '', 'x-odin-maison': cleMaison }], ['tablette complet', { cookie: '', 'x-odin-maison': cleComplet }], ['membre avec le droit', { cookie: avecDroit }], ['membre sans le droit', { cookie: sansDroit }]];
+    for (const [qui, h] of autres) {
+      const r = await v.json('/api/valhalla/act', corps, h);
+      assert.ok(r.status !== 200 || r.body.ok === false, `${qui} : ${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+      assert.deepEqual(ctx().settings.suivis ?? [], [], `${qui} : rien n'est rangé`);
+    }
+    for (let i = 0; i < 50 && SUIVI.occupe; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(lus, 0, 'aucun poste n\'a été lu');
+    // Le propriétaire, lui, peut.
+    const p = await v.json('/api/valhalla/act', corps); assert.equal(p.body.ok, true, String(p.body.text)); assert.equal((ctx().settings.suivis as string[]).length, 1);
+    for (let i = 0; i < 100 && SUIVI.occupe; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await v.json('/api/valhalla/act', { ...corps, input: { machine: 'poste-essai', suivre: false } })).body.ok, true);
+  } finally { posteSuiviPour(); SUIVI.etats.clear(); }
+});

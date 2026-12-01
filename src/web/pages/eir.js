@@ -7,9 +7,11 @@
 //   « Arrêter » demande ton accord, comme avant).
 // - Dessous : les courbes (1 h, 24 h, 7 j, 30 j, 1 an) et les seuils (bleu, orange, rouge) de chaque mesure.
 // Chaque valeur porte la couleur de son niveau (bon vert, à suivre bleu, attention orange, grave rouge), calculé par Odin.
-// Une mesure non lue (Windows aujourd'hui, ou le processeur au tout premier passage) est dite non lue : jamais un zéro.
-// Le tableau se relit toutes les 5 secondes quand la page est visible ; « Pause » l'arrête. Sur un autre poste
-// (« Sur quel poste ? »), la page générique reste comme avant. Les noms et commandes sont toujours écrits comme du TEXTE.
+// Une mesure non lue (les capteurs sous Windows, ou le processeur au tout premier passage) est dite non lue : jamais un zéro.
+// Le tableau se relit toutes les 5 secondes quand la page est visible ; « Pause » l'arrête. Un appel à la fois, 20 s au plus.
+// Sur un autre poste (« Sur quel poste ? », au même endroit pour toute la page) : un poste suivi montre ses mesures du
+// dernier passage (relu toutes les 5 minutes par SSH) ou « pas joignable depuis … » ; un poste non suivi garde la page
+// générique, lue à la demande, comme avant. Les noms et commandes sont toujours écrits comme du TEXTE.
 (() => {
   'use strict';
   window.OdinPages = window.OdinPages || {};
@@ -20,12 +22,14 @@
     return n;
   };
   // La réponse garde le code HTTP (`statut`) : un refus (401, 403) se dit autrement qu'une panne.
+  // Un délai maximal : une lecture qui ne revient pas ne bloque pas la page (elle le dit et la relecture suivante repart).
   const post = async (action, input = {}, confirm = false) => {
+    const fin = new AbortController(), minuteur = setTimeout(() => fin.abort(), 20_000);
     try {
-      const res = await fetch('/api/valhalla/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-odin': '1' }, body: JSON.stringify({ module: 'eir', action, input, confirm }) });
+      const res = await fetch('/api/valhalla/act', { method: 'POST', signal: fin.signal, headers: { 'content-type': 'application/json', 'x-odin': '1' }, body: JSON.stringify({ module: 'eir', action, input, confirm }) });
       let j = {}; try { j = await res.json(); } catch { /* réponse vide */ }
       return { ...(j && typeof j === 'object' ? j : {}), statut: res.status };
-    } catch (e) { return { ok: false, text: String(e?.message ?? e), statut: 0 }; }
+    } catch (e) { return { ok: false, text: fin.signal.aborted ? 'Odin n\'a pas répondu à temps.' : String(e?.message ?? e), statut: 0 }; } finally { clearTimeout(minuteur); }
   };
   const act = async (action, input) => { let r = await post(action, input); if (r.confirm) { if (!(await window.OdinDialog.confirm(r.confirm, { danger: true }))) return { ok: false, text: 'Annulé.' }; r = await post(action, input, true); } return r; };
 
@@ -53,7 +57,11 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
 .hy-col{display:flex;flex-direction:column;gap:12px;min-width:0}
 .hy-t{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.hy-t th{font-weight:600;color:var(--muted);text-align:right;padding:4px 6px;white-space:nowrap;border-bottom:1px solid var(--line)}
 .hy-t td{padding:4px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}.hy-t th:first-child,.hy-t td:first-child,.hy-t .g{text-align:left}
-.hy-t td.cmd{text-align:left;white-space:normal;word-break:break-all;min-width:12em}
+.hy-t td.cmd{text-align:left;white-space:normal;word-break:break-all;min-width:9em}
+/* Une longue ligne de commande se coupe proprement : trois lignes au plus (en entier au survol). */
+.hy-t td.cmd span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+/* La dernière colonne (« Arrêter », « Ne plus suivre ») reste à l'écran quand le tableau défile de côté. */
+.hy-t .stop{position:sticky;right:0;background:var(--panel);box-shadow:-8px 0 8px -8px color-mix(in srgb,var(--ink) 35%,transparent)}
 .hy-sc{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .hy-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.hy-tools input{min-height:44px;flex:1 1 160px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
 .hy-res{font-size:13.5px;margin:6px 0 0}.hy-res[hidden]{display:none}
@@ -63,6 +71,9 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
 .hy-courbes .va-sec{margin:0}
 .hy-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:6px}
 .hy-top>span:first-child{margin-left:auto}
+.hy-alerte{border-color:var(--warn)}.hy-alerte h3{color:var(--warn)}
+.hy-liens{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hy-suivi select{min-height:44px;flex:1 1 180px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font:inherit}
 @media (pointer:coarse){.hy .hy-btn{min-height:44px!important}}
 `;
   const css = () => { if (!document.getElementById('hyCss')) document.head.append(el('style', { id: 'hyCss' }, CSS)); };
@@ -81,7 +92,10 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
   const table = (cols, lignes, vide) => lignes.length ? el('div', { class: 'hy-sc' }, el('table', { class: 'hy-t' }, el('thead', {}, el('tr', {}, ...cols.map((c) => el('th', { scope: 'col', class: c.cl ?? null }, c.t)))), el('tbody', {}, ...lignes))) : el('p', { class: 'hy-nl' }, vide);
 
   // ---- État de la page (gardé d'une relecture à l'autre, remis à zéro à chaque visite) ----
-  const K = { tri: 'auto', filtre: '', bits: true, libre: false, periode: '24h', pause: false, minuteur: 0, enCours: false, rejouer: false, gel: false, d: null };
+  // `suivi` : l'identifiant du poste suivi montré (vide : la machine d'Odin).
+  const K = { tri: 'auto', filtre: '', bits: true, libre: false, periode: '24h', pause: false, minuteur: 0, enCours: false, rejouer: false, gel: false, d: null, suivi: '' };
+  const entree = () => ({ tri: K.tri, ...(K.suivi ? { suivi: K.suivi } : {}) });
+  const heureCourte = (t) => new Date(t).toLocaleString(undefined, { hour: '2-digit', minute: '2-digit', ...(Date.now() - t > 20 * 3600_000 ? { day: '2-digit', month: '2-digit' } : {}) });
 
   function haut(d) {
     const cartes = [];
@@ -125,6 +139,9 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     if (d.batteries.length) blocs.push(carte('Batterie', null, ...d.batteries.map((b) => barre(b.name, b.pct, b.pct < 15 ? 'grave' : null, `${b.pct} %`)), el('p', { class: 'hy-nl' }, d.batteries.map((b) => b.status).join(' · '))));
     if (d.who.length) blocs.push(carte('Personnes connectées', null, table([{ t: 'Personne' }, { t: 'Terminal', cl: 'g' }, { t: 'Depuis' }],
       d.who.map((w) => el('tr', {}, el('td', {}, w.user), el('td', { class: 'g' }, `${w.tty}${w.from ? ` · ${w.from}` : ''}`), el('td', {}, w.since))), '')));
+    // Les écrans d'administration (services, journaux, comptes, terminal) sont dans d'autres applis : un lien vers elles.
+    if (d.liens?.length) blocs.push(carte('Administrer la machine', null, el('p', { class: 'hy-nl' }, 'Les services, les journaux, les comptes et le terminal sont dans d\'autres applis d\'Odin.'),
+      el('div', { class: 'hy-liens' }, ...d.liens.map((l) => el('button', { type: 'button', class: 'hy-btn', 'data-k': `lien-${l.id}`, onclick: () => window.OdinApps?.app?.(l.id) }, `Ouvrir ${l.nom}`)))));
     return el('div', { class: 'hy-col' }, ...blocs);
   }
 
@@ -136,22 +153,25 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     if (!p.liste) return el('p', { class: 'hy-nl' }, d.taches ? 'La liste des processus n\'a pas pu être lue.' : `Liste des processus : non lue ${d.nonLu}.`);
     const f = K.filtre.trim().toLowerCase(), l = f ? p.liste.filter((x) => x.cmd.toLowerCase().includes(f) || x.user.toLowerCase().includes(f) || String(x.pid) === f) : p.liste;
     const memTot = d.mem?.total ?? 0;
-    return table([{ t: 'Proc. %' }, { t: 'Mém. %' }, { t: 'Virt.', cl: 'm' }, { t: 'Rés.' }, { t: 'PID' }, { t: 'Personne', cl: 'g' }, { t: 'Fils', cl: 'm' }, { t: 'Temps', cl: 'm' }, { t: 'Priorité', cl: 'm' }, { t: 'État', cl: 'm' }, { t: 'Commande', cl: 'g' }, { t: '' }],
+    // Une colonne que le système ne donne pour aucun processus (le compte et l'état sous Windows) n'est pas montrée vide.
+    const compte = p.liste.some((x) => x.user), etat = p.liste.some((x) => x.state);
+    return table([{ t: 'Proc. %' }, { t: 'Mém. %' }, { t: 'Virt.', cl: 'm' }, { t: 'Rés.' }, { t: 'PID' }, compte ? { t: 'Personne', cl: 'g' } : null, { t: 'Fils', cl: 'm' }, { t: 'Temps', cl: 'm' }, { t: 'Priorité', cl: 'm' }, etat ? { t: 'État', cl: 'm' } : null, { t: 'Commande', cl: 'g' }, p.arret ? { t: '', cl: 'stop' } : null].filter(Boolean),
       l.map((x) => {
         const niv = x.cpu / Math.max(1, d.cores) >= (d.seuils.cpu?.grave ?? 90) ? 'grave' : x.cpu / Math.max(1, d.cores) >= (d.seuils.cpu?.attention ?? 70) ? 'attention' : null;
         const memNiv = memTot && x.rss / memTot * 100 >= (d.seuils.mem?.attention ?? 70) ? 'attention' : null;
-        const stop = el('button', { type: 'button', class: 'hy-btn', style: 'min-height:36px;font-size:12.5px', 'data-k': `stop-${x.pid}`, 'aria-label': `Arrêter le processus ${x.pid}`, onclick: async (e) => {
+        const stop = !p.arret ? null : el('button', { type: 'button', class: 'hy-btn', style: 'min-height:36px;font-size:12.5px', 'data-k': `stop-${x.pid}`, 'aria-label': `Arrêter le processus ${x.pid}`, onclick: async (e) => {
           // Pendant la confirmation, la liste ne se relit pas : la ligne choisie ne bouge pas sous le doigt.
           const b = e.currentTarget; if (b.disabled) return; b.disabled = true; K.gel = true; o.message('…');
           const r = await act('arreter_processus', { pid: x.pid }).finally(() => { K.gel = false; }); b.disabled = false; o.message(r.text ?? r.error ?? ''); if (r.ok !== false) o.relire();
         } }, 'Arrêter');
-        return el('tr', {}, el('td', { class: niv ? `hy-${niv}` : null }, nf(x.cpu)), el('td', { class: memNiv ? `hy-${memNiv}` : null }, nf(x.mem)), el('td', { class: 'm' }, octets(x.virt)), el('td', {}, octets(x.rss)), el('td', {}, String(x.pid)), el('td', { class: 'g' }, x.user),
-          el('td', { class: 'm' }, x.threads !== undefined ? String(x.threads) : '—'), el('td', { class: 'm' }, x.time), el('td', { class: 'm' }, x.nice !== undefined ? String(x.nice) : '—'), el('td', { class: 'm' }, x.state), el('td', { class: 'cmd' }, x.cmd), el('td', {}, stop));
+        return el('tr', {}, el('td', { class: niv ? `hy-${niv}` : null }, nf(x.cpu)), el('td', { class: memNiv ? `hy-${memNiv}` : null }, nf(x.mem)), el('td', { class: 'm' }, x.virt !== undefined ? octets(x.virt) : '—'), el('td', {}, octets(x.rss)), el('td', {}, String(x.pid)), compte ? el('td', { class: 'g' }, x.user || '—') : null,
+          el('td', { class: 'm' }, x.threads !== undefined ? String(x.threads) : '—'), el('td', { class: 'm' }, x.time), el('td', { class: 'm' }, x.nice !== undefined ? String(x.nice) : '—'), etat ? el('td', { class: 'm' }, x.state || '—') : null, el('td', { class: 'cmd' }, el('span', { title: x.cmd }, x.cmd)), p.arret ? el('td', { class: 'stop' }, stop) : null);
       }), f ? `Aucun processus ne contient « ${K.filtre} ».` : 'Aucun processus.');
   }
   function droite(d, o) {
     const t = d.taches, p = d.processus;
-    const resume = t ? `${t.total} tâches · ${t.threads} fils · ${t.running} actives · ${t.sleeping} endormies${d.tcp ? ` · ${d.tcp.etablies} connexions ouvertes` : ''}` : `Résumé des tâches : non lu ${d.nonLu}.`;
+    const resume = t ? [`${t.total} tâches`, `${t.threads} fils`, t.running !== undefined ? `${t.running} actives` : null, t.sleeping !== undefined ? `${t.sleeping} endormies` : null, d.tcp ? `${d.tcp.etablies} connexions ouvertes` : null].filter(Boolean).join(' · ')
+      : d.poste && p.liste ? `Les ${p.liste.length} processus les plus gourmands au dernier passage.` : `Résumé des tâches : non lu ${d.nonLu}.`;
     const tris = el('div', { class: 'hy-tools', role: 'group', 'aria-label': 'Trier les processus' }, el('span', { style: 'color:var(--muted);font-size:13px' }, 'Trier :'),
       ...TRIS.map(([v, label]) => el('button', { type: 'button', class: 'hy-btn', 'data-k': `tri-${v}`, 'aria-pressed': String(K.tri === v), onclick: () => { if (K.tri === v) return; K.tri = v; o.relire(); } }, label)));
     const filtre = el('input', { type: 'search', id: 'hyFiltre', placeholder: 'Filtrer (commande, personne ou PID)', 'aria-label': 'Filtrer les processus', value: K.filtre, oninput: (e) => { K.filtre = e.target.value; o.redessinerProcessus(); } });
@@ -159,6 +179,36 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     return el('div', { class: 'hy-col' }, el('section', { class: 'hy-c', 'aria-label': 'Processus' },
       el('h3', {}, 'Processus', el('small', { style: 'text-transform:none;letter-spacing:0;margin-left:auto' }, p.liste ? `triés par ${NOM_TRI[p.tri]}${p.demande === 'auto' ? ' (auto)' : ''}` : '')),
       el('p', { class: 'hy-nl', style: 'margin:0 0 8px' }, resume), p.liste ? [tris, el('div', { class: 'hy-tools' }, filtre)] : null, corps));
+  }
+
+  // ---- Les postes suivis (relus toutes les 5 minutes par SSH) : leur état, et en suivre un de plus ----
+  const ETAT = { ok: 'joignable', ancien: 'pas relu récemment', attente: 'première lecture en cours', injoignable: 'pas joignable' };
+  function postesSuivis(d, o) {
+    const s = d.suivi; if (!s) return null;
+    const action = async (e, machine, suivre) => {
+      const b = e.currentTarget; if (b.disabled) return; b.disabled = true; o.message('…');
+      const r = await act('suivre_poste', { machine, suivre }); b.disabled = false;
+      o.message(r.text ?? r.error ?? ''); if (r.ok !== false) o.relire();
+    };
+    const cell = (x, unite = ' %') => (x ? val(`${nf(x.v)}${unite}`, x.niveau) : '—');
+    const lignes = s.postes.map((p) => el('tr', {}, el('td', {}, p.nom),
+      el('td', { class: `g${p.etat === 'ok' ? ' hy-ok' : p.etat === 'injoignable' ? ' hy-attention' : ''}`, style: 'white-space:normal;min-width:7em' }, p.etat === 'injoignable' && p.injoignableDepuis ? `pas joignable depuis ${heureCourte(p.injoignableDepuis)}` : ETAT[p.etat] ?? p.etat),
+      el('td', {}, cell(p.cpu)), el('td', {}, cell(p.mem)), el('td', { class: 'm' }, p.disque ? val(`${p.disque.mount} ${nf(p.disque.v, 0)} %`, p.disque.niveau) : '—'), el('td', { class: 'm' }, p.charge != null ? nf(p.charge, 2) : '—'),
+      el('td', { class: 'm' }, p.mesureA ? heureCourte(p.mesureA) : '—'),
+      el('td', { class: 'stop' }, el('button', { type: 'button', class: 'hy-btn', style: 'min-height:36px;font-size:12.5px', 'data-k': `nonsuivi-${p.id}`, 'aria-label': `Arrêter de suivre ${p.nom}`, onclick: (e) => action(e, p.id, false) }, 'Ne plus suivre'))));
+    const choix = el('select', { 'aria-label': 'Poste à suivre', 'data-k': 'suivi-choix' }, ...s.proposables.map((m) => el('option', { value: m.id }, m.nom)));
+    const ajout = s.proposables.length && s.postes.length < s.max ? el('div', { class: 'hy-tools hy-suivi', style: 'margin:8px 0 0' }, choix, el('button', { type: 'button', class: 'hy-btn', 'data-k': 'suivi-ajouter', onclick: (e) => action(e, choix.value, true) }, 'Suivre ce poste'))
+      : el('p', { class: 'hy-nl', style: 'margin-top:8px' }, s.postes.length >= s.max ? `${s.max} postes suivis au plus.` : 'Pour suivre un autre poste Linux ou Mac, ajoute-le d\'abord : « Sur quel poste ? » puis « Ajouter un poste ».');
+    return el('section', { class: 'hy-c', 'aria-label': 'Postes suivis' }, el('h3', {}, 'Postes suivis'),
+      el('p', { class: 'hy-nl', style: 'margin:0 0 8px' }, `Odin relit chaque poste suivi toutes les ${s.periodeMin} minutes par SSH, sans rien y installer : ses courbes et ses alertes sont gardées. Choisis-le dans « Sur quel poste ? » pour voir ses mesures.`),
+      s.postes.length ? table([{ t: 'Poste', cl: 'g' }, { t: 'État', cl: 'g' }, { t: 'Proc.' }, { t: 'Mém.' }, { t: 'Disque le plus plein', cl: 'm' }, { t: 'Charge', cl: 'm' }, { t: 'Relu à', cl: 'm' }, { t: '', cl: 'stop' }], lignes, '') : el('p', { class: 'hy-nl' }, 'Aucun poste suivi.'), ajout);
+  }
+  /** Un poste suivi sans mesure fraîche : on le dit, sans montrer d'anciens chiffres comme s'ils étaient neufs. */
+  function bannierePoste(d) {
+    const p = d.poste;
+    const titre = p.etat === 'injoignable' ? `${p.nom} : pas joignable depuis ${heureCourte(p.injoignableDepuis)}` : p.etat === 'attente' ? `${p.nom} : première lecture en cours` : `${p.nom} : pas relu récemment`;
+    const texte = p.etat === 'injoignable' ? `Raison : ${p.raison ?? 'pas de réponse'}. Odin le relit tout seul toutes les ${p.periodeMin} minutes.` : p.etat === 'attente' ? `Odin le lit par SSH ; ses mesures arrivent dans quelques secondes, puis toutes les ${p.periodeMin} minutes.` : `Ses dernières mesures ont plus de ${p.periodeMin * 2} minutes : elles ne sont pas montrées.`;
+    return el('section', { class: 'hy-c hy-alerte', role: 'status', 'data-etat': p.etat }, el('h3', {}, titre), el('p', { class: 'hy-nl' }, texte), p.mesureA ? el('p', { class: 'hy-nl' }, `Dernier relevé réussi : ${heureCourte(p.mesureA)}.`) : null);
   }
 
   // ---- Une courbe : l'heure en abscisse (de `de` à `a`), aucun trait à travers un instant sans relevé (null) ----
@@ -204,10 +254,10 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     let tour = 0;
     async function remplir() {
       const n = ++tour; zone.setAttribute('aria-busy', 'true');
-      const r = await post('courbes', { periode: K.periode }); if (n !== tour) return;
+      const r = await post('courbes', { periode: K.periode, ...(K.suivi ? { suivi: K.suivi } : {}) }); if (n !== tour) return;
       zone.removeAttribute('aria-busy');
       const c = r?.data?.courbes ?? [];
-      if (!c.length) { zone.replaceChildren(el('p', { class: 'hy-nl' }, r?.ok === false ? String(r.text ?? r.error ?? '') : 'Pas encore assez de mesures gardées sur cette période : Odin en range une par minute.')); return; }
+      if (!c.length) { zone.replaceChildren(el('p', { class: 'hy-nl' }, r?.ok === false ? String(r.text ?? r.error ?? '') : K.suivi ? 'Pas encore assez de mesures gardées sur cette période : Odin en range une à chaque passage, toutes les 5 minutes.' : 'Pas encore assez de mesures gardées sur cette période : Odin en range une par minute.')); return; }
       const court = K.periode === '1h' || K.periode === '24h';
       const lab = (t) => new Date(t).toLocaleString(undefined, court ? { hour: '2-digit', minute: '2-digit' } : K.periode === '1an' ? { day: '2-digit', month: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit' });
       zone.replaceChildren(...c.map((x) => dessinCourbe(x, r.data.de, r.data.a, lab)));
@@ -226,12 +276,12 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
   }
 
   window.OdinPages.eir = async ({ host, view, reload, info, quiet }) => {
-    // Sur un autre poste : la page générique (l'état lu par SSH), comme avant.
-    if (view?.postes?.actuel) return false;
     if (!quiet) { K.tri = 'auto'; K.filtre = ''; K.pause = false; }
-    K.enCours = false; K.rejouer = false; K.gel = false;
+    K.enCours = false; K.rejouer = false; K.gel = false; K.suivi = view?.postes?.actuel || '';
     clearTimeout(K.minuteur);
-    const r = await post('tableau', { tri: K.tri });
+    const r = await post('tableau', entree());
+    // Un autre poste qui n'est pas suivi : la page générique (son état lu par SSH à la demande), comme avant.
+    if (K.suivi && !r?.data) { K.suivi = ''; return false; }
     css();
     if (!r?.data) {
       // Refusée ou en panne : la page le dit en clair, avec la raison donnée par Odin, et propose de réessayer.
@@ -264,12 +314,16 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
       const cle = root.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
       // Les tableaux qui défilent de côté (le téléphone) gardent leur place.
       const defile = [...vivant.querySelectorAll('.hy-sc')].map((x) => x.scrollLeft);
-      quand.textContent = `Mesuré à ${heure(d.at)}`;
+      const p = d.poste;
+      quand.textContent = p ? (p.frais ? `Relu par SSH à ${heure(d.at)} · toutes les ${p.periodeMin} minutes` : '') : `Mesuré à ${heure(d.at)}`;
       vivant.replaceChildren(...[
         // Le nom de la machine, son système et sa durée d'allumage sont déjà dans l'en-tête de l'appli : pas une 2e fois.
         el('div', { class: 'hy-top' }, quand, pause),
-        d.systeme !== 'linux' ? el('p', { class: 'hy-nl' }, `Odin lit le processeur et la mémoire de cette machine. Les disques, le réseau, les capteurs, la charge et les processus ne sont pas encore lus ${d.nonLu} : rien n'est montré à leur place.`) : null,
-        haut(d), el('div', { class: 'hy-body' }, gauche(d, o), droite(d, o))].filter(Boolean));
+        p ? el('p', { class: 'hy-nl' }, `${p.nom}${d.os ? ` · ${d.os}` : ''}${d.cores ? ` · ${d.cores} cœurs` : ''} · poste suivi par SSH, rien n'est installé dessus. Le réseau, les débits des disques et les capteurs de ce poste ne sont pas lus.`) : null,
+        !p && d.systeme !== 'linux' && d.phraseNonLus ? el('p', { class: 'hy-nl' }, d.phraseNonLus) : null,
+        p && !p.frais ? bannierePoste(d) : null,
+        p && !p.frais ? null : haut(d), p && !p.frais ? null : el('div', { class: 'hy-body' }, gauche(d, o), droite(d, o)),
+        p ? null : postesSuivis(d, o)].filter(Boolean));
       if (actif) { const f = root.querySelector('#hyFiltre'); f?.focus(); try { f?.setSelectionRange(pos, pos); } catch { /* */ } }
       else if (cle) [...root.querySelectorAll('[data-k]')].find((b) => b.getAttribute('data-k') === cle)?.focus();
       vivant.querySelectorAll('.hy-sc').forEach((x, i) => { if (defile[i]) x.scrollLeft = defile[i]; });
@@ -277,7 +331,7 @@ u.hy-suivre{background:var(--hy-bleu)!important}u.hy-attention{background:var(--
     async function relire() {
       clearTimeout(K.minuteur);
       if (K.enCours) { K.rejouer = true; return; } K.enCours = true;
-      const x = await post('tableau', { tri: K.tri }); K.enCours = false;
+      const x = await post('tableau', entree()); K.enCours = false;
       if (!root.isConnected) return;
       if (x?.data) { const avant = JSON.stringify(K.d?.seuils); K.d = x.data; dessiner(); if (JSON.stringify(x.data.seuils) !== avant) seuils(basSeuils, x.data, info); } else o.message(String(x?.text ?? x?.error ?? 'Lecture impossible.'));
       if (K.rejouer) { K.rejouer = false; relire(); return; }

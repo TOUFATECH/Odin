@@ -3,10 +3,12 @@
 // (filaire, Wi-Fi avec signal, VPN, conteneurs), disques (place et débit lecture / écriture), capteurs
 // (températures, ventilateurs, seuils critiques), batterie, RAID logiciel, SMART (avec smartctl), carte
 // graphique (nvidia-smi), personnes connectées, connexions réseau, processus.
-// Ailleurs que sous Linux (Windows aujourd'hui), Node ne donne que le processeur (temps par cœur) et la mémoire : le
-// reste est « non lu » (`Health.lu`), jamais un zéro à la place d'une mesure absente.
+// Sous Windows, Node donne le processeur (temps par cœur) et la mémoire ; les disques, le réseau et les processus sont lus
+// par les outils de Windows (windows.ts). Ailleurs, et tout ce qui n'a pas été lu, reste « non lu » (`Health.lu`), jamais
+// un zéro à la place d'une mesure absente.
 import { existsSync, readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { cpus, freemem, hostname, loadavg, release, totalmem, uptime } from 'node:os';
+import { calculWindows, LECTEUR_WINDOWS, type BrutWindows } from './windows.ts';
 
 /**
  * Où Hygie lit le système : les fichiers de /proc et /sys, les dossiers, la place d'un disque. Le vrai système par
@@ -23,7 +25,7 @@ export const SYSTEME: SourceSysteme = {
 };
 let src: SourceSysteme = SYSTEME;
 /** Pour un essai : lire ailleurs que dans le vrai système (rendre `SYSTEME` après). */
-export function sourceSysteme(s: SourceSysteme): void { src = s; VEILLE.prev = undefined; PAGE.prev = undefined; }
+export function sourceSysteme(s: SourceSysteme): void { src = s; VEILLE.prev = undefined; PAGE.prev = undefined; LECTEUR_WINDOWS.oublier(); }
 const read = (f: string) => src.lire(f);
 const num = (f: string) => { const v = Number(read(f).trim()); return Number.isFinite(v) ? v : undefined; };
 
@@ -135,7 +137,7 @@ export function parseWho(out: string): Array<{ user: string; tty: string; from?:
   return out.trim().split('\n').filter(Boolean).map((l) => { const m = /^(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2}|\w+\s+\d+\s+\d{2}:\d{2})(?:\s+\((.*)\))?/.exec(l); return m ? { user: m[1], tty: m[2], since: m[3], ...(m[4] ? { from: m[4] } : {}) } : undefined; }).filter((x): x is { user: string; tty: string; from?: string; since: string } => Boolean(x));
 }
 /** Résumé des processus (total, actifs, endormis, fils). */
-export function procSummary(): { total: number; running: number; sleeping: number; threads: number } {
+export function procSummary(): { total: number; running?: number; sleeping?: number; threads: number } {
   let total = 0, running = 0, sleeping = 0, threads = 0;
   try { for (const p of src.liste('/proc')) { if (!/^\d+$/.test(p)) continue; const st = read(`/proc/${p}/stat`); const m = /\) (\w) (?:\S+ ){16}(\d+)/.exec(st); if (!m) continue; total++; if (m[1] === 'R') running++; else if (m[1] === 'S' || m[1] === 'D' || m[1] === 'I') sleeping++; threads += Number(m[2]); } } catch { /* */ }
   return { total, running, sleeping, threads };
@@ -195,7 +197,9 @@ export function processusDecrit(pid: number): { cmd: string; user: string } | un
 }
 
 // ---------------- L'instantané complet ----------------
-type Precedent = { at: number; stat: Map<string, CpuTimes>; net: ReturnType<typeof parseNetDev>; io: ReturnType<typeof parseDiskstats> };
+type Precedent = { at: number; stat: Map<string, CpuTimes>; net: ReturnType<typeof parseNetDev>; io: ReturnType<typeof parseDiskstats>;
+  /** Windows : la dernière lecture des outils de Windows et ce qui en a été calculé (une même lecture n'est calculée qu'une fois) */
+  win?: { brut: BrutWindows; avant?: BrutWindows; calc: ReturnType<typeof calculWindows> } };
 /**
  * Les relevés précédents (le processeur et les débits se calculent entre deux lectures). La veille de la minute garde
  * les siens (`VEILLE`) : la page, qui relit toutes les 5 secondes, a les siens (`PAGE`) et ne raccourcit jamais la
@@ -213,6 +217,8 @@ export interface Health {
   tcp: ReturnType<typeof tcpStates>; procs: ReturnType<typeof procSummary>;
   /** le système (`process.platform`) et ce qui a vraiment été lu : une mesure non lue n'est ni montrée ni rangée */
   systeme: string; lu: Lu;
+  /** Windows : les processus lus par les outils de Windows (lignes de commande pas encore masquées) */
+  procsWin?: ProcLarge[];
 }
 export interface Lu { cpu: boolean; detailCpu: boolean; mem: boolean; swap: boolean; load: boolean; net: boolean; io: boolean; fs: boolean; capteurs: boolean; procs: boolean; tcp: boolean }
 type TempsNode = { user: number; nice: number; sys: number; idle: number; irq: number };
@@ -225,9 +231,9 @@ export function statDeNode(list: Array<{ times: TempsNode }>): Map<string, CpuTi
   return m;
 }
 /** Tout ce qui se lit sans programme extérieur (rapide, appelé chaque minute). Les débits sont calculés depuis l'appel précédent. */
-export function health(now = Date.now(), systeme: string = src.systeme, suite: Suite = VEILLE): Health {
+export function health(now = Date.now(), systeme: string = src.systeme, suite: Suite = VEILLE, win?: BrutWindows): Health {
   const prev = suite.prev ?? (suite !== VEILLE && VEILLE.prev && now - VEILLE.prev.at >= 500 ? VEILLE.prev : undefined);
-  if (systeme !== 'linux') return healthAilleurs(now, systeme, suite, prev);
+  if (systeme !== 'linux') return healthAilleurs(now, systeme, suite, prev, win);
   const stat = parseStat(read('/proc/stat')), net = parseNetDev(read('/proc/net/dev')), io = parseDiskstats(read('/proc/diskstats')), wl = parseWireless(read('/proc/net/wireless'));
   const dt = prev ? Math.max(0.5, (now - prev.at) / 1000) : 0;
   const all = stat.get('cpu'), pall = prev?.stat.get('cpu');
@@ -248,20 +254,33 @@ export function health(now = Date.now(), systeme: string = src.systeme, suite: S
 }
 /** /proc/loadavg (sinon ce que donne Node). */
 function chargeLue(): number[] { const l = read('/proc/loadavg').trim().split(/\s+/).slice(0, 3).map(Number); return l.length === 3 && l.every((x) => Number.isFinite(x)) ? l : loadavg(); }
-/** Hors de Linux : le processeur (entre deux lectures) et la mémoire, donnés par Node ; tout le reste est « non lu ». */
-function healthAilleurs(now: number, systeme: string, suite: Suite, prev: Precedent | undefined): Health {
+/** Le système lu (pour savoir s'il faut lancer la lecture de Windows). */
+export const systemeLu = (): string => src.systeme;
+/**
+ * Hors de Linux : le processeur (entre deux lectures) et la mémoire, donnés par Node. Sous Windows, avec une lecture des
+ * outils de Windows (`win`) : la place des disques, et, dès la deuxième lecture, les débits du réseau et des disques ; les
+ * processus. Tout le reste est « non lu ».
+ */
+function healthAilleurs(now: number, systeme: string, suite: Suite, prev: Precedent | undefined, win?: BrutWindows): Health {
   const stat = statDeNode(cpus()), all = stat.get('cpu'), pall = prev?.stat.get('cpu');
   const somme = (x: CpuTimes) => x.user + x.nice + x.system + x.idle + x.irq;
   const cpu = all && pall && somme(all) > somme(pall) ? cpuPct(pall, all) : undefined;
   const perCore = cpu ? [...stat.keys()].filter((k) => k !== 'cpu').map((k) => { const a = prev?.stat.get(k); return a ? cpuPct(a, stat.get(k)!).total : 0; }) : [];
   const total = totalmem(), available = freemem();
+  // Une même lecture de Windows (gardée quelques secondes) n'est calculée qu'une fois ; une lecture plus ancienne que la
+  // précédente (horloge qui recule) ne sert pas de point de départ.
+  const pw = prev?.win, avant = pw && win && pw.brut.at < win.at ? pw.brut : undefined;
+  const w = win ? (pw && pw.brut === win ? pw : { brut: win, avant, calc: calculWindows(win, avant, { memTotal: total, coeurs: cpus().length }) }) : undefined;
+  const fs = (win?.disques ?? []).map((d) => ({ mount: d.mount, dev: d.mount, fs: d.fs, size: d.size, used: d.size - d.free, free: d.free, pct: Math.round(((d.size - d.free) / d.size) * 1000) / 10 }));
   const out: Health = {
     at: now, host: hostname(), os: `${systeme === 'win32' ? 'Windows' : systeme === 'darwin' ? 'macOS' : systeme} · ${release()}`, uptime: uptime(), cores: cpus().length,
     cpu: { ...(cpu ?? { total: 0, user: 0, system: 0, iowait: 0, steal: 0 }), perCore }, mem: { total, available, used: total - available, buffers: 0, cached: 0, swapTotal: 0, swapUsed: 0 }, load: [],
-    net: [], io: [], fs: [], sensors: [], batteries: [], raid: [], tcp: { etablies: 0, ecoute: 0, attente: 0 }, procs: { total: 0, running: 0, sleeping: 0, threads: 0 },
-    systeme, lu: { cpu: Boolean(cpu), detailCpu: false, mem: total > 0 && available > 0, swap: false, load: false, net: false, io: false, fs: false, capteurs: false, procs: false, tcp: false },
+    net: w?.calc.net ?? [], io: w?.calc.io ?? [], fs, sensors: [], batteries: [], raid: [], tcp: { etablies: 0, ecoute: 0, attente: 0 }, procs: w ? { total: w.calc.total, threads: w.calc.fils } : { total: 0, threads: 0 },
+    systeme, lu: { cpu: Boolean(cpu), detailCpu: false, mem: total > 0 && available > 0, swap: false, load: false, net: Boolean(w?.calc.net), io: Boolean(w?.calc.io), fs: fs.length > 0, capteurs: false, procs: Boolean(w && w.calc.total > 0), tcp: false },
+    ...(w && w.calc.total > 0 ? { procsWin: w.calc.procs } : {}),
   };
-  suite.prev = { at: now, stat, net: new Map(), io: new Map() };
+  // Sans lecture de Windows cette fois (lecture en échec) : la dernière reste le point de départ des débits.
+  suite.prev = { at: now, stat, net: new Map(), io: new Map(), ...(w ?? pw ? { win: w ?? pw } : {}) };
   return out;
 }
 /** Les séries à ranger chaque minute (noms stables pour les courbes et les déclencheurs). */
@@ -278,7 +297,8 @@ export function toSeries(h: Health): Record<string, number> {
   if (lu.net) for (const n of h.net) if (n.kind !== 'conteneurs') { s[`eir.net.${key(n.name)}.rx`] = Math.round(n.rx); s[`eir.net.${key(n.name)}.tx`] = Math.round(n.tx); if (n.signal) s[`eir.wifi.${key(n.name)}`] = n.signal.dbm; }
   if (lu.net) s['eir.net.rx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.rx, 0)); if (lu.net) s['eir.net.tx'] = Math.round(h.net.filter((n) => n.kind !== 'conteneurs' && n.kind !== 'vpn').reduce((a, n) => a + n.tx, 0));
   if (lu.io) for (const d of h.io) { s[`eir.io.${key(d.name)}.lecture`] = Math.round(d.read); s[`eir.io.${key(d.name)}.ecriture`] = Math.round(d.write); }
-  for (const f of h.fs) s[`eir.fs.${f.mount === '/' ? 'racine' : key(f.mount.slice(1).replace(/\//g, '.'))}`] = f.pct;
+  // Un disque de Windows (« C: ») se range sous sa lettre (« eir.fs.c ») ; sous Linux, « / » est « racine ».
+  for (const f of h.fs) s[`eir.fs.${f.mount === '/' ? 'racine' : /^[A-Za-z]:$/.test(f.mount) ? f.mount[0].toLowerCase() : key(f.mount.slice(1).replace(/\//g, '.'))}`] = f.pct;
   for (const x of h.sensors) s[`eir.${x.kind === 'temp' ? 'temp' : 'ventilo'}.${key(`${x.chip}.${x.label}`.toLowerCase())}`] = x.value;
   for (const b of h.batteries) s[`eir.batterie.${key(b.name)}`] = b.pct;
   return s;
