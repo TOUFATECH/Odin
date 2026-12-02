@@ -60,7 +60,7 @@ import { deciderPuisLancer, estEnvoi } from '../heimdall/executer.ts';
 import { enGeste, lectureLibre } from './parole-cle.ts';
 import { PasDeModele } from '../brain/porte-modele.ts';
 import { agentQuiVoit, ceQueJeSaisSansElle, creerPorte, dansLAppel, enregistrerPorte } from '../video/envoi-images.ts';
-import { ressourcesDe, taches } from './taches-paralleles.ts';
+import { ressourcesDe, resumeAction, taches, texteTache } from './taches-paralleles.ts';
 import { missionCourante } from '../muninn/mission-courante.ts';
 
 export interface AgentDeps {
@@ -497,7 +497,7 @@ export class Agent {
         const flush = () => { flushT = undefined; if (pend) { emit({ type: 'delta', text: pend }); pend = ''; } };
         const onDelta = depth === 0 && cfg.agent.stream !== false ? (d: string) => { if (premier) { premier = false; emit({ type: 'delta', text: d }); return; } pend += d; flushT ??= setTimeout(flush, 80); } : undefined;
         if ((this.deps.offlineOnly || o.withoutAi) && depth === 0) throw new Error(o.withoutAi ? 'réglé sans IA pour la voix' : 'aucun modèle configuré');
-        reply = await jalons.mesureAsync(ETAPE.modele, () => router.complete({ system, messages: history, tools: specs, maxTokens: cfg.agent.maxTokens, signal, onDelta }, routeOpts));
+        reply = await jalons.mesureAsync(ETAPE.modele, () => router.complete({ system, messages: history, tools: taches.outilsPour(specs, missionId), maxTokens: cfg.agent.maxTokens, signal, onDelta }, routeOpts));
         if (flushT) { clearTimeout(flushT); flush(); }
         if (reply.notice && !res.notices.includes(reply.notice)) res.notices.push(reply.notice);
         lastProvider = reply.providerName;
@@ -777,7 +777,7 @@ export class Agent {
    * (src/core/taches-paralleles.ts) ; deux actions sur la même chose passent l'une après l'autre, et Odin le dit.
    * Une action qui attend ta validation ne tient donc rien. Les lectures ne prennent rien.
    */
-  private async sousVerrou<T>(call: ToolCall, ctx: ToolContext, emit: (e: AgentEvent) => void, lancer: () => Promise<T>, a: { decision: { allowed: boolean; via?: string }; o: RunOptions; turn: { suspicious: boolean; userRequest: string; tour?: string }; isTainted: () => boolean }): Promise<T> {
+  private async sousVerrou<T>(call: ToolCall, ctx: ToolContext, emit: (e: AgentEvent) => void, lancer: () => Promise<T>, a: { decision: { allowed: boolean; via?: string }; o: RunOptions; turn: { suspicious: boolean; userRequest: string; tour?: string }; isTainted: () => boolean; vu?: ToolCall['input'] }): Promise<T> {
     const tool = this.deps.tools.get(call.name);
     taches.noterAction(call.name);
     // Plusieurs demandes ensemble : les plafonds d'envois et d'écritures valent pour la conversation entière. Au-delà,
@@ -787,11 +787,15 @@ export class Agent {
     if (depasse && tool) {
       const { o, turn } = a;
       const ok = (await this.deps.heimdall.gate({
-        tool: tool.name, risk: tool.risk, summary: `${tool.name} — ${depasse}`, sessionId: o.sessionId, tainted: a.isTainted(), unattended: o.unattended, automatique: o.automatique !== undefined,
+        // L'ACTION, comme une validation ordinaire (quel fichier, quel destinataire), sur l'entrée masquée ; le plafond est dans la raison.
+        tool: tool.name, risk: tool.risk, summary: resumeAction(tool, a.vu ?? {}, (t) => this.deps.redactor.redact(t)), sessionId: o.sessionId, tainted: a.isTainted(), unattended: o.unattended, automatique: o.automatique !== undefined,
         suspicious: turn.suspicious, userRequest: turn.userRequest, tour: turn.tour, maxAutonomy: o.speaker?.role === 'member' ? (o.speaker.autonomy ?? 'prudent') : undefined,
+        // (Ce début reste tel quel : Heimdall le reconnaît pour refuser tout de suite quand personne n'est là.)
         grave: `comportement inhabituel, je mets ces demandes en pause : ${depasse}`,
       })).allowed;
-      if (!ok) throw new Error(`Action refusée : ${depasse} ; tu n'as pas validé (ou personne n'était là). Rien n'est parti.`);
+      if (!ok) throw new Error(texteTache('tachePlafondRefus', this.deps.cfg.voice?.stt?.language, { raison: depasse }));
+      // Ton « oui », donné en voyant l'action : le compte de ce plafond repart d'elle (pas une question par action suivante).
+      taches.plafondValide({ ecriture: tool.risk === 'write' && !(tool.lookup?.(call.input) ?? false), envoi: estEnvoi(tool.name, call.input) });
     }
     const liberer = await taches.prendre(tool ? ressourcesDe(tool.name, tool.risk, call.input, this.deps.workspace) : [], ctx.signal, (texte) => { try { emit({ type: 'etape', texte }); } catch { /* jamais bloquant */ } });
     try { return await lancer(); } finally { liberer(); }
@@ -850,7 +854,7 @@ export class Agent {
     emit({ type: 'tool_start', name: tool.name, input: vu });
     try {
       // (L'appel est retenu le temps de son exécution : une image qu'il voudrait envoyer est nommée dans la question.)
-      const raw = await dansLAppel(tool.name, call.input, () => this.sousVerrou(call, ctx, emit, lancer, { decision, o, turn, isTainted }));
+      const raw = await dansLAppel(tool.name, call.input, () => this.sousVerrou(call, ctx, emit, lancer, { decision, o, turn, isTainted, vu }));
       const r: ToolResult = typeof raw === 'string' ? { output: raw } : raw;
       // (Une valeur cachée dans l'entrée de cet appel — code de confirmation, mot de passe tapé — l'est aussi quand
       // l'outil la répète dans sa sortie ou son erreur, entière.)

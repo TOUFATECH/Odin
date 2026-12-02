@@ -103,7 +103,14 @@
     "tacheCommande": "une commande sur la machine",
     "tacheOutil": "l'action « {outil} »",
     "tacheCible": "la même cible (« {outil} »)",
-    "tacheOuiLequel": "Ton « {mot} » : pour laquelle ? La demande n°{n} attend ta validation (/yes {id} ou /no {id}), et la demande n°{j} vient de te répondre. Rien n'est parti : dis-moi laquelle."
+    "tachePlafondEnvois": "{n}e envoi vers l'extérieur en moins d'une heure pour les demandes qui tournent ensemble dans cette conversation",
+    "tachePlafondEcritures": "{n}e écriture en moins d'une minute pour les demandes qui tournent ensemble dans cette conversation",
+    "tachePlafondRefus": "Action refusée : {raison} ; tu n'as pas validé (ou personne n'était là). Rien n'est parti.",
+    "tachePrecisionNonLue": "Une précision envoyée par la demande n°{n} est arrivée après ma réponse finale : je ne l'ai pas suivie. Redis-la si elle compte encore.",
+    "masquageActionsFait": "🔐 Dans mon journal des actions, j'ai masqué les clés que j'ai reconnues dans le résumé de {n} ancienne(s) ligne(s) ; {l} ligne(s) au format inattendu sont laissées telles quelles. Un résumé coupé peut encore montrer une valeur (par exemple un code rangé sous un nom de secret). Le journal d'audit n'est pas touché : ses anciennes lignes gardent les clés. C'est définitif.",
+    "masquageActionsFaitAvant": "🔐 Le nettoyage des clés de mon ancien journal des actions est fait (il avait été interrompu juste avant la fin ; je ne sais plus combien de lignes il a changées). Le journal d'audit n'est pas touché.",
+    "masquageActionsRate": "🔐 Je n'ai pas pu masquer les clés de mon ancien journal des actions (l'écriture du fichier a échoué) : rien n'est changé, je réessaierai au prochain démarrage.",
+    "tacheOuiLequel":"Ton « {mot} » : pour laquelle ? La demande n°{n} attend ta validation (/yes {id} ou /no {id}), et la demande n°{j} vient de te répondre. Rien n'est parti : dis-moi laquelle."
   },
   "pasEncore": {
     "reserver": {

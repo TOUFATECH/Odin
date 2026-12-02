@@ -221,7 +221,14 @@
     "tacheCommande": "un comando en la máquina",
     "tacheOutil": "la acción «{outil}»",
     "tacheCible": "el mismo destino («{outil}»)",
-    "tacheOuiLequel": "Tu «{mot}»: ¿para cuál? La petición n.º {n} espera tu validación (/yes {id} o /no {id}) y la petición n.º {j} acaba de responderte. No se ha hecho nada: dime cuál."
+    "tachePlafondEnvois": "envío al exterior n.º {n} en menos de una hora para las peticiones que avanzan juntas en esta conversación",
+    "tachePlafondEcritures": "escritura n.º {n} en menos de un minuto para las peticiones que avanzan juntas en esta conversación",
+    "tachePlafondRefus": "Acción rechazada: {raison}; no la has validado (o no había nadie). No se ha hecho nada.",
+    "tachePrecisionNonLue": "Una precisión enviada por la petición n.º {n} llegó después de mi respuesta final: no la he seguido. Repítela si todavía importa.",
+    "masquageActionsFait": "🔐 En mi registro de acciones, he ocultado las claves que reconocí en el resumen de {n} línea(s) antigua(s); {l} línea(s) con un formato inesperado se quedan como estaban. Un resumen cortado todavía puede mostrar un valor (por ejemplo un código guardado bajo un nombre secreto). El registro de auditoría no se toca: sus líneas antiguas conservan las claves. Es definitivo.",
+    "masquageActionsFaitAvant": "🔐 La limpieza de las claves de mi antiguo registro de acciones está hecha (se había interrumpido justo antes del final; ya no sé cuántas líneas cambió). El registro de auditoría no se toca.",
+    "masquageActionsRate": "🔐 No he podido ocultar las claves de mi antiguo registro de acciones (falló la escritura del archivo): no se ha cambiado nada, lo intentaré en el próximo arranque.",
+    "tacheOuiLequel":"Tu «{mot}»: ¿para cuál? La petición n.º {n} espera tu validación (/yes {id} o /no {id}) y la petición n.º {j} acaba de responderte. No se ha hecho nada: dime cuál."
   },
   "pasEncore": {
     "reserver": {

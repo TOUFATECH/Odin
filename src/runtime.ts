@@ -72,6 +72,7 @@ import { buildJudge } from './mimir/factory.ts';
 import { plafonnerAutonomie, rangerQuestionsGardees } from './migrations/aucun-modele-externe.ts';
 import { fondreConversations } from './migrations/conversation-unique.ts';
 import { masquerHistorique } from './migrations/masquage-historique.ts';
+import { masquerJournalActions } from './migrations/masquage-actions.ts';
 import { cacherValeurs, masquerEntree, valeursCachees } from './core/masquer-appel.ts';
 import { Mimir } from './mimir/decisions.ts';
 import { loadEnvFile } from './settings.ts';
@@ -187,6 +188,8 @@ export function createOdin(opts: CreateOptions = {}): Odin {
     // (Une valeur courte seulement sous un nom de secret, mêmes mots que Redactor.fromEnv : un port n'en est pas un.)
     for (const [k, v] of Object.entries(process.env)) if (/^(CAMERA|MCP)_/.test(k) && v && (v.length >= 8 || /KEY|TOKEN|SECRET|PASSWORD|_SID$|ICS_URL|_CX$/i.test(k))) redactor.add(v);
     masquerHistorique({ mu: muninn, masquer: (t) => redactor.redact(t), coffreLu, langue: cfg.voice?.stt?.language });
+    // De même, une fois, le résumé des anciennes lignes du journal des actions (jamais le journal d'audit : sa décision du 02/12).
+    masquerJournalActions({ mu: muninn, masquer: (t) => redactor.redact(t), coffreLu, langue: cfg.voice?.stt?.language });
   }
   const heimdall = new Heimdall(cfg.policy, opts.approver ?? denyAll, join(paths.logs, 'audit.jsonl'));
   // La réécriture du code suit le réglage code.validation, lu à chaque décision (changé par la parole ou les Réglages).

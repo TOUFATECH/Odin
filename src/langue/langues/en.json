@@ -316,7 +316,14 @@
     "tacheCommande": "a command on the machine",
     "tacheOutil": "the action “{outil}”",
     "tacheCible": "the same target (“{outil}”)",
-    "tacheOuiLequel": "Your “{mot}”: for which one? Request #{n} is waiting for your approval (/yes {id} or /no {id}), and request #{j} has just answered you. Nothing has been done: tell me which one."
+    "tachePlafondEnvois": "outgoing message no. {n} in less than an hour for the requests running together in this conversation",
+    "tachePlafondEcritures": "write no. {n} in less than a minute for the requests running together in this conversation",
+    "tachePlafondRefus": "Action refused: {raison}; you did not approve it (or nobody was there). Nothing was done.",
+    "tachePrecisionNonLue": "A clarification sent by request #{n} arrived after my final answer: I did not follow it. Say it again if it still matters.",
+    "masquageActionsFait": "🔐 In my action log, I masked the keys I recognised in the summary of {n} old line(s); {l} line(s) in an unexpected format are left as they were. A cut-off summary may still show a value (for example a code stored under a secret name). The audit log is untouched: its old lines keep the keys. This is final.",
+    "masquageActionsFaitAvant": "🔐 The cleanup of the keys in my old action log is done (it had been interrupted just before the end; I no longer know how many lines it changed). The audit log is untouched.",
+    "masquageActionsRate": "🔐 I could not mask the keys in my old action log (writing the file failed): nothing was changed, I will try again at the next start.",
+    "tacheOuiLequel":"Your “{mot}”: for which one? Request #{n} is waiting for your approval (/yes {id} or /no {id}), and request #{j} has just answered you. Nothing has been done: tell me which one."
   },
   "pasEncore": {
     "reserver": {

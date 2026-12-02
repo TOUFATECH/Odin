@@ -192,7 +192,14 @@
     "tacheCommande": "ein Befehl auf dem Rechner",
     "tacheOutil": "die Aktion „{outil}“",
     "tacheCible": "dasselbe Ziel („{outil}“)",
-    "tacheOuiLequel": "Dein „{mot}“: wofür? Anfrage Nr. {n} wartet auf deine Bestätigung (/yes {id} oder /no {id}), und Anfrage Nr. {j} hat dir gerade geantwortet. Nichts wurde ausgeführt: sag mir, welche."
+    "tachePlafondEnvois": "{n}. Sendung nach außen in weniger als einer Stunde für die Anfragen, die in diesem Gespräch gleichzeitig laufen",
+    "tachePlafondEcritures": "{n}. Schreibvorgang in weniger als einer Minute für die Anfragen, die in diesem Gespräch gleichzeitig laufen",
+    "tachePlafondRefus": "Aktion abgelehnt: {raison}; du hast sie nicht bestätigt (oder niemand war da). Nichts wurde ausgeführt.",
+    "tachePrecisionNonLue": "Eine Präzisierung von Anfrage Nr. {n} kam nach meiner endgültigen Antwort an: Ich habe sie nicht befolgt. Sag sie noch einmal, wenn sie noch wichtig ist.",
+    "masquageActionsFait": "🔐 In meinem Aktionsprotokoll habe ich die Schlüssel maskiert, die ich in der Zusammenfassung von {n} alten Zeile(n) erkannt habe; {l} Zeile(n) in unerwartetem Format bleiben unverändert. Eine abgeschnittene Zusammenfassung kann noch einen Wert zeigen (zum Beispiel einen Code unter einem geheimen Namen). Das Prüfprotokoll bleibt unverändert: Seine alten Zeilen behalten die Schlüssel. Das ist endgültig.",
+    "masquageActionsFaitAvant": "🔐 Die Bereinigung der Schlüssel in meinem alten Aktionsprotokoll ist erledigt (sie wurde kurz vor dem Ende unterbrochen; ich weiß nicht mehr, wie viele Zeilen sie geändert hat). Das Prüfprotokoll bleibt unverändert.",
+    "masquageActionsRate": "🔐 Ich konnte die Schlüssel in meinem alten Aktionsprotokoll nicht maskieren (das Schreiben der Datei ist fehlgeschlagen): Nichts wurde geändert, ich versuche es beim nächsten Start erneut.",
+    "tacheOuiLequel":"Dein „{mot}“: wofür? Anfrage Nr. {n} wartet auf deine Bestätigung (/yes {id} oder /no {id}), und Anfrage Nr. {j} hat dir gerade geantwortet. Nichts wurde ausgeführt: sag mir, welche."
   },
   "pasEncore": {
     "reserver": {

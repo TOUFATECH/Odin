@@ -60,7 +60,7 @@ export interface Tache {
   /** Les tâches dont elle attend le résultat (tache_attendre). */
   attend: Set<string>;
   /** Les précisions de lui arrivées par une autre demande : lues au prochain pas (`lue` dit à l'envoyeur si elles l'ont été). */
-  precisions: Array<{ texte: string; lue: (oui: boolean) => void }>;
+  precisions: Array<{ texte: string; lue: (oui: boolean) => void; de: number; plusAttendue?: boolean }>;
   /** La conversation a lu un contenu extérieur (posé à chaque appel d'outil par l'agent). */
   marquee?: boolean;
   /** La dernière action lancée (pour dire où elle en est). */
@@ -95,6 +95,8 @@ function gene(a: Pris, b: Pris): boolean {
 }
 
 const GARDE_MS = 6 * 3600_000, GARDE_PAR_CONVERSATION = 50, RANG_MAX_MS = 10_000;
+/** Les plafonds de la conversation entière (les mêmes nombres que ceux de Heimdall pour un tour). */
+const ENVOIS_MAX = 3, ECRITURES_MAX = 10;
 const extrait = (s: string, n = 100) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 export class Taches {
@@ -118,7 +120,10 @@ export class Taches {
       for (const n of t.notices) if (!r.notices.includes(n)) r.notices.push(n);
       return r;
     } catch (e) {
-      this.fermer(t, 'échouée', 'error', (e as Error).message, false);
+      this.fermer(t, 'échouée', 'error', (e as Error)?.message ?? String(e), false);
+      // Finie en erreur : ce qu'elle avait à dire (une précision arrivée trop tard) part avec l'erreur ; la passerelle
+      // l'envoie à la personne (src/bifrost/gateway.ts, `runTurn`).
+      if (t.notices.length && e && typeof e === 'object') { try { (e as { notices?: string[] }).notices = [...((e as { notices?: string[] }).notices ?? []), ...t.notices]; } catch { /* erreur gelée : rien */ } }
       throw e;
     } finally { this.rendreTout(t.id); }
   }
@@ -144,8 +149,12 @@ export class Taches {
   private fermer(t: Tache, etat: Tache['etat'], raison: string, texte: string, tainted: boolean): void {
     Object.assign(t, { etat, raison, texte, tainted, fin: Date.now() });
     t.attend.clear();
-    // Une précision arrivée trop tard (la tâche finissait) n'est pas perdue en silence : l'envoyeur l'apprend.
-    for (const p of t.precisions.splice(0)) p.lue(false);
+    // Une précision arrivée trop tard (la tâche finissait) n'est pas perdue en silence : l'envoyeur l'apprend ; s'il
+    // n'attend plus (il a déjà répondu « pas encore lue »), c'est la réponse de cette tâche qui le dit.
+    for (const p of t.precisions.splice(0)) {
+      p.lue(false);
+      if (p.plusAttendue) { const note = texteTache('tachePrecisionNonLue', t.langue, { n: p.de }); if (!t.notices.includes(note)) t.notices.push(note); }
+    }
     t.finir();
   }
 
@@ -156,6 +165,19 @@ export class Taches {
       for (const t of l) if (!garde.includes(t)) this.parId.delete(t.id);
       if (garde.length) this.parSession.set(s, garde); else this.parSession.delete(s);
     }
+  }
+
+  /**
+   * Pour les essais seulement : oublie tout (tâches, verrous, files, billets, compteurs). Ce qui attendait un verrou ou
+   * un rang est libéré, pour qu'un essai rouge ne laisse rien qui fasse rougir les suivants.
+   */
+  viderPourEssais(): void {
+    const enFile = this.file.splice(0);
+    const attentes = [...this.billets.values()].flatMap((b) => b.attentes);
+    this.parId.clear(); this.parSession.clear(); this.compteurs.clear(); this.arrets.clear(); this.compteursActions.clear();
+    this.tenus = []; this.billets.clear(); this.chaines.clear();
+    for (const f of enFile) f.ok();
+    for (const f of attentes) f();
   }
 
   get(id: string): Tache | undefined { return this.parId.get(id); }
@@ -194,6 +216,17 @@ export class Taches {
     return autres.map((t) => `- n°${t.numero} (identifiant ${t.id}) : ${t.fiable ? `« ${extrait(t.demande, 160)} »` : '(demande d\'un interlocuteur non fiable, texte non repris)'} — ${t.etat === 'en cours' ? `en cours${t.dernierOutil ? `, dernière action : ${t.dernierOutil}` : ', pas encore d\'action'}` : `${t.etat}, résultat disponible`}`).join('\n');
   }
 
+  /**
+   * Les outils proposés au modèle pour un pas de la tâche `id` : les outils `tache_*` seulement quand au moins une AUTRE
+   * tâche tourne dans la conversation, et seulement pour une demande de lui (jamais un membre, un invité, une clé
+   * d'accès). Revu à chaque pas : une autre demande peut arriver, ou finir, pendant celle-ci. Pur, sauf la lecture du registre.
+   */
+  outilsPour<T extends { name: string }>(specs: T[], id: string | undefined): T[] {
+    const t = id ? this.parId.get(id) : undefined;
+    if (t?.fiable && t.etat === 'en cours' && this.autresEnCours(t.sessionId, t.id)) return specs;
+    return specs.filter((s) => !s.name.startsWith('tache_'));
+  }
+
   /** Note la dernière action de la tâche du fil d'exécution (pour dire où elle en est). */
   noterAction(outil: string): void { const t = this.courante(); if (t) t.dernierOutil = outil; }
 
@@ -216,11 +249,28 @@ export class Taches {
     this.compteursActions.set(t.sessionId, c);
     c.ecritures = c.ecritures.filter((x) => maintenant - x < 60_000);
     c.envois = c.envois.filter((x) => maintenant - x < 3600_000);
-    if (o.envoi && c.envois.length + 1 > 3) return `${c.envois.length + 1}e envoi vers l'extérieur en moins d'une heure pour les demandes qui tournent ensemble dans cette conversation`;
-    if (o.ecriture && c.ecritures.length + 1 > 10) return `${c.ecritures.length + 1}e écriture en moins d'une minute pour les demandes qui tournent ensemble dans cette conversation`;
+    if (o.envoi && c.envois.length + 1 > ENVOIS_MAX) return texteTache('tachePlafondEnvois', t.langue, { n: c.envois.length + 1 });
+    if (o.ecriture && c.ecritures.length + 1 > ECRITURES_MAX) return texteTache('tachePlafondEcritures', t.langue, { n: c.ecritures.length + 1 });
     if (o.envoi) c.envois.push(maintenant);
     if (o.ecriture) c.ecritures.push(maintenant);
     return undefined;
+  }
+
+  /**
+   * Tu viens de valider l'action qui dépassait un plafond (en la voyant) : le compte de ce plafond repart de cette
+   * action, pour la conversation. Les actions suivantes de la même fenêtre ne te sont donc pas redemandées une à une ;
+   * la question revient seulement si le plafond est de nouveau dépassé (10 écritures de plus en une minute, 3 envois
+   * de plus en une heure). L'autre compte (écritures ou envois), lui, compte cette action normalement.
+   */
+  plafondValide(o: { ecriture: boolean; envoi: boolean }, maintenant = Date.now()): void {
+    const t = this.courante();
+    if (!t) return;
+    const c = this.compteursActions.get(t.sessionId) ?? { envois: [], ecritures: [] };
+    this.compteursActions.set(t.sessionId, c);
+    c.ecritures = c.ecritures.filter((x) => maintenant - x < 60_000);
+    c.envois = c.envois.filter((x) => maintenant - x < 3600_000);
+    if (o.envoi) c.envois = c.envois.length + 1 > ENVOIS_MAX ? [maintenant] : [...c.envois, maintenant];
+    if (o.ecriture) c.ecritures = c.ecritures.length + 1 > ECRITURES_MAX ? [maintenant] : [...c.ecritures, maintenant];
   }
 
   /** La marque « contenu extérieur lu » de la conversation, vue au moment de l'appel d'outil (posée par l'agent). */
@@ -251,7 +301,7 @@ export class Taches {
     const t = this.trouver(de!, cible);
     if (!t) return `Rien n'a été arrêté : tâche inconnue dans cette conversation (« ${extrait(cible, 40)} »).`;
     if (t.id === de!.id) return 'Rien n\'a été arrêté : c\'est la demande actuelle.';
-    if (t.etat !== 'en cours') return `Rien n'a été arrêté : la demande n°${t.numero} est déjà ${t.etat}${t.texte ? ` (sa réponse : ${extrait(t.texte, 200)})` : ''}.`;
+    if (t.etat !== 'en cours') return `Rien n'a été arrêté : la demande n°${t.numero} est déjà ${t.etat}${t.texte ? ` (sa réponse : ${this.citer(t, 200)})` : ''}.`;
     const stop = this.arrets.get(t.id);
     if (!stop) return `Rien n'a été arrêté : la demande n°${t.numero} ne peut pas être arrêtée d'ici (seulement par « stop »).`;
     stop();
@@ -271,17 +321,37 @@ export class Taches {
     if (!t) return `Rien n'a été transmis : tâche inconnue dans cette conversation (« ${extrait(cible, 40)} »).`;
     if (t.id === de!.id) return 'Rien n\'a été transmis : c\'est la demande actuelle.';
     if (!t.fiable) return 'Rien n\'a été transmis : cette demande ne vient pas du propriétaire.';
-    const pasLue = `Pas lue : la demande n°${t.numero} était finie avant de lire ta précision${t.texte ? ` (sa réponse : ${extrait(t.texte, 200)})` : ''}. Fais la correction toi-même, ici, et dis-le.`;
-    if (t.etat !== 'en cours') return pasLue;
+    const pasLue = () => `Pas lue : la demande n°${t.numero} était finie avant de lire ta précision${t.texte ? ` (sa réponse : ${this.citer(t, 200)})` : ''}. Fais la correction toi-même, ici, et dis-le.`;
+    if (t.etat !== 'en cours') return pasLue();
     // Elle attend celle-ci (tache_attendre) : elle ne lirait qu'après sa fin. Rien n'est transmis (pas d'attente en rond).
     if (this.atteint(t.id, de!.id)) return `Pas transmise : la demande n°${t.numero} attend le résultat de celle-ci. Fais la correction toi-même, ici, et dis-le.`;
     let lue: (oui: boolean) => void = () => {};
     const issue = new Promise<boolean>((ok) => { lue = ok; });
-    t.precisions.push({ texte: de!.texteDemande, lue });
+    const p: Tache['precisions'][number] = { texte: de!.texteDemande, lue, de: de!.numero };
+    t.precisions.push(p);
     de!.attend.add(t.id);
+    // Borne : la tâche visée peut attendre ta validation ou une autre tâche longue ; cette demande n'attend pas plus
+    // que `delaiPrecisionMs` (et ne garde rien pendant ce temps). Passé ce délai, la précision RESTE posée pour elle.
+    let borne: ReturnType<typeof setTimeout> | undefined;
+    const delai = new Promise<'delai'>((ok) => { borne = setTimeout(() => ok('delai'), this.delaiPrecisionMs); borne.unref?.(); });
     try {
-      return (await avecArret(issue, signal)) ? `Transmise et lue : la demande n°${t.numero} suit ta précision.` : pasLue;
-    } finally { de!.attend.delete(t.id); }
+      const r = await avecArret(Promise.race([issue, delai]), signal);
+      if (r === 'delai') {
+        // (Si elle finit sans l'avoir lue, sa réponse te le dira : voir `fermer`.)
+        p.plusAttendue = true;
+        return `Pas encore lue : la demande n°${t.numero} n'a pas encore fait de nouveau pas (elle attend peut-être une validation ou une autre demande). Ta précision reste posée pour elle : elle la lira à son prochain pas ; si elle finit avant, sa réponse le dira. Ne dis pas que c'est corrigé, et ne refais pas le travail ici : dis seulement qu'elle est transmise et sera lue.`;
+      }
+      return r ? `Transmise et lue : la demande n°${t.numero} suit ta précision.` : pasLue();
+    } finally { if (borne) clearTimeout(borne); de!.attend.delete(t.id); }
+  }
+
+  /** Le temps qu'une précision attend d'être lue avant que la demande qui l'envoie réponde « pas encore lue » (60 s ; réglable, essais). */
+  delaiPrecisionMs = 60_000;
+
+  /** La réponse d'une tâche, citée à une autre : enveloppée « non fiable » quand elle a lu un contenu extérieur. */
+  private citer(t: Tache, n: number): string {
+    const texte = extrait(t.texte ?? '', n);
+    return t.tainted || t.marquee ? `\n${wrapUntrusted(`tâche ${t.id}`, texte)}\n` : texte;
   }
 
   /** Les précisions en attente pour la tâche `id` (vidées à la lecture ; l'envoyeur apprend qu'elles sont lues). */
@@ -407,11 +477,17 @@ export class Taches {
 
   // ---------- L'ordre d'arrivée des messages ----------
 
-  private readonly billets = new Map<string, { suivant: number; enAttente: Set<number>; attentes: Array<() => void> }>();
-  private conversation(s: string) { let b = this.billets.get(s); if (!b) { b = { suivant: 1, enAttente: new Set(), attentes: [] }; this.billets.set(s, b); } return b; }
+  // (Les numéros viennent d'un seul compteur pour toutes les conversations : jamais deux fois le même, même après que
+  // l'entrée d'une conversation a été retirée ; un billet déjà rangé, rangé une seconde fois, ne touche donc jamais celui
+  // d'un message arrivé depuis.)
+  private readonly billets = new Map<string, { enAttente: Set<number>; attentes: Array<() => void> }>();
+  private billetSuivant = 1;
+  private conversation(s: string) { let b = this.billets.get(s); if (!b) { b = { enAttente: new Set(), attentes: [] }; this.billets.set(s, b); } return b; }
+  /** Le nombre de conversations qui ont encore un message en attente d'être rangé (essais). */
+  get billetsOuverts(): number { return this.billets.size; }
 
   /** Un billet pour un message qui arrive (pris dès son arrivée, dans l'ordre) : son texte est rangé dans cet ordre. */
-  billet(sessionId: string): number { const b = this.conversation(sessionId), n = b.suivant++; b.enAttente.add(n); return n; }
+  billet(sessionId: string): number { const b = this.conversation(sessionId), n = this.billetSuivant++; b.enAttente.add(n); return n; }
 
   /** Attend que les messages arrivés avant celui-ci soient rangés (au plus quelques secondes : jamais bloqué pour de bon). */
   async attendreRang(sessionId: string, n: number | undefined): Promise<void> {
@@ -427,7 +503,8 @@ export class Taches {
     if (n === undefined) return;
     const b = this.billets.get(sessionId); if (!b || !b.enAttente.delete(n)) return;
     for (const f of b.attentes.splice(0)) f();
-    if (!b.enAttente.size && b.suivant > 1e6) this.billets.delete(sessionId);
+    // Plus rien en attente dans cette conversation : son entrée ne sert plus (pas de croissance sans fin).
+    if (!b.enAttente.size) this.billets.delete(sessionId);
   }
 
   // ---------- Un à la fois pour ce qui ne se partage pas ----------
@@ -493,6 +570,15 @@ export function ressourcesDe(nom: string, risque: Risk, input: Record<string, un
   return [...cibles].sort(([a], [b]) => a.localeCompare(b)).map(([c, sorte]) => ({ cle: `cible:${c}`, mode: 'appel' as const, sorte, outil: nom }));
 }
 
+/**
+ * Le résumé d'une action pour la validation demandée au-delà d'un plafond : le même que celui d'une validation
+ * ordinaire (le résumé de l'outil, sinon son nom et ses paramètres), fait sur l'entrée DÉJÀ masquée (`vu`), puis passé
+ * par le masqueur de texte. Jamais la vraie entrée.
+ */
+export function resumeAction(tool: Pick<Tool, 'name' | 'summarize'>, vu: Record<string, unknown>, masquer: (t: string) => string): string {
+  try { return masquer(tool.summarize?.(vu) ?? `${tool.name} ${JSON.stringify(vu).slice(0, 200)}`); } catch { return tool.name; }
+}
+
 // ---------- Les outils ----------
 
 export const tacheAttendre: Tool = {
@@ -510,7 +596,7 @@ export const tacheArreter: Tool = {
   risk: 'read',
   schema: obj({ tache: str('identifiant de la tâche (m…) ou son numéro') }, ['tache']),
   summarize: (i) => `arrêter la demande ${String(i.tache ?? '')}`,
-  async run(i) { return taches.arreter(String(i.tache ?? '')); },
+  async run(i) { return marquee(taches.arreter(String(i.tache ?? ''))); },
 };
 
 export const tachePreciser: Tool = {
@@ -521,5 +607,8 @@ export const tachePreciser: Tool = {
   summarize: (i) => `passer ta demande comme précision à la demande ${String(i.tache ?? '')}`,
   // Conversation qui a lu un contenu extérieur : Heimdall te demande de confirmer (toujours, jamais « pour toujours »).
   grave: () => (taches.courante()?.marquee ? 'cette conversation a lu un contenu extérieur : je te demande de confirmer avant de passer ta demande à une autre' : undefined),
-  async run(i, ctx) { return taches.preciser(String(i.tache ?? ''), ctx.signal); },
+  async run(i, ctx) { return marquee(await taches.preciser(String(i.tache ?? ''), ctx.signal)); },
 };
+
+/** Une réponse qui cite le texte d'une tâche marquée (enveloppe « non fiable ») reste non fiable chez celle qui la reçoit. */
+function marquee(sortie: string): ToolResult | string { return /<untrusted[\s>]/i.test(sortie) ? { output: sortie, tainted: true } : sortie; }

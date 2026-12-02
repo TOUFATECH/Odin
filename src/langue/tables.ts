@@ -40,7 +40,10 @@ export interface TableLangue {
 export type CleTexte = 'rienCompris' | 'garde' | 'pasEncore' | 'pasCetteLangue' | 'ilMeManque' | 'jeNeConnaisPas' | 'heure' | 'abandonne' | 'faitSansIA' | 'modelePasEntraine'
   // Plusieurs demandes en même temps (src/core/taches-paralleles.ts).
   | 'tacheEnTete' | 'tacheEnTeteSeul' | 'tacheValidation' | 'tacheValidationSeul' | 'tacheRessourceOccupee' | 'tacheRessourceAutre' | 'tacheAttenduRessource'
-  | 'tacheAttendsResultat' | 'tacheAttenduResultat' | 'tacheNavigateur' | 'tacheCommande' | 'tacheOutil' | 'tacheCible' | 'tacheOuiLequel';
+  | 'tacheAttendsResultat' | 'tacheAttenduResultat' | 'tacheNavigateur' | 'tacheCommande' | 'tacheOutil' | 'tacheCible' | 'tacheOuiLequel'
+  | 'tachePlafondEnvois' | 'tachePlafondEcritures' | 'tachePlafondRefus' | 'tachePrecisionNonLue'
+  // Le nettoyage, une fois, des anciennes lignes du journal des actions (src/migrations/masquage-actions.ts).
+  | 'masquageActionsFait' | 'masquageActionsFaitAvant' | 'masquageActionsRate';
 
 const DOSSIER = fileURLToPath(new URL('./langues/', import.meta.url));
 let cache: Map<string, TableLangue> | undefined;

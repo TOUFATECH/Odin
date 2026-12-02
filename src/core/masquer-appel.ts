@@ -108,8 +108,9 @@ export function secretParContexte(nom: string, outil?: string, valeur?: string):
  * secret est masqué ; un nombre de 6 chiffres ou plus passe aussi par le masqueur, qui masque ce qu'il reconnaît.
  * Selon le contexte (`o.outil`, le nom de l'outil) : une carte dans un outil de paiement, un code de confirmation
  * (voir `secretParContexte`). Rien d'autre n'est promis : une valeur que le masqueur ne connaît pas, rangée sous un
- * nom ordinaire (« note », « texte », « cle0 »), ou une carte écrite dans une phrase, reste lisible. Les noms des
- * champs et les booléens ne changent pas.
+ * nom ordinaire (« note », « texte », « cle0 »), ou une carte écrite dans une phrase, reste lisible. Les booléens ne
+ * changent pas ; les noms des champs non plus, sauf un nom que le masqueur reconnaît comme une valeur secrète (une clé
+ * utilisée comme nom de champ), masqué comme le serait une valeur.
  */
 export function masquerEntree<T>(entree: T, masquer: (texte: string) => string, o: { outil?: string } = {}): T {
   const secretSous = (nom: string, valeur: string) => nomDeSecret(nom) || secretParContexte(nom, o.outil, valeur);
@@ -133,7 +134,19 @@ export function masquerEntree<T>(entree: T, masquer: (texte: string) => string, 
     const champs = Object.entries(v as Record<string, unknown>);
     const formulaire = champs.some(([k, x]) => NOMMANTS.has(plat(k)) && typeof x === 'string' && libelleDeSecret(x));
     const aCacher = (k: string, x: unknown) => formulaire && VALEURS.has(plat(k)) && ((typeof x === 'string' && x.length > 0 && !VIDES.has(x.trim().toLowerCase())) || typeof x === 'number');
-    return Object.fromEntries(champs.map(([k, x]) => [k, aCacher(k, x) ? '[SECRET]' : voir(x, k, profondeur + 1)]));
+    // Le NOM d'un champ passe aussi par le masqueur, seul : une clé utilisée comme nom (« {"sk-…": true} ») est
+    // masquée ; un nom ordinaire (« mission », « ville », « password ») ne change pas. Deux noms masqués de la même
+    // façon restent deux champs. Le nom d'origine sert toujours à lire la valeur (nom de secret, formulaire).
+    const noms = new Set<string>();
+    const nomVu = (k: string) => {
+      let base = k;
+      try { base = masquer(k); } catch { /* le nom reste tel quel */ }
+      let m = base;
+      if (base !== k) for (let i = 2; noms.has(m) || Object.hasOwn(v, m); i++) m = `${base} (${i})`;
+      noms.add(m);
+      return m;
+    };
+    return Object.fromEntries(champs.map(([k, x]) => [nomVu(k), aCacher(k, x) ? '[SECRET]' : voir(x, k, profondeur + 1)]));
   };
   return voir(entree, undefined, 0) as T;
 }
@@ -165,7 +178,14 @@ export function valeursCachees(entree: unknown, vue: unknown): string[] {
       return;
     }
     if (!e || !m || typeof e !== 'object' || typeof m !== 'object') return;
-    for (const [k, x] of Object.entries(m as Record<string, unknown>)) voir((e as Record<string, unknown>)[k], x, profondeur + 1);
+    // Un nom de champ masqué (voir `masquerEntree`) : les champs vont deux à deux, dans l'ordre ; le nom caché est rendu
+    // comme une valeur, et sa valeur est lue sous son vrai nom.
+    const ee = Object.entries(e as Record<string, unknown>), mm = Object.entries(m as Record<string, unknown>);
+    if (!Array.isArray(e) && ee.length === mm.length && ee.some(([k], i) => k !== mm[i][0])) {
+      ee.forEach(([k, x], i) => { if (k !== mm[i][0]) voir(k, mm[i][0], profondeur + 1); voir(x, mm[i][1], profondeur + 1); });
+      return;
+    }
+    for (const [k, x] of mm) voir((e as Record<string, unknown>)[k], x, profondeur + 1);
   };
   voir(entree, vue, 0);
   return [...out];

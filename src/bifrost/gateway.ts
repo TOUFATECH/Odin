@@ -712,6 +712,11 @@ export class Gateway {
       if ((m.voice && this.odin.cfg.voice.voiceReplies !== false || askVoice || driving) && ch.sendVoice && ttsReady(this.odin.cfg.voice) && r.text) {
         await speakAudio(r.text, voiceFor(this.odin.cfg.voice, this.odin.cfg), 'opus_48000_64', undefined, process.env, lang).then((a) => toVoiceNote(a)).then((a) => ch.sendVoice!(m.peer, a)).catch((e) => console.error('[voix]', (e as Error).message));
       }
+    } catch (e) {
+      // Une tâche finie en erreur garde ce qu'elle avait à dire (une précision non lue, src/core/taches-paralleles.ts) : envoyé quand même.
+      const notes = (e as { notices?: unknown } | null)?.notices;
+      if (Array.isArray(notes) && notes.length) await ch.send(m.peer, `${taches.enTete(missionId)}ℹ️ ${notes.join(' ')}`).catch(() => undefined);
+      throw e;
     } finally {
       clearInterval(typing);
       this.aborts.delete(cleTache);
