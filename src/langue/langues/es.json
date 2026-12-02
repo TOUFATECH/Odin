@@ -207,7 +207,21 @@
     "heure": "Son las {heure}, {date}.",
     "abandonne": "De acuerdo, abandono esta petición.",
     "faitSansIA": "Hecho sin IA: ninguna responde ahora mismo.",
-    "modelePasEntraine": "Todavía no sé {quoi}: mi propio modelo {sorte} aún no está entrenado. Lo que puedo hacer ya: {proche}."
+    "modelePasEntraine": "Todavía no sé {quoi}: mi propio modelo {sorte} aún no está entrenado. Lo que puedo hacer ya: {proche}.",
+    "tacheEnTete": "↪ n.º {n} «{demande}»",
+    "tacheEnTeteSeul": "↪ n.º {n}",
+    "tacheValidation": "Para la petición n.º {n}: «{demande}»",
+    "tacheValidationSeul": "Para la petición n.º {n}",
+    "tacheRessourceOccupee": "{quoi}: ya lo usa la petición n.º {n}; hago esta justo después.",
+    "tacheRessourceAutre": "{quoi}: otra acción va primero; hago esta justo después.",
+    "tacheAttenduRessource": "Esperé a que otra petición terminara con {quoi} antes de actuar (una después de la otra).",
+    "tacheAttendsResultat": "Espero a que termine la petición n.º {n} para seguir con su resultado.",
+    "tacheAttenduResultat": "Esperé el resultado de la petición n.º {n} para hacer esta.",
+    "tacheNavigateur": "el navegador",
+    "tacheCommande": "un comando en la máquina",
+    "tacheOutil": "la acción «{outil}»",
+    "tacheCible": "el mismo destino («{outil}»)",
+    "tacheOuiLequel": "Tu «{mot}»: ¿para cuál? La petición n.º {n} espera tu validación (/yes {id} o /no {id}) y la petición n.º {j} acaba de responderte. No se ha hecho nada: dime cuál."
   },
   "pasEncore": {
     "reserver": {

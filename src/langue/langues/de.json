@@ -178,7 +178,21 @@
     "heure": "Es ist {heure}, {date}.",
     "abandonne": "In Ordnung, ich lasse diese Anfrage fallen.",
     "faitSansIA": "Ohne KI erledigt: Gerade antwortet keine.",
-    "modelePasEntraine": "Ich kann noch nicht {quoi}: Mein eigenes {sorte} ist noch nicht trainiert. Was ich jetzt schon kann: {proche}."
+    "modelePasEntraine": "Ich kann noch nicht {quoi}: Mein eigenes {sorte} ist noch nicht trainiert. Was ich jetzt schon kann: {proche}.",
+    "tacheEnTete": "↪ Nr. {n} „{demande}“",
+    "tacheEnTeteSeul": "↪ Nr. {n}",
+    "tacheValidation": "Für Anfrage Nr. {n}: „{demande}“",
+    "tacheValidationSeul": "Für Anfrage Nr. {n}",
+    "tacheRessourceOccupee": "{quoi}: wird schon von Anfrage Nr. {n} benutzt; ich mache diese gleich danach.",
+    "tacheRessourceAutre": "{quoi}: eine andere Aktion kommt zuerst; ich mache diese gleich danach.",
+    "tacheAttenduRessource": "Ich habe gewartet, bis eine andere Anfrage mit {quoi} fertig war (eine nach der anderen).",
+    "tacheAttendsResultat": "Ich warte, bis Anfrage Nr. {n} fertig ist, und mache dann mit ihrem Ergebnis weiter.",
+    "tacheAttenduResultat": "Ich habe auf das Ergebnis von Anfrage Nr. {n} gewartet, um diese zu erledigen.",
+    "tacheNavigateur": "der Browser",
+    "tacheCommande": "ein Befehl auf dem Rechner",
+    "tacheOutil": "die Aktion „{outil}“",
+    "tacheCible": "dasselbe Ziel („{outil}“)",
+    "tacheOuiLequel": "Dein „{mot}“: wofür? Anfrage Nr. {n} wartet auf deine Bestätigung (/yes {id} oder /no {id}), und Anfrage Nr. {j} hat dir gerade geantwortet. Nichts wurde ausgeführt: sag mir, welche."
   },
   "pasEncore": {
     "reserver": {

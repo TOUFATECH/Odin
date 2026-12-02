@@ -83,11 +83,17 @@ import { applyUpdate as applyAppUpdate, checkForUpdate, lastUpdateInfo } from '.
 import { learnEnvironment } from '../learn/environment-map.ts';
 import { noterDemandeOdin } from '../valhalla/pronoia/branchement.ts';
 import { habitCron, habitEvents, habitPrompt, habitWhen, knownHabits, newHabits, pendingProposal, recordAsk, revokeTrust, setKnown, type Known, type Trust } from '../learn/habits.ts';
+import { nouvelleMission, taches, texteTache } from '../core/taches-paralleles.ts';
+
+/** Ces canaux ne sont jamais le propriétaire en personne (courriel reçu, appel de Kéryx, appel par l'API) : un tour à la fois. */
+const SANS_PARALLELE = new Set(['mail', 'keryx', 'http']);
 
 export interface GatewayOptions {
   /** Identifiants des propriétaires par canal (ex. { telegram: ['123456'] }). */
   owners: Record<string, string[]>;
   tickMs?: number;
+  /** Délai avant de reprendre les missions coupées par un redémarrage (5 s ; essais). */
+  repriseMs?: number;
   /** Remplace la découverte réseau (tests). */
   discover?: DiscoverFn;
 }
@@ -130,10 +136,15 @@ export function voiceGenderCommand(text: string): 'homme' | 'femme' | undefined 
 
 export class Gateway {
   private channels = new Map<string, Channel>();
-  private queues = new Map<string, Promise<void>>();
   /** Dernière humeur montrée par conversation (autocollant envoyé seulement quand elle change). */
   private lastMood = new Map<string, string>();
+  /** Les tours en cours, un par tâche : clé « conversation \u0000 mission » (plusieurs tâches par conversation, 01/12). */
   private aborts = new Map<string, AbortController>();
+  /** La file d'avant, un tour à la fois par conversation : pour tous, sauf le propriétaire en personne (01/12). */
+  private queues = new Map<string, Promise<void>>();
+  /** La tâche de chaque validation en attente, et la dernière réponse envoyée par conversation (« oui » tout court). */
+  private tachesDesValidations = new Map<string, { mission: string; session: string; at: number }>();
+  private dernieresReponses = new Map<string, { mission: string; at: number }>();
   /** Les validations en attente (src/heimdall/approbations.ts, dans le noyau). */
   private approbations = new Approbations();
   /** Le numéro de l'action montrée dans chaque demande (src/heimdall/actions-journal.ts) : la réponse le porte. */
@@ -190,9 +201,20 @@ export class Gateway {
     if (vaultState(this.odin.paths.home) === 'locked') void pushAll(this.odin.paths.home, { title: 'Odin — coffre verrouillé', body: 'Odin a redémarré : ouvre l\'application et déverrouille le coffre pour qu\'il reprenne le travail.', view: 'home', tag: 'odin-coffre' }).catch(() => 0);
     // Missions coupées par un redémarrage : Odin les reprend là où il en était.
     else if (this.odin.cfg.continuous?.autoResume && this.modelePret()) {
+      // Plusieurs missions coupées dans une même conversation : reprises l'une après l'autre (01/12), chacune nommée ;
+      // la suivante voit ce que la précédente a fait, rien n'est refait deux fois.
+      const parConversation = new Map<string, Array<{ goal: string; started_at: number }>>();
       for (const m of this.odin.muninn.interruptedMissions(Date.now() - 86_400_000)) {
         this.odin.muninn.endMission(m.id, 'en attente', 'interrompue par un redémarrage');
-        setTimeout(() => void this.resume(m.session_id, 'Odin a redémarré pendant ta mission : reprends-la là où tu t\'étais arrêté (vérifie d\'abord ce qui est déjà fait).').catch((e) => console.error('[reprise]', (e as Error).message)), 5000);
+        parConversation.set(m.session_id, [...(parConversation.get(m.session_id) ?? []), m]);
+      }
+      for (const [conv, ms] of parConversation) {
+        setTimeout(() => void (async () => {
+          for (const m of ms.sort((a, b) => a.started_at - b.started_at)) {
+            const quoi = ms.length > 1 && !this.deLaCle(conv) ? ` « ${m.goal.replace(/\s+/g, ' ').slice(0, 120)} »` : '';
+            await this.resume(conv, `Odin a redémarré pendant ta mission${quoi} : reprends-la là où tu t'étais arrêté (vérifie d'abord ce qui est déjà fait).`).catch((e) => console.error('[reprise]', (e as Error).message));
+          }
+        })(), this.opts.repriseMs ?? 5000);
       }
     }
     // Autonomie ramenée à « prudent » par le retrait de l'ancien juge : une bulle le dit, une seule fois.
@@ -241,10 +263,12 @@ export class Gateway {
     let tri: { m: Inbound; retire: boolean; ligne?: string };
     // Une panne du tri ne laisse jamais passer le texte d'origine (il pourrait porter un secret) : il n'est pas gardé.
     try { tri = this.secretsEntrants(m, proprio, compte); } catch { tri = { m: { ...m, text: '[message non trié (erreur du tri) : non gardé]' }, retire: true, ligne: '🔐 Je n\'ai pas pu vérifier ton message : je ne l\'ai pas gardé, renvoie-le.' }; }
-    m = tri.m;
+    // Le billet d'arrivée : deux messages rapides sont rangés dans l'ordre où ils sont arrivés (src/core/taches-paralleles.ts).
+    const conv = `${m.channel}:${m.peer}`, billet = taches.billet(conv);
+    m = { ...tri.m, arrivee: billet };
     // Le tour (et la parole d'un humain) : écrits sur le disque AVANT tout traitement ; une panne ne perd plus le message.
     const tour = noterArrivee(this.odin.muninn, this.odin.paths.home, (s) => this.odin.redactor.redact(s), m, { proprietaire: proprio, compte, appaire: proprio || !!compte || this.odin.muninn.pairingStatus(m.channel, m.peer) === 'approved', secretRetire: tri.retire });
-    try { await this.direSecretsRetires(recu, tri); await this.traiterMessage(m, tour, tri.retire); } catch (e) { tour.finir('échec'); throw e; }
+    try { await this.direSecretsRetires(recu, tri); await this.traiterMessage(m, tour, tri.retire); } catch (e) { tour.finir('échec'); throw e; } finally { taches.ranger(conv, billet); }
     tour.finir('réussi'); // traité tout de suite (commande, validation…) : sinon la file l'a déjà fermé
   }
 
@@ -385,6 +409,12 @@ export class Gateway {
     const bare = text.match(/^\/?(yes|no|oui|non|nan|ok|okay|ouais|vas[- ]y|d'accord|daccord|go|always|toujours)[\s.!]*$/i);
     if (!cmd && bare && owner && this.approbations.taille) {
       const seule = this.approbations.seule();
+      // Plusieurs demandes tournent : une AUTRE demande de la conversation a répondu après cette validation (elle posait
+      // peut-être sa propre question). Un doute : Odin demande laquelle, rien ne part. L'état décide, aucun mot n'est lu.
+      const v = seule ? this.tachesDesValidations.get(seule) : undefined, der = this.dernieresReponses.get(`${m.channel}:${m.peer}`);
+      if (seule && v && der && v.session === `${m.channel}:${m.peer}` && der.mission !== v.mission && der.at > v.at && taches.get(v.mission)?.enParallele) {
+        return ch.send(m.peer, texteTache('tacheOuiLequel', this.odin.cfg.voice?.stt?.language, { mot: bare[1], n: taches.get(v.mission)?.numero ?? '?', id: seule, j: taches.get(der.mission)?.numero ?? '?' }));
+      }
       if (!seule) {
         const l = this.approbations.dansLesTemps();
         if (!l.length) return ch.send(m.peer, TROP_TARD);
@@ -510,7 +540,7 @@ export class Gateway {
     // « stop » du propriétaire : TOUT s'arrête (toutes les conversations, travail continu, tâches de fond, navigateur,
     // entraînement de Soul) et l'initiative est en pause jusqu'à « reprends ». Un membre n'arrête que sa conversation.
     if (!m.parCle && /^\/?(stop|arr[êe]te tout|stoppe tout)[\s.!]*$/i.test(text)) {
-      if (!owner) { this.aborts.get(sessionId)?.abort(); return ch.send(m.peer, '⏹ Arrêté (ta conversation).'); }
+      if (!owner) { this.abortSession(sessionId); return ch.send(m.peer, '⏹ Arrêté (ta conversation).'); }
       const n = this.toutArreter(`${m.channel}:${m.peer}`);
       return ch.send(m.peer, `⏹ Tout est arrêté (${n} conversation(s) en cours, et les tâches de fond) et je ne prends plus d'initiative. Dis « reprends » quand tu veux.`);
     }
@@ -600,17 +630,25 @@ export class Gateway {
       return ch.send(m.peer, `Odin en ligne. 24 h : ${u.tokens_in + u.tokens_out} jetons, ${u.cost_usd.toFixed(3)} $.`);
     }
 
-    // Une file par conversation : les messages sont traités dans l'ordre, jamais en parallèle.
-    const prev = this.queues.get(sessionId) ?? Promise.resolve();
+    // Plusieurs demandes en même temps (01/12), sans limite pour LUI seul (le propriétaire en personne) : chaque message
+    // devient une tâche qui part tout de suite ; deux tâches qui touchent à la même chose passent l'une après l'autre au
+    // moment d'agir, et une tâche peut attendre, arrêter ou préciser une autre (src/core/taches-paralleles.ts).
+    // Pour tout autre (famille, inconnu, clé d'accès, courriel, appel, Kéryx) : la file d'avant, un tour à la fois.
+    // « En personne » : sa conversation du web (`principal`) et ses identifiants de messagerie à lui ; la tablette de la
+    // maison, Pégase, Vénus, le pair « raccourci », la voix et tout autre pair du web gardent la file (02/12).
+    const enPersonne = m.channel === 'web' ? m.peer === 'principal' : (this.opts.owners[m.channel] ?? []).includes(m.peer);
+    const sansFile = owner && enPersonne && !m.parCle && !SANS_PARALLELE.has(m.channel);
+    const prev = sansFile ? Promise.resolve() : this.queues.get(sessionId) ?? Promise.resolve();
     const next = prev.then(() => { tour.enCours(); return this.runTurn(m, ch, sessionId, owner, speaker); })
       .then(() => tour.finir('réussi'), (e) => { tour.finir('échec'); throw e; }).catch((e) => console.error('[bifrost]', (e as Error).message));
-    this.queues.set(sessionId, next);
+    if (!sansFile) this.queues.set(sessionId, next);
     await next;
   }
 
   private async runTurn(m: Inbound, ch: Channel, sessionId: string, owner: boolean, speaker?: ReturnType<Gateway['speakerOf']>): Promise<void> {
-    const ctrl = new AbortController();
-    this.aborts.set(sessionId, ctrl);
+    const ctrl = new AbortController(), missionId = nouvelleMission(), cleTache = `${sessionId}\u0000${missionId}`;
+    this.aborts.set(cleTache, ctrl);
+    const oublierArret = taches.brancherArret(missionId, () => ctrl.abort());
     // « Odin écrit… » tant qu'il travaille (Telegram l'efface au bout de 5 s : on le renouvelle).
     const typing = ch.typing ? setInterval(() => void ch.typing!(m.peer), 4500) : undefined;
     void ch.typing?.(m.peer);
@@ -625,7 +663,7 @@ export class Gateway {
         // Un membre est de confiance (son texte n'est pas une « donnée externe »), mais son autonomie est plafonnée.
         // Kéryx est joint de DEHORS (numéro affiché usurpable) : même propriétaire et code prouvé, son texte reste une
         // donnée non fiable (anti-injection : les actions peu réversibles redemandent alors confirmation « ok envoie »).
-        sessionId, channel: m.channel, peer: m.peer, trusted: (owner || speaker?.role === 'member') && m.channel !== 'keryx', signal: ctrl.signal, speaker, parCle: m.parCle,
+        sessionId, missionId, arrivee: m.arrivee, channel: m.channel, peer: m.peer, trusted: (owner || speaker?.role === 'member') && m.channel !== 'keryx', signal: ctrl.signal, speaker, parCle: m.parCle,
         withoutAi: m.voice === true && this.odin.cfg.voice.brain === 'sans-ia',
         onEvent: (e) => {
           if (e.type === 'tool_start') used.push(e.name);
@@ -653,7 +691,8 @@ export class Gateway {
       const ia = iaLine(r);
       // Hors de l'application : la ligne complète si tu l'as demandée « partout » ; sinon un simple « fait sans IA ».
       const byLine = !owner || !ia || m.channel === 'web' || show === 'jamais' ? '' : show === 'partout' ? `\n\n— ${ia}` : r.ai && !r.ai.needed ? '\n\n🔌 Fait sans IA.' : '';
-      const body = (r.text || '(pas de réponse)') + decisionsFooter(r.decisions) + (r.notices.length ? `\n\nℹ️ ${r.notices.join(' ')}` : '') + byLine;
+      // Plusieurs tâches à la fois : la réponse commence par la demande à laquelle elle répond (rien quand elle était seule).
+      const body = taches.enTete(missionId) + (r.text || '(pas de réponse)') + decisionsFooter(r.decisions) + (r.notices.length ? `\n\nℹ️ ${r.notices.join(' ')}` : '') + byLine;
       // Texte seul : plus d'émoji ajouté à la fin (demande du propriétaire)
       // Une recherche de Pythie pendant ce tour : sur Telegram, la réponse part en carte (Écouter · Fiche · Ouvrir dans Pythie).
       const found = m.channel !== 'web' && ch.name === 'telegram' ? (await this.volvaSince(t0)).sort((a, b) => b.at - a.at)[0] : undefined;
@@ -663,6 +702,7 @@ export class Gateway {
         // Ce qu'Odin ajoute en plus de la recherche (une appli qui a vérifié, une question) part à la suite.
         if (r.text && !r.text.includes(found.answer.slice(0, 60))) await ch.send(m.peer, body, { ...(owner && ia && show !== 'jamais' ? { model: ia } : {}) });
       } else await ch.send(m.peer, body, { final: true, ...(owner && ia && show !== 'jamais' ? { model: ia } : {}) });
+      this.dernieresReponses.set(sessionId, { mission: missionId, at: Date.now() });
       // Tu as parlé : Odin te répond aussi à voix haute (note vocale), si la voix est réglée.
       // … ou quand tu le demandes (« réponds-moi en vocal », « dis-le à voix haute »).
       // (« à voix haute » s'écrit avec un accent : la limite de mot classique ne le voyait pas, la demande était ignorée.)
@@ -674,7 +714,8 @@ export class Gateway {
       }
     } finally {
       clearInterval(typing);
-      this.aborts.delete(sessionId);
+      this.aborts.delete(cleTache);
+      oublierArret();
     }
   }
 
@@ -689,19 +730,25 @@ export class Gateway {
       // sans clé dessinée, derrière la marque d'Odin : son texte ne peut ni imiter la ligne « Demandé par… », ni la repousser.
       const cle = this.deLaCle(req.sessionId);
       if (cle) { const q = this.quotaCle.prendre(req.id, this.odin.cfg.policy.approvalTimeoutSec * 1000); if (q.dire) void this.tellOwner(`🔑 Un programme qui a ta clé d'accès fait naître trop de demandes de validation (${LIMITE_CLE.enAttente} en attente ou ${LIMITE_CLE.parHeure} en une heure, au plus) : je refuse les suivantes sans te déranger. Si ce n'est pas un de tes programmes, change la clé (Réglages, ou « odin web rotate »).`).catch(() => {}); if (!q.ok) return false; }
-      const resume = cle ? `🔑 ${pourLaCarte(req.summary)}` : req.summary, pourquoi = cle ? pourLaCarte(req.reason) : req.reason, raison = cle ? `${DEMANDE_PAR_LA_CLE} ${pourquoi}` : pourquoi;
-      const msg = `${head}\n${cle ? `${DEMANDE_PAR_LA_CLE}\n` : ''}Action : ${resume}\nPourquoi : ${pourquoi}\n${options}`;
+      // Ce qui part en texte (message, carte, liste « plusieurs demandes », ligne au membre) est masqué : le résumé et la
+      // raison peuvent citer un paramètre (une clé, un mot de passe tapé).
+      const sur = this.odin.redactor.redact(req.summary), surPourquoi = this.odin.redactor.redact(req.reason);
+      const resume = cle ? `🔑 ${pourLaCarte(sur)}` : sur, pourquoi = cle ? pourLaCarte(surPourquoi) : surPourquoi, raison = cle ? `${DEMANDE_PAR_LA_CLE} ${pourquoi}` : pourquoi;
+      // Plusieurs tâches à la fois : la demande dit à quelle tâche elle appartient (rien quand une seule tourne).
+      const pourTache = taches.ligneValidation(), saTache = taches.courante();
+      if (saTache) { this.tachesDesValidations.set(req.id, { mission: saTache.id, session: saTache.sessionId, at: Date.now() }); setTimeout(() => this.tachesDesValidations.delete(req.id), this.odin.cfg.policy.approvalTimeoutSec * 1000 + 60_000).unref?.(); }
+      const msg = `${head}\n${pourTache ? `${pourTache}\n` : ''}${cle ? `${DEMANDE_PAR_LA_CLE}\n` : ''}Action : ${resume}\nPourquoi : ${pourquoi}\n${options}`;
       // Heimdall tranche « non » après approvalTimeoutSec : passé ce délai, une réponse dit « trop tard » (rien ne part) ;
       // on oublie la demande une minute après pour ne pas accumuler.
       const answer = this.approbations.attendre(req.id, { echeanceMs: this.odin.cfg.policy.approvalTimeoutSec * 1000, resume });
       const montre = empreinteEnCours();
       if (montre) { this.numerosMontres.set(req.id, numeroCourt(montre)); setTimeout(() => this.numerosMontres.delete(req.id), this.odin.cfg.policy.approvalTimeoutSec * 1000 + 60_000).unref?.(); }
       // Canaux qui savent afficher une carte (interface web) : évènement typé, pas de détection par le texte.
-      target.ch.event?.(target.peer, { type: 'approval', id: req.id, summary: resume, reason: raison, severity: req.severity, grantable: req.grantable });
+      target.ch.event?.(target.peer, { type: 'approval', id: req.id, summary: resume, reason: raison, severity: req.severity, grantable: req.grantable, ...(pourTache ? { tache: pourTache } : {}) });
       await target.ch.send(target.peer, msg, { approval: { id: req.id, grantable: req.grantable } });
       // La demande vient d'un membre : on le prévient que le propriétaire a été sollicité.
       const [sc, ...sp] = req.sessionId.split(':'); const sch = this.channels.get(sc); const speer = sp.join(':');
-      if (sch?.interactive && (sc !== target.ch.name || speer !== target.peer) && this.odin.muninn.userFor(sc, speer)?.role === 'member') await sch.send(speer, `⏳ Cette action (${req.summary.slice(0, 80)}) demande l'accord du propriétaire : je lui ai transmis.`).catch(() => {});
+      if (sch?.interactive && (sc !== target.ch.name || speer !== target.peer) && this.odin.muninn.userFor(sc, speer)?.role === 'member') await sch.send(speer, `⏳ Cette action (${sur.slice(0, 80)}) demande l'accord du propriétaire : je lui ai transmis.`).catch(() => {});
       return answer;
     },
   };
@@ -760,7 +807,7 @@ export class Gateway {
   }
   /** « Stop » : arrête toutes les tâches en cours et met l'initiative en pause. Rend le nombre de tâches arrêtées. */
   toutArreter(par: string): number {
-    const n = this.aborts.size;
+    const n = new Set([...this.aborts.keys()].map((k) => k.split('\u0000')[0])).size;
     for (const a of this.aborts.values()) a.abort();
     for (const c of this.fond) c.abort();
     this.fond.clear();
@@ -771,8 +818,18 @@ export class Gateway {
     return n;
   }
 
-  /** Arrête le tour en cours d'une session (bouton Arrêter de l'onglet Missions). */
-  abortSession(sessionId: string): boolean { const a = this.aborts.get(sessionId); a?.abort(); return Boolean(a); }
+  /** Arrête toutes les tâches en cours d'une conversation (« stop » d'un membre). */
+  abortSession(sessionId: string): boolean {
+    let n = 0;
+    // (Une clé sans mission — la conversation seule — compte aussi : c'est la forme d'avant le 01/12.)
+    for (const [k, a] of this.aborts) if (k === sessionId || k.startsWith(`${sessionId}\u0000`)) { a.abort(); n++; }
+    return n > 0;
+  }
+  /** Arrête UNE tâche (bouton Arrêter de l'onglet Missions) : les autres tâches de la conversation continuent. */
+  abortMission(missionId: string): boolean {
+    for (const [k, a] of this.aborts) if (k.endsWith(`\u0000${missionId}`)) { a.abort(); return true; }
+    return false;
+  }
   /** Relance une mission (« continue ») dans sa session, au nom du propriétaire. */
   async resume(sessionId: string, text = 'Continue la mission là où tu t\'étais arrêté.'): Promise<void> {
     const [channel, ...rest] = sessionId.split(':');
@@ -1625,12 +1682,13 @@ export function decisionsFooter(d: Array<{ summary: string; via: 'mimir' | 'gran
 const JOURNAL_PROMPT = `Écris ton journal de bord du soir pour le propriétaire, en français, court (10 lignes au plus) : ce que tu as fait aujourd'hui, ce que tu as remarqué (réseau, services, sécurité, sauvegardes), puis 1 à 3 conseils concrets pour demain. Appuie-toi UNIQUEMENT sur les faits ci-dessous ; n'invente rien, et dis-le s'il n'y a presque rien à signaler. N'agis pas : n'utilise aucun outil.`;
 
 /** Les faits de la journée, pour le journal du soir (pur côté données). */
-export function dayFacts(odin: { muninn: { listMissions(n: number): Array<{ goal: string; status: string; started_at: number; cost_usd: number }> }; inventory: { events(n: number): Array<{ kind: string; detail: string; at: number }> }; paths: { logs: string } }, now = Date.now(), from?: number): string {
+export function dayFacts(odin: { muninn: { listMissions(n: number): Array<{ goal: string; status: string; started_at: number; cost_usd: number }> }; inventory: { events(n: number): Array<{ kind: string; detail: string; at: number }> }; paths: { logs: string }; redactor?: { redact(s: string): string } }, now = Date.now(), from?: number): string {
   const start = new Date(now); start.setHours(0, 0, 0, 0);
   const since = from ?? start.getTime(), lines: string[] = [];
   const ms = odin.muninn.listMissions(200).filter((m) => m.started_at >= since);
   lines.push(`Missions : ${ms.length}${ms.length ? ` (${ms.filter((m) => m.status === 'terminée').length} terminée(s), ${ms.reduce((n, m) => n + m.cost_usd, 0).toFixed(2)} $)` : ''}`);
-  for (const m of ms.slice(0, 8)) lines.push(`- ${m.goal.slice(0, 100)} → ${m.status}`);
+  // (Le but d'une mission est sa demande : masqué avant de partir dans un rapport.)
+  for (const m of ms.slice(0, 8)) lines.push(`- ${(odin.redactor?.redact(m.goal) ?? m.goal).slice(0, 100)} → ${m.status}`);
   const ev = odin.inventory.events(300).filter((e) => e.at >= since);
   if (ev.length) lines.push(`Réseau : ${ev.length} évènement(s) — ${[...new Set(ev.map((e) => e.kind))].join(', ')}`);
   const auditFile = join(odin.paths.logs, 'audit.jsonl');

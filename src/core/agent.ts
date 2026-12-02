@@ -56,10 +56,12 @@ import { features, featuresPrompt } from '../features.ts';
 import type { Tier } from '../providers/router.ts';
 import { odinCommenceARepondre } from '../valhalla/mathesis/occupe.ts';
 import { debutReponse } from '../brain/nous/occupation.ts';
-import { deciderPuisLancer } from '../heimdall/executer.ts';
+import { deciderPuisLancer, estEnvoi } from '../heimdall/executer.ts';
 import { enGeste, lectureLibre } from './parole-cle.ts';
 import { PasDeModele } from '../brain/porte-modele.ts';
 import { agentQuiVoit, ceQueJeSaisSansElle, creerPorte, dansLAppel, enregistrerPorte } from '../video/envoi-images.ts';
+import { ressourcesDe, taches } from './taches-paralleles.ts';
+import { missionCourante } from '../muninn/mission-courante.ts';
 
 export interface AgentDeps {
   cfg: OdinConfig;
@@ -114,6 +116,10 @@ export interface RunOptions {
   withoutAi?: boolean;
   /** Le message vient de la clé d'accès (un programme) : seules les lectures écrites dans parole-cle.ts partent sans validation. */
   parCle?: boolean;
+  /** L'identifiant de la mission, donné par l'appelant (la passerelle arrête ainsi UNE tâche sans toucher aux autres). */
+  missionId?: string;
+  /** Le billet d'arrivée du message (passerelle) : deux messages rapides sont rangés dans l'ordre où ils sont arrivés. */
+  arrivee?: number;
 }
 
 export interface RunResult {
@@ -152,7 +158,9 @@ export interface RunResult {
   timing?: Record<string, number>;
 }
 
-const SUBAGENT_FORBIDDEN = new Set(['delegate', 'send_message', 'schedule_task', 'schedule_cancel', 'reminder_set', 'skill_propose', 'memory_save']);
+const SUBAGENT_FORBIDDEN = new Set(['delegate', 'send_message', 'schedule_task', 'schedule_cancel', 'reminder_set', 'skill_propose', 'memory_save',
+  // Agir sur les autres demandes de la conversation : la tâche elle-même, jamais ses aides (01/12).
+  'tache_attendre', 'tache_arreter', 'tache_preciser']);
 
 export class Agent {
   readonly deps: AgentDeps;
@@ -180,9 +188,11 @@ export class Agent {
     const spent = { usd: 0 };
     const signal = o.signal ?? new AbortController().signal;
     const trusted = o.trusted ?? true;
-    const untrack = this.deps.router.track((c) => { spent.usd += c; });
     // Mission : un tour de premier niveau, suivi dans l'onglet Missions (état, étapes, coût), arrêtable.
-    const missionId = depth === 0 ? `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` : undefined;
+    const missionId = depth === 0 ? o.missionId ?? `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` : undefined;
+    // Le coût de CETTE tâche seulement (le suivi du routeur voit tous les appels du processus : plusieurs tâches tournent).
+    const pourMoi = missionId ?? missionCourante()?.id;
+    const untrack = this.deps.router.track((c) => { if (!pourMoi || missionCourante()?.id === pourMoi) spent.usd += c; });
     if (missionId) this.deps.muninn.startMission({ id: missionId, sessionId: o.sessionId, goal: userText.replace(/\s+/g, ' '), origin: o.sessionId.startsWith('cron:') ? 'tâche planifiée' : o.sessionId.startsWith('breaker:') || o.sessionId.startsWith('auto:') ? 'initiative' : 'utilisateur' });
     const wrapped: typeof emit = missionId ? (e) => { emit(e); if (e.type === 'tool_start') this.deps.muninn.progressMission(missionId, { lastTool: e.name, costUsd: spent.usd }); } : emit;
     // Journal des routages : chaque appel à une IA pendant ce tour (sous-agents, relecture et juge
@@ -195,7 +205,9 @@ export class Agent {
     // pour que le `finally` le lève toujours.
     const libre = depth === 0 ? odinCommenceARepondre() : undefined;
     try {
-      const r = await withRouteContext(rctx, () => this.turn(userText, o, { emit: wrapped, channel, peer, depth, breaker, maxSteps, costCap, signal, trusted, spent, missionId }));
+      // Plusieurs demandes en même temps (01/12) : le tour est une tâche de la conversation (src/core/taches-paralleles.ts).
+      const tour = () => withRouteContext(rctx, () => this.turn(userText, o, { emit: wrapped, channel, peer, depth, breaker, maxSteps, costCap, signal, trusted, spent, missionId }));
+      const r = missionId ? await taches.executer({ id: missionId, sessionId: o.sessionId, demande: this.deps.redactor.redact(userText), texte: userText, fiable: trusted && !o.parCle && (!o.speaker || o.speaker.role === 'owner'), langue: this.deps.cfg.voice?.stt?.language }, tour) : await tour();
       if (depth === 0) { const sum = turnSummary(rctx.entries); r.turnId = rctx.turnId; r.answeredBy = sum.line || undefined; r.models = sum.models; }
       if (missionId) this.deps.muninn.endMission(missionId, r.stopReason === 'aborted' ? 'arrêtée' : r.stopReason === 'done' ? 'terminée' : 'en attente', r.text, r.costUsd);
       if (missionId) this.deps.muninn.setKv(`mission-stop:${missionId}`, r.stopReason);
@@ -230,14 +242,18 @@ export class Agent {
     // reçoit telle quelle pour son tour seulement (voir `history` plus bas). Les messages d'une personne sont gardés tels
     // quels (décision du propriétaire, 01/12) : masqués seulement là où ils sont montrés.
     const gardee = depth > 0 ? redactor.redact(content) : content;
+    // Deux messages rapides : rangés dans l'ordre où ils sont arrivés (billet pris par la passerelle à l'arrivée).
+    await taches.attendreRang(o.sessionId, o.arrivee);
     muninn.addMessage(o.sessionId, { role: 'user', content: gardee, tainted: !trusted });
+    taches.ranger(o.sessionId, o.arrivee);
 
     // État du tour utile aux outils, prêt avant tout appel à un modèle.
     let tainted = muninn.getSession(o.sessionId)!.tainted === 1;
     let routeOpts: { minTier: Tier; prefer?: string[]; avoid?: string[]; cheapest?: boolean; need?: string } = { minTier: 'standard', need: taskCategory(userText) };
     const ctx: ToolContext = {
       sessionId: o.sessionId, channel, peer, workspace: this.deps.workspace, home: this.deps.home, search: cfg.search, muninn, skills: this.deps.skills, redactor, signal,
-      isTainted: () => tainted,
+      // (La marque vaut pour toute la conversation : une autre tâche qui lit une page web marque aussi celle-ci.)
+      isTainted: () => tainted || muninn.getSession(o.sessionId)?.tainted === 1,
       auteur: o.speaker ? { role: o.speaker.role, nom: o.speaker.name, autonomie: o.speaker.autonomy } : { role: 'owner', nom: 'propriétaire' },
       automatique: o.automatique !== undefined,
       // Les étapes d'un outil long vont à l'interface (texte court, jamais un contenu lu).
@@ -353,6 +369,7 @@ export class Agent {
         return th ? `Il y a ${Math.max(1, Math.round((Date.now() - th.updated) / 60_000))} min, sur ${th.sessionId.split(':')[0]} :\n${threadBlock(th)}` : undefined;
       })(),
       lifeMode: depth > 0 ? undefined : (() => { const lm = getMode(muninn); return lm.mode === 'disponible' ? undefined : lm.mode; })(),
+      tachesParalleles: depth > 0 ? undefined : taches.blocPrompt(missionId),
       tasksInProgress: depth > 0 ? undefined : (() => { const ms = [...muninn.interruptedMissions(Date.now() - 7 * 86_400_000), ...muninn.stalledMissions(Date.now() - 3 * 86_400_000)].filter((m) => m.session_id !== o.sessionId).slice(0, 5); return ms.length ? ms.map((m) => `- ${m.goal.slice(0, 140)} → ${m.status}${m.last_tool ? ` (dernière étape : ${m.last_tool})` : ''}${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`).join('\n') : undefined; })(),
       // Un membre ou un invité : rien de ce qu'Odin sait du propriétaire (épinglé, rappelé) n'entre dans le contexte.
       pinned: owner ? muninn.pinned() : [],
@@ -462,6 +479,14 @@ export class Agent {
           try { muninn.recordRoute({ at: Date.now(), turnId: rc?.turnId ?? '', sessionId: o.sessionId, channel, request: rc?.request ?? '', purpose: 'agent-local', provider: '', label: 'Agent local d\'Odin', tier: '', minTier: '', need: category, reason: why, attempts: [], ok: true, ms: Date.now() - tLocal, tokensIn: 0, tokensOut: 0, costUsd: 0 }); } catch { /* journal facultatif */ }
           break;
         }
+      }
+
+      // Une précision de lui pour CETTE tâche, envoyée pendant qu'elle travaillait (src/core/taches-paralleles.ts,
+      // tache_preciser : ses mots exacts) : lue à ce pas, comme un message de lui. (Collée au message d'avant s'il est de lui.)
+      for (const p of depth === 0 ? taches.precisions(missionId) : []) {
+        const m: Message = { role: 'user', content: p }, k = history.length - 1;
+        muninn.addMessage(o.sessionId, m); turnLog.push(m);
+        if (history[k]?.role === 'user') history[k] = { ...history[k], content: `${history[k].content}\n\n${p}` }; else history.push(m);
       }
 
       let reply;
@@ -582,6 +607,8 @@ export class Agent {
       if (step === maxSteps) { res.stopReason = 'max_steps'; res.text = `Limite de ${maxSteps} étapes atteinte. Dis « continue » pour poursuivre.`; }
     }
 
+    // Une autre tâche de la conversation a lu un contenu extérieur pendant ce tour : la marque vaut aussi ici.
+    if (!tainted && muninn.getSession(o.sessionId)?.tainted === 1) tainted = true;
     // Sources visibles : si Odin a lu le web sans citer ses liens, on les ajoute (seulement ceux réellement lus).
     if (depth === 0 && res.stopReason === 'done' && res.text) res.text = withSources(res.text, turnLog);
     // Relecture par un second modèle quand l'enjeu le justifie (actions sur la machine, faits du web).
@@ -686,7 +713,8 @@ export class Agent {
     }
     // Le fil de la conversation : compressé après chaque échange, pour ne jamais le perdre (même compacté, même des jours plus tard).
     if (depth === 0 && cfg.learning.observe && trusted && !localRepond) {
-      learning.push(this.updateThread(o.sessionId, userText, res.text, turnLog, tainted, signal).catch(() => undefined));
+      // (Un à la fois par conversation : deux tâches qui finissent ensemble ne s'écrasent pas le fil l'une l'autre.)
+      learning.push(taches.unParUn(`fil:${o.sessionId}`, () => this.updateThread(o.sessionId, userText, res.text, turnLog, tainted, signal)).catch(() => undefined));
     }
     // Liens vivants du Cerveau : ce qui a servi ensemble se relie (usage confirmé seulement, propriétaire, tour fiable).
     if (depth === 0 && trusted && !tainted && !turn.suspicious && owner && !o.unattended && res.stopReason === 'done' && consultTour) {
@@ -733,7 +761,43 @@ export class Agent {
     return undefined;
   }
 
+  /**
+   * Plusieurs tâches en même temps (01/12) : Heimdall décide comme avant, avec la marque de TOUTE la conversation
+   * (une autre tâche qui a lu une page web compte aussi). L'enveloppe ne fait rien d'autre : le verrou est pris plus
+   * bas, seulement autour de l'exécution (`sousVerrou`).
+   */
   private async execTool(call: ToolCall, ctx: ToolContext, o: RunOptions, isTainted: () => boolean, emit: (e: AgentEvent) => void, turn: { suspicious: boolean; userRequest: string; tour?: string } = { suspicious: false, userRequest: '' }, decisions: RunResult['decisions'] = [], masque?: ToolCall['input']): Promise<Message> {
+    const marque = () => isTainted() || this.deps.muninn.getSession(o.sessionId)?.tainted === 1;
+    taches.noterMarque(marque());
+    return this.execToolSansVerrou(call, ctx, o, marque, emit, turn, decisions, masque);
+  }
+
+  /**
+   * L'exécution d'une action déjà permise (Heimdall a décidé, tu as dit oui) : elle prend d'abord ce qu'elle touche
+   * (src/core/taches-paralleles.ts) ; deux actions sur la même chose passent l'une après l'autre, et Odin le dit.
+   * Une action qui attend ta validation ne tient donc rien. Les lectures ne prennent rien.
+   */
+  private async sousVerrou<T>(call: ToolCall, ctx: ToolContext, emit: (e: AgentEvent) => void, lancer: () => Promise<T>, a: { decision: { allowed: boolean; via?: string }; o: RunOptions; turn: { suspicious: boolean; userRequest: string; tour?: string }; isTainted: () => boolean }): Promise<T> {
+    const tool = this.deps.tools.get(call.name);
+    taches.noterAction(call.name);
+    // Plusieurs demandes ensemble : les plafonds d'envois et d'écritures valent pour la conversation entière. Au-delà,
+    // Heimdall te DEMANDE (une validation, comme ses propres plafonds) ; une action que tu viens de valider ne compte pas.
+    // (Demandé AVANT de prendre le verrou : une validation en attente ne tient rien.)
+    const depasse = tool ? taches.plafond({ ecriture: tool.risk === 'write' && !(tool.lookup?.(call.input) ?? false), envoi: estEnvoi(tool.name, call.input), validee: a.decision.via === 'human' }) : undefined;
+    if (depasse && tool) {
+      const { o, turn } = a;
+      const ok = (await this.deps.heimdall.gate({
+        tool: tool.name, risk: tool.risk, summary: `${tool.name} — ${depasse}`, sessionId: o.sessionId, tainted: a.isTainted(), unattended: o.unattended, automatique: o.automatique !== undefined,
+        suspicious: turn.suspicious, userRequest: turn.userRequest, tour: turn.tour, maxAutonomy: o.speaker?.role === 'member' ? (o.speaker.autonomy ?? 'prudent') : undefined,
+        grave: `comportement inhabituel, je mets ces demandes en pause : ${depasse}`,
+      })).allowed;
+      if (!ok) throw new Error(`Action refusée : ${depasse} ; tu n'as pas validé (ou personne n'était là). Rien n'est parti.`);
+    }
+    const liberer = await taches.prendre(tool ? ressourcesDe(tool.name, tool.risk, call.input, this.deps.workspace) : [], ctx.signal, (texte) => { try { emit({ type: 'etape', texte }); } catch { /* jamais bloquant */ } });
+    try { return await lancer(); } finally { liberer(); }
+  }
+
+  private async execToolSansVerrou(call: ToolCall, ctx: ToolContext, o: RunOptions, isTainted: () => boolean, emit: (e: AgentEvent) => void, turn: { suspicious: boolean; userRequest: string; tour?: string } = { suspicious: false, userRequest: '' }, decisions: RunResult['decisions'] = [], masque?: ToolCall['input']): Promise<Message> {
     const base = { role: 'tool' as const, toolCallId: call.id, toolName: call.name };
     const tool = this.deps.tools.get(call.name);
     if (!tool) return { ...base, content: `Outil inconnu : ${call.name}` };
@@ -786,7 +850,7 @@ export class Agent {
     emit({ type: 'tool_start', name: tool.name, input: vu });
     try {
       // (L'appel est retenu le temps de son exécution : une image qu'il voudrait envoyer est nommée dans la question.)
-      const raw = await dansLAppel(tool.name, call.input, () => lancer());
+      const raw = await dansLAppel(tool.name, call.input, () => this.sousVerrou(call, ctx, emit, lancer, { decision, o, turn, isTainted }));
       const r: ToolResult = typeof raw === 'string' ? { output: raw } : raw;
       // (Une valeur cachée dans l'entrée de cet appel — code de confirmation, mot de passe tapé — l'est aussi quand
       // l'outil la répète dans sa sortie ou son erreur, entière.)
@@ -848,7 +912,11 @@ export class Agent {
     const hist = muninn.history(sessionId);
     const cut = chooseCut(hist, cfg.agent.contextBudget);
     if (cut <= 0) return;
-    const old = hist.slice(0, cut);
+    // Une autre tâche de la conversation tourne (même longtemps) : on compacte quand même, jusqu'au point propre (aucune
+    // mission coupée en deux) ; ce qui est au-delà reste tel quel, rien n'est résumé sans être coupé.
+    const propre = muninn.coupePossible(sessionId, hist[cut - 1].rowId);
+    const old = hist.slice(0, cut).filter((m) => m.rowId <= propre);
+    if (!old.length) return;
     const prev = muninn.getSession(sessionId)!.summary;
     const router = this.deps.cheapRouter ?? this.deps.router; // résumé : tâche simple, un modèle local suffit
     let summary: string;

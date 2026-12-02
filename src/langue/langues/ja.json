@@ -103,7 +103,21 @@
     "heure": "{date}、{heure}です。",
     "abandonne": "わかりました。このお願いはやめます。",
     "faitSansIA": "AIなしで行いました。今はAIが応答していません。",
-    "modelePasEntraine": "まだ{quoi}はできません。私自身の{sorte}モデルはまだ学習が済んでいません。今すぐできること：{proche}。"
+    "modelePasEntraine": "まだ{quoi}はできません。私自身の{sorte}モデルはまだ学習が済んでいません。今すぐできること：{proche}。",
+    "tacheEnTete": "↪ {n}番「{demande}」",
+    "tacheEnTeteSeul": "↪ {n}番",
+    "tacheValidation": "{n}番のお願い：「{demande}」",
+    "tacheValidationSeul": "{n}番のお願い",
+    "tacheRessourceOccupee": "{quoi}：{n}番のお願いが使用中です。終わったらすぐにこちらをします。",
+    "tacheRessourceAutre": "{quoi}：別の操作が先です。終わったらすぐにこちらをします。",
+    "tacheAttenduRessource": "{quoi}について、別のお願いが終わるのを待ってから動きました（順番に）。",
+    "tacheAttendsResultat": "{n}番のお願いが終わるのを待って、その結果で続けます。",
+    "tacheAttenduResultat": "{n}番のお願いの結果を待ってから、これを行いました。",
+    "tacheNavigateur": "ブラウザー",
+    "tacheCommande": "マシン上のコマンド",
+    "tacheOutil": "操作「{outil}」",
+    "tacheCible": "同じ対象（「{outil}」）",
+    "tacheOuiLequel": "「{mot}」はどちらへの返事ですか？{n}番のお願いが確認を待っています（/yes {id} または /no {id}）。{j}番のお願いがたった今返事をしました。まだ何もしていません。どちらか教えてください。"
   },
   "pasEncore": {
     "reserver": {

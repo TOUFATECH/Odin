@@ -132,6 +132,7 @@ import { pasEntraine } from '../langue/pas-entraine.ts';
 import { forget as forgetAcquis, loadAcquis } from '../learn/acquis.ts';
 import { savingsOf } from '../providers/savings.ts';
 import { origineDemande } from '../valhalla/vidarr/appareils.ts';
+import { traceDeMission } from './trace-mission.ts';
 
 export function ensureWebToken(paths: OdinPaths, rotate = false): string {
   const f = join(paths.home, 'web-token');
@@ -152,6 +153,8 @@ export interface WebHooks {
   testChannel?(name: string): Promise<{ ok: boolean; message: string }>;
   /** Missions : arrêter le tour d'une session, reprendre une mission. */
   abortSession?(sessionId: string): boolean;
+  /** Arrête UNE tâche (plusieurs tâches par conversation, 01/12). */
+  abortMission?(missionId: string): boolean;
   resume?(sessionId: string): Promise<void>;
   /** Relance les services avec la nouvelle configuration (fourni par la passerelle). */
   reload?(): Promise<void>;
@@ -1771,7 +1774,7 @@ export class WebChannel implements Channel {
         this.odin.heimdall.setBreaker(next);
         break;
       }
-      case 'mission_stop': { const m = muninn.getMission(String(b.id)); if (!m) return { ok: false, error: 'mission inconnue' }; const stopped = this.hooks.abortSession?.(m.session_id) ?? false; if (!stopped) muninn.endMission(m.id, 'arrêtée', 'Arrêtée depuis l\'onglet Missions.'); break; }
+      case 'mission_stop': { const m = muninn.getMission(String(b.id)); if (!m) return { ok: false, error: 'mission inconnue' }; const stopped = this.hooks.abortMission?.(m.id) ?? this.hooks.abortSession?.(m.session_id) ?? false; if (!stopped) muninn.endMission(m.id, 'arrêtée', 'Arrêtée depuis l\'onglet Missions.'); break; }
       case 'tour_done': muninn.setKv('tour-done', String(Date.now())); return { ok: true };
       case 'breaker_now': { if (!this.hooks.breakerNow) return { ok: false, error: 'indisponible' }; void this.hooks.breakerNow().catch((e) => console.error('[breaker]', (e as Error).message)).finally(() => this.notify('state')); return { ok: true }; }
       case 'memory_edit': { const c = String(b.content ?? '').trim(); if (!c) return { ok: false, error: 'texte vide' }; if (!muninn.editMemory(Number(b.id), c.slice(0, 2000), true)) return { ok: false, error: 'souvenir introuvable' }; this.notify('state'); return { ok: true }; }
@@ -1982,8 +1985,11 @@ export class WebChannel implements Channel {
       case 'mission_trace': {
         const m = muninn.getMission(String(b.id)); if (!m) return { ok: false, error: 'mission introuvable' };
         const end = m.ended_at ?? Date.now();
-        const items = muninn.messagesBetween(m.session_id, m.started_at - 1000, end + 1000).flatMap((x) => {
-          if (x.role === 'assistant' && x.tool_calls) return (JSON.parse(x.tool_calls) as Array<{ name: string; input: Record<string, unknown> }>).map((c) => ({ at: x.created_at, kind: 'outil', text: `${c.name} ${this.odin.redactor.redact(JSON.stringify(masquerEntree(c.input ?? {}, (t) => this.odin.redactor.redact(t), { outil: c.name }))).slice(0, 160)}` }));
+        // Ses étapes à ELLE, jusqu'au bout, avec ses aides (src/web/trace-mission.ts) ; chaque ligne masquée ici.
+        const items = traceDeMission(muninn, m).flatMap((x) => {
+          // (Chaque valeur est déjà passée par le masqueur : pas de second passage sur le texte entier, qui masquerait à tort
+          // un paramètre voisin d'un secret.)
+          if (x.role === 'assistant' && x.tool_calls) return (JSON.parse(x.tool_calls) as Array<{ name: string; input: Record<string, unknown> }>).map((c) => ({ at: x.created_at, kind: 'outil', text: `${c.name} ${JSON.stringify(masquerEntree(c.input ?? {}, (t) => this.odin.redactor.redact(t), { outil: c.name })).slice(0, 160)}` }));
           if (x.role === 'tool') return [{ at: x.created_at, kind: 'résultat', text: `${x.tool_name ?? ''} → ${this.odin.redactor.redact(x.content).slice(0, 220)}` }];
           if (x.role === 'assistant' && x.content) return [{ at: x.created_at, kind: 'réponse', text: x.content.slice(0, 300) }];
           if (x.role === 'user') return [{ at: x.created_at, kind: 'demande', text: this.odin.redactor.redact(x.content).slice(0, 200) }];

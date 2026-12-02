@@ -37,7 +37,10 @@ export interface TableLangue {
   /** Les sortes de modèles (« d'écoute », « de voix »…) et ce que chaque fonction en attente dit d'elle-même. */
   modeles: { sortes: Record<string, string>; choses: Record<string, { quoi: string; proche: string }> };
 }
-export type CleTexte = 'rienCompris' | 'garde' | 'pasEncore' | 'pasCetteLangue' | 'ilMeManque' | 'jeNeConnaisPas' | 'heure' | 'abandonne' | 'faitSansIA' | 'modelePasEntraine';
+export type CleTexte = 'rienCompris' | 'garde' | 'pasEncore' | 'pasCetteLangue' | 'ilMeManque' | 'jeNeConnaisPas' | 'heure' | 'abandonne' | 'faitSansIA' | 'modelePasEntraine'
+  // Plusieurs demandes en même temps (src/core/taches-paralleles.ts).
+  | 'tacheEnTete' | 'tacheEnTeteSeul' | 'tacheValidation' | 'tacheValidationSeul' | 'tacheRessourceOccupee' | 'tacheRessourceAutre' | 'tacheAttenduRessource'
+  | 'tacheAttendsResultat' | 'tacheAttenduResultat' | 'tacheNavigateur' | 'tacheCommande' | 'tacheOutil' | 'tacheCible' | 'tacheOuiLequel';
 
 const DOSSIER = fileURLToPath(new URL('./langues/', import.meta.url));
 let cache: Map<string, TableLangue> | undefined;
