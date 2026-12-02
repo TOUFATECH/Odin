@@ -191,6 +191,115 @@ export function valeursCachees(entree: unknown, vue: unknown): string[] {
   return [...out];
 }
 
+// Les valeurs cachées dans les entrées des appels d'UN tour (une demande d'une tâche : l'objet du tour, créé à chaque
+// tour) : connues jusqu'à la fin de ce tour, puis oubliées avec lui. Jamais d'un tour à l'autre ni d'une tâche à l'autre.
+// `toutes` : pour les sorties des outils, leurs erreurs, les raisons de refus et les sorties déjà gardées du tour.
+// `uniques` : les seuls codes à usage unique dont le NOM le dit sans ambiguïté (« otp », « totp », « 2fa », « mfa »,
+// « passcode », « 验证码 »…) ; ce sont les seules valeurs retirées du TEXTE d'Odin (sa réponse). Un mot de passe
+// qu'il vient de choisir, un jeton, un « code » reconnu seulement par le nom de l'outil y restent : le propriétaire
+// doit pouvoir les lire.
+export interface CachesTour { toutes: Set<string>; uniques: Set<string> }
+const DU_TOUR = new WeakMap<object, CachesTour>();
+/** Les valeurs cachées du tour `tour` (vides au premier appel). */
+export function cachesDuTour(tour: object): CachesTour {
+  let s = DU_TOUR.get(tour);
+  if (!s) { s = { toutes: new Set(), uniques: new Set() }; DU_TOUR.set(tour, s); }
+  return s;
+}
+
+const UNIQUES = new Set(['otp', 'totp', '2fa', 'mfa', 'passcode', '验证码', '驗證碼', '認証コード', '인증코드'].map(plat));
+// Un des mots du nom (ou plusieurs à la suite) est-il dans `liste` ? (« otpCode », « code_2fa », « cle_api ».)
+const contient = (nom: string, liste: Set<string>, sauf?: string) => {
+  const mots = motsDe(nom);
+  for (let i = 0; i < mots.length; i++) for (let j = i + 1; j <= Math.min(mots.length, i + 4); j++) {
+    const m = mots.slice(i, j).join('');
+    if (liste.has(m) && !PAS_UN_SECRET.has(m) && m !== sauf) return true;
+  }
+  return false;
+};
+
+/**
+ * Range dans le tour les valeurs cachées d'un appel (`entree` et sa copie masquée `vu`, voir `valeursCachees`).
+ * Prudence pour ce qui sera nettoyé après coup dans des textes gardés pour de bon : une valeur reconnue seulement
+ * par le contexte (« code » dans un outil qui confirme, « code_verification », un libellé « Code » de formulaire) ou
+ * rangée sous « pin » n'est retenue que si elle est faite de 4 à 8 chiffres seulement (un code de confirmation). Une
+ * référence de réservation (« AF12K7 »), de commande (« CMD-4821 ») ou une heure (« 12:30 ») reste lisible ailleurs
+ * (la sortie de l'appel qui l'a reçue en est toujours nettoyée, comme avant). Un nom de secret sans ambiguïté (mot de
+ * passe, jeton, clé d'API, otp…) : retenue telle quelle.
+ */
+export function retenirCaches(tour: object, entree: unknown, vu: unknown): void {
+  const c = cachesDuTour(tour), faibles = new Set<string>(), fortes = new Set<string>(), uniques = new Set<string>();
+  const feuille = (v: unknown, nom: string) => {
+    if (typeof v !== 'string' && !(typeof v === 'number' && Number.isInteger(v))) return;
+    const t = (typeof v === 'number' ? String(Math.abs(v)) : v).trim();
+    if (contient(nom, UNIQUES)) uniques.add(t);
+    if (!/^\d{4,8}$/.test(t) && !contient(nom, SECRETS, 'pin')) faibles.add(t); else fortes.add(t);
+  };
+  const voir = (v: unknown, nom: string | undefined, profondeur: number): void => {
+    if (profondeur > PROFONDEUR_MAX || v === null || typeof v !== 'object') { if (nom) feuille(v, nom); return; }
+    if (Array.isArray(v)) { for (const x of v) voir(x, nom, profondeur + 1); return; }
+    const champs = Object.entries(v as Record<string, unknown>);
+    // (Un formulaire : la valeur est lue sous le libellé du champ qu'elle remplit.)
+    const libelle = champs.find(([k, x]) => NOMMANTS.has(plat(k)) && typeof x === 'string' && libelleDeSecret(x))?.[1] as string | undefined;
+    for (const [k, x] of champs) voir(x, libelle !== undefined && VALEURS.has(plat(k)) ? libelle : k, profondeur + 1);
+  };
+  voir(entree, undefined, 0);
+  for (const v of valeursCachees(entree, vu)) {
+    if (faibles.has(v) && !fortes.has(v)) continue;
+    c.toutes.add(v);
+    if (uniques.has(v)) c.uniques.add(v);
+  }
+}
+
+/** Ce que `nettoyerGardes` touche dans la mémoire des conversations (src/muninn/store.ts). */
+export interface MessagesGardes<L extends { id: number; content: string }> {
+  allMessages(sessionId: string): L[];
+  remplacerMessages(lignes: L[], o?: { siTailleConnue?: boolean }): number;
+}
+
+/** Les messages gardés pendant un tour (numéro de ligne et message), et ceux qui attendent encore leur réécriture. */
+export interface GardesTour<M> { lignes: Array<{ id: number; m: M }>; enAttente: Map<number, string> }
+
+/**
+ * Les messages déjà gardés pendant ce tour qui citent une valeur cachée APRÈS eux (un code lu dans un courriel, puis
+ * tapé à l'étape suivante) : nettoyés par `cacherValeurs` — la sortie d'un outil de toutes les valeurs du tour, un
+ * texte d'Odin des seuls codes à usage unique (voir `cachesDuTour`), jamais un message d'une personne. Dans `journal`
+ * (le journal du tour : une copie remplace le message à sa place) et dans la mémoire (une seule réécriture,
+ * `remplacerMessages`, seulement si aucun autre processus d'Odin n'a écrit dans le fichier entre-temps). Le message
+ * lui-même n'est pas changé : l'historique que lit le modèle garde la sortie d'origine d'une étape d'AVANT (il doit
+ * pouvoir retaper le code) ; les sorties des étapes d'après et ses propres textes, eux, lui arrivent déjà nettoyés.
+ * Une réécriture ratée ne change rien : elle est retentée une fois, à la fin du tour (`finDeTour`) ; si elle rate
+ * encore, une ligne au journal technique, sans la valeur, et ces lignes restent telles quelles sur le disque. En mode
+ * privé (lignes en mémoire vive seulement), rien n'est réécrit. Rend le nombre de messages nettoyés à ce passage.
+ */
+export function nettoyerGardes<M extends { role: string; content: string }, L extends { id: number; content: string }>(tour: object, gardes: GardesTour<M>, journal: M[], memoire: MessagesGardes<L>, sessionId: string, o: { finDeTour?: boolean } = {}): number {
+  const c = cachesDuTour(tour), toutes = [...c.toutes], uniques = [...c.uniques];
+  let nouveaux = 0;
+  if (toutes.length) for (const g of gardes.lignes) {
+    const v = g.m.role === 'tool' ? toutes : g.m.role === 'assistant' ? uniques : [];
+    if (!v.length) continue;
+    const propre = cacherValeurs(g.m.content, v);
+    if (propre === g.m.content) continue;
+    const copie = { ...g.m, content: propre }, i = journal.indexOf(g.m);
+    if (i >= 0) journal[i] = copie;
+    g.m = copie;
+    gardes.enAttente.set(g.id, propre);
+    nouveaux++;
+  }
+  if (!gardes.enAttente.size || (!nouveaux && !o.finDeTour)) return nouveaux;
+  const lignes = memoire.allMessages(sessionId).filter((l) => gardes.enAttente.has(l.id)).map((l) => ({ ...l, content: gardes.enAttente.get(l.id)! }));
+  try {
+    if (lignes.length) memoire.remplacerMessages(lignes, { siTailleConnue: true });
+    gardes.enAttente.clear();
+  } catch (e) {
+    if (o.finDeTour) {
+      console.error(`[masquage du tour] ${gardes.enAttente.size} message(s) gardé(s) citent encore une valeur tapée pendant le tour : la mémoire n'a pas pu être réécrite (${String((e as Error)?.message ?? e).slice(0, 160)}) ; ils restent tels quels sur le disque`);
+      gardes.enAttente.clear();
+    }
+  }
+  return nouveaux;
+}
+
 const AUTOUR = /[\p{L}\p{N}_]/u;
 /**
  * `texte` sans les `valeurs` (remplacées par « [SECRET] ») là où elles sont entières : pas collées à une lettre, un

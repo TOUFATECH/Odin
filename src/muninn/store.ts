@@ -278,7 +278,7 @@ export class Mnemosyne {
    * Ensuite seulement, l'ordre de la conversation et la recherche suivent. Lève si la réécriture échoue (rien n'a
    * changé). Rend le nombre de lignes remplacées.
    */
-  remplacerMessages(lignes: MessageRow[], o: { avantRenommage?(): void } = {}): number {
+  remplacerMessages(lignes: MessageRow[], o: { avantRenommage?(): void; siTailleConnue?: boolean } = {}): number {
     const copies = lignes.filter((l) => this.messages.has(l.id)).map((l) => ({ ...l }) as MessageRow & Record<string, unknown>);
     const n = this.messages.remplacerSurPlace(copies, o);
     if (!n) return 0;

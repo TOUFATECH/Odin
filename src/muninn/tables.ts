@@ -23,6 +23,9 @@ export class Table<T extends Row> {
   private readonly rows = new Map<Key, T>();
   private ops = 0;
   private seq = 0;
+  /** La taille du fichier telle que CE processus l'a laissée (lue, ajoutée, réécrite) : un autre processus d'Odin qui y
+   *  ajoute une ligne la fait différer (voir `remplacerSurPlace`, `siTailleConnue`). */
+  private taille = 0;
   /** Lignes gardées en mémoire vive seulement (mode privé) : jamais écrites sur le disque. */
   private readonly volatile = new Set<Key>();
   readonly file: string | null;
@@ -36,6 +39,7 @@ export class Table<T extends Row> {
 
   private load(file: string): void {
     const text = readFileSync(file, 'utf8');
+    this.taille = Buffer.byteLength(text);
     for (const line of text.split('\n')) {
       if (!line) continue;
       let op: { p?: T; d?: Key; seq?: number };
@@ -50,7 +54,9 @@ export class Table<T extends Row> {
   private bump(r: T): void { const id = r.id; if (typeof id === 'number' && id > this.seq) this.seq = id; }
   private write(op: object): void {
     if (!this.file) return;
-    appendFileSync(this.file, `${JSON.stringify(op)}\n`);
+    const ligne = `${JSON.stringify(op)}\n`;
+    appendFileSync(this.file, ligne);
+    this.taille += Buffer.byteLength(ligne);
     if (++this.ops > 2000 && this.ops > this.rows.size * 3) this.compact();
   }
 
@@ -94,7 +100,9 @@ export class Table<T extends Row> {
     for (const r of puts) { const k = this.keyOf(r); this.rows.set(k, r); this.bump(r); ops.push({ p: r }); }
     if (!this.file || !ops.length) return;
     if (ops.length > 500 && ops.length * 2 > this.rows.size) { this.compact(); return; }
-    appendFileSync(this.file, `${ops.map((o) => JSON.stringify(o)).join('\n')}\n`);
+    const bloc = `${ops.map((o) => JSON.stringify(o)).join('\n')}\n`;
+    appendFileSync(this.file, bloc);
+    this.taille += Buffer.byteLength(bloc);
     this.ops += ops.length;
     if (this.ops > 2000 && this.ops > this.rows.size * 3) this.compact();
   }
@@ -104,8 +112,10 @@ export class Table<T extends Row> {
     if (!this.file) return;
     const tmp = `${this.file}.tmp`;
     const lines = [JSON.stringify({ seq: this.seq }), ...[...this.rows].filter(([k]) => !this.volatile.has(k)).map(([, r]) => JSON.stringify({ p: r }))];
-    ecrireDurable(tmp, `${lines.join('\n')}\n`);
+    const texte = `${lines.join('\n')}\n`;
+    ecrireDurable(tmp, texte);
     renameSync(tmp, this.file);
+    this.taille = Buffer.byteLength(texte);
     this.ops = this.rows.size + 1;
   }
 
@@ -116,17 +126,26 @@ export class Table<T extends Row> {
    * changerait de place au rechargement). Tout ou rien : si une étape échoue, rien ne change, ni sur le disque ni en
    * mémoire vive, et l'erreur remonte. `avantRenommage` : pour les essais (un arrêt simulé juste avant le renommage).
    * Rend le nombre de lignes remplacées.
+   * `siTailleConnue` : seulement si le fichier a encore la taille que CE processus lui connaît (vérifié avant d'écrire
+   * et juste avant le renommage) ; sinon un autre processus d'Odin y a écrit, et la réécriture effacerait sa ligne :
+   * rien n'est fait, l'erreur remonte.
    */
-  remplacerSurPlace(lignes: T[], o: { avantRenommage?(): void } = {}): number {
+  remplacerSurPlace(lignes: T[], o: { avantRenommage?(): void; siTailleConnue?: boolean } = {}): number {
     const nouvelles = new Map<Key, T>();
     for (const r of lignes) { const k = this.keyOf(r); if (this.rows.has(k) && !this.volatile.has(k)) nouvelles.set(k, r); }
     if (!nouvelles.size) return 0;
     const ordre = [...this.rows].filter(([k]) => !this.volatile.has(k));
     const attendues = [JSON.stringify({ seq: this.seq }), ...ordre.map(([k, r]) => JSON.stringify({ p: nouvelles.get(k) ?? r }))];
     if (this.file) {
-      const tmp = `${this.file}.tmp`;
+      const tmp = `${this.file}.tmp`, fichier = this.file, texte = `${attendues.join('\n')}\n`;
+      const inchange = () => {
+        let t = 0;
+        try { t = statSync(fichier).size; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+        if (t !== this.taille) throw new Error('réécriture : le fichier a été changé par un autre processus');
+      };
+      if (o.siTailleConnue) inchange();
       try {
-        ecrireDurable(tmp, `${attendues.join('\n')}\n`);
+        ecrireDurable(tmp, texte);
         const relues = readFileSync(tmp, 'utf8').split('\n');
         if (relues.at(-1) === '') relues.pop();
         if (relues.length !== attendues.length) throw new Error('réécriture : le nombre de lignes relues diffère');
@@ -138,7 +157,9 @@ export class Table<T extends Row> {
           if (relues[i] !== attendues[i]) throw new Error(`réécriture : ligne ${i + 1} différente de l'attendue`);
         }
         o.avantRenommage?.();
+        if (o.siTailleConnue) inchange();
         renameSync(tmp, this.file);
+        this.taille = Buffer.byteLength(texte);
       } catch (e) {
         try { rmSync(tmp, { force: true }); } catch { /* laissé : jamais relu (seul le fichier de la table l'est) */ }
         throw e;

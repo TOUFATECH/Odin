@@ -19,7 +19,7 @@ const FORMAT_EXTERIEUR = /\.(eml|msg|mbox|ics|ical|vcs|vcf|html?|mht(ml)?|xml|rs
 import type { Mimir } from '../mimir/decisions.ts';
 import type { Heimdall } from '../heimdall/policy.ts';
 import type { Redactor } from '../heimdall/redact.ts';
-import { cacherValeurs, masquerEntree, valeursCachees } from './masquer-appel.ts';
+import { cacherValeurs, cachesDuTour, masquerEntree, nettoyerGardes, retenirCaches, valeursCachees, type GardesTour } from './masquer-appel.ts';
 import type { Mnemosyne } from '../muninn/store.ts';
 import type { Embedder } from '../muninn/embed.ts';
 import type { Router } from '../providers/router.ts';
@@ -434,6 +434,8 @@ export class Agent {
     const appelsMasques = new Set<string>();
     // La copie masquée de chaque appel, faite une seule fois : gardée, puis reprise pour les événements de l'outil.
     const copiesMasquees = new Map<string, ToolCall['input']>();
+    // Les messages gardés pendant ce tour : nettoyés après coup d'une valeur tapée plus tard dans le tour (src/core/masquer-appel.ts).
+    const gardesDuTour: GardesTour<Message> = { lignes: [], enAttente: new Map() };
     let verifyAsked = false, crossAsked = false, triedAsked = false;
     let lastProvider = '';
     // Classement des agents : l'agent local d'Odin classé avant les agents connectés prend le tour d'abord (voir plus bas).
@@ -551,11 +553,11 @@ export class Agent {
       // La charte, puis les accords (un modèle peut oublier qu'Odin est une femme : « je suis prêt » → « prête »).
       const shown = !reply.toolCalls.length && depth === 0 ? accorder(polishReply(tagged.text, tools.all().map((x) => x.name)), genreOdin(cfg)) : tagged.text;
       // Les paramètres des outils sont gardés masqués, comme le texte (l'outil reçoit les vrais, de `reply.toolCalls`).
-      const assistant: Message = { role: 'assistant', content: redactor.redact(shown), toolCalls: reply.toolCalls.length ? reply.toolCalls.map((c) => { const input = masquerEntree(c.input, (x) => redactor.redact(x), { outil: c.name }); copiesMasquees.set(c.id, input); if (JSON.stringify(input) !== JSON.stringify(c.input)) appelsMasques.add(c.id); return { ...c, input }; }) : undefined };
+      const assistant: Message = { role: 'assistant', content: redactor.redact(cacherValeurs(shown, [...cachesDuTour(turn).uniques])), toolCalls: reply.toolCalls.length ? reply.toolCalls.map((c) => { const input = masquerEntree(c.input, (x) => redactor.redact(x), { outil: c.name }); copiesMasquees.set(c.id, input); if (JSON.stringify(input) !== JSON.stringify(c.input)) appelsMasques.add(c.id); return { ...c, input }; }) : undefined };
       // La réflexion (DeepSeek, Kimi) suit le tour pour le modèle, mais n'est ni montrée ni enregistrée.
       history.push(reply.reasoning ? { ...assistant, reasoning: redactor.redact(reply.reasoning) } : assistant);
       turnLog.push(assistant);
-      muninn.addMessage(o.sessionId, assistant);
+      gardesDuTour.lignes.push({ id: muninn.addMessage(o.sessionId, assistant), m: assistant });
       if (assistant.content) emit({ type: 'text', text: assistant.content });
 
       if (!reply.toolCalls.length) {
@@ -601,11 +603,14 @@ export class Agent {
         if (r.tainted && !tainted) { tainted = true; muninn.markTainted(o.sessionId); }
         history.push(r);
         turnLog.push(r);
-        muninn.addMessage(o.sessionId, r);
+        gardesDuTour.lignes.push({ id: muninn.addMessage(o.sessionId, r), m: r });
       }
+      nettoyerGardes(turn, gardesDuTour, turnLog, muninn, o.sessionId);
       if ([...seen.values()].some((v) => v >= 5)) { res.stopReason = 'loop'; res.text = 'Je tourne en rond sur la même action ; je m\'arrête pour ne pas gaspiller ton budget.'; break; }
       if (step === maxSteps) { res.stopReason = 'max_steps'; res.text = `Limite de ${maxSteps} étapes atteinte. Dis « continue » pour poursuivre.`; }
     }
+    // (Fin du tour : une réécriture des messages gardés qui avait raté est retentée une fois.)
+    nettoyerGardes(turn, gardesDuTour, turnLog, muninn, o.sessionId, { finDeTour: true });
 
     // Une autre tâche de la conversation a lu un contenu extérieur pendant ce tour : la marque vaut aussi ici.
     if (!tainted && muninn.getSession(o.sessionId)?.tainted === 1) tainted = true;
@@ -839,7 +844,9 @@ export class Agent {
     });
     const summary = resumeVu();
     // (Les valeurs cachées dans l'entrée de cet appel le sont aussi dans la raison d'un refus ou d'une action grave, et dans la sortie.)
-    const caches = valeursCachees(call.input, vu), redRaison = (t: string) => red(cacherValeurs(t, caches));
+    // (Et celles des appels d'avant dans le même tour : une sortie, une erreur ou un refus qui les répète ensuite.)
+    retenirCaches(turn, call.input, vu);
+    const caches = [...new Set([...valeursCachees(call.input, vu), ...cachesDuTour(turn).toutes])], redRaison = (t: string) => red(cacherValeurs(t, caches));
     if (decision.allowed && (decision.via === 'mimir' || decision.via === 'grant' || decision.via === 'breaker')) decisions.push({ tool: tool.name, summary, via: decision.via, severity: decision.severity, why: redRaison(decision.why ?? '') });
     if (!decision.allowed || decision.severity || decision.via !== 'policy') {
       emit({ type: 'decision', tool: tool.name, summary, allowed: decision.allowed, via: decision.allowed ? decision.via : undefined, severity: decision.severity, why: redRaison(decision.allowed ? decision.why ?? '' : decision.reason) });
