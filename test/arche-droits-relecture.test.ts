@@ -58,7 +58,8 @@ function monde() {
 }
 
 // Les actions d'Arche laissées ouvertes (lues dans le module, une à une) : des lectures, et deux cas tenus par une règle.
-const LECTURES = ['lister', 'journaux', 'nouvelles_versions', 'images', 'ports', 'services', 'tableau', 'fiche', 'journal_direct', 'volumes', 'reseaux', 'piles', 'catalogue', 'mises_a_jour', 'limites', 'etat_dit', 'etat_ressources'];
+// (suite du 02/12 : « journaux » et « journal_direct » passent au propriétaire seul, comme « Tous les journaux »)
+const LECTURES = ['lister', 'nouvelles_versions', 'images', 'ports', 'services', 'tableau', 'fiche', 'volumes', 'reseaux', 'piles', 'catalogue', 'mises_a_jour', 'limites', 'etat_dit', 'etat_ressources'];
 const SELON_ENTREE = ['demarrer', 'commande']; // demarrer : ouvert seulement pour un conteneur sorti tout seul ; commande : ouverte seulement pour une lecture (ps, logs…)
 const ENTREE: Record<string, unknown> = { conteneur: 'dort', image: 'registre.example.org/autre:1.0', ligne: 'rm web', commande: 'ls', service: 'site', pile: 'p', volume: 'v', reseau: 'r', nom: 'x', geste: 'arreter', app: 'wiki', texte: 'services:\n  a:\n    image: x', min: 1 };
 
@@ -146,7 +147,7 @@ test('Arche : tablettes « maison » et « complet », par le vrai serveur de l\
     // maison et par Valhalla avant l'appli : aucun geste. Le module, lui, n'en ajoute plus.)
     assert.ok((lectures.complet ?? 0) <= 2 * tuiles.length + 4, `lectures avant refus : ${JSON.stringify(lectures)}`);
     // Une tablette « complet » qui parle à Odin : l'action lancée pendant sa demande reste « depuis la tablette ».
-    for (const id of ['supprimer', 'lancer', 'executer', 'arreter', 'regler_service', 'journaux_tous']) {
+    for (const id of ['supprimer', 'lancer', 'executer', 'arreter', 'regler_service', 'journaux_tous', 'journaux', 'journal_direct', 'auto_maj_cocher', 'auto_maj_heures', 'auto_maj']) {
       dit = id; w.appels.length = 0;
       const r = await poster('/api/maison/dire', { texte: `fais ${id}` }, tablettes.complet);
       assert.match(String(r.corps.text), /Refusé depuis .*Salon/, id);

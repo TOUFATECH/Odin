@@ -24,9 +24,10 @@ import { NAMES } from '../names.ts';
 import type { Action } from '../types.ts';
 import { analyserComposition, arreterPile, demarrerPile, deployerPile, NOM_PILE, pile, piles, supprimerPile, vraiCheminLinux, type Analyse, type Garde, type MoteurPile, type Pile } from '../hringhorni/composition.ts';
 import { CATALOGUE, decouperImage, entreeCatalogue, octetsMemoire, preparer, TEXTES_ACCES, type EntreeCatalogue, type Preparation } from '../hringhorni/catalogue.ts';
-import { ajouterMesure, confirmationMaj, copiesMaj, grandit, mettreAJour, nomAncien, noterPile, octetsTexte, planifier, propositionsCatalogue, reprendreInterrompues, retirerCopie, SANTE, type Cible, type Mesure, type MoteurMaj, type PlanMaj } from '../hringhorni/majs.ts';
+import { ajouterMesure, confirmationMaj, copiesMaj, grandit, mettreAJour, nomAncien, noterPile, octetsTexte, planifier, propositionsCatalogue, reprendreInterrompues, retirerCopie, SANTE, verifierVersion, type Cible, type Mesure, type MoteurMaj, type PlanMaj } from '../hringhorni/majs.ts';
 import { randomBytes } from 'node:crypto';
 import { tabletteQuiDemande } from '../gjoll/session.ts';
+import { agissant } from '../sso/acces.ts';
 import { Redactor } from '../../heimdall/redact.ts';
 
 /** Le nom affiché de l'appli (un seul endroit : src/valhalla/names.ts). */
@@ -88,6 +89,18 @@ export function graveCommande(lineText: string): string | undefined {
  * « Démarrer » sans le propriétaire : seulement un conteneur sorti tout seul (le soin), ou déjà en marche (rien ne change).
  * Arrêté exprès, jamais démarré (« créé ») ou illisible : au propriétaire seul.
  */
+/**
+ * (relecture du 02/12) Un démarrage raté : le moteur ajoute la fin du journal du conteneur (« — ligne / ligne »).
+ * « Démarrer » reste ouvert pour un conteneur sorti tout seul : un membre ou une tablette ne reçoit pas ces lignes (le
+ * journal est au propriétaire seul) ; pour le propriétaire, elles restent, masquées.
+ */
+function sansJournalDemarrage(m: string, nom: string): string {
+  const k = m.indexOf(' — '); if (k < 0) return m;
+  const tete = m.slice(0, k);
+  if (agissant() || tabletteQuiDemande()) return `${tete} — son journal est réservé au propriétaire.`;
+  let secrets: string[] = []; try { secrets = secretsDe(engine().find(nom).spec.env); } catch { /* conteneur illisible : masque général seul */ }
+  return `${tete} — ${ligneMasquee(m.slice(k + 3), secrets).slice(0, 600)}`;
+}
 function sortiToutSeul(n: unknown): boolean { try { return ['sorti', 'en marche', 'redémarre'].includes(engine().find(s(n).trim()).state.status); } catch { return false; } }
 const env = (t: string) => Object.fromEntries(t.split('\n').map((l) => l.trim()).filter((l) => /^[A-Za-z_]\w*=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 
@@ -97,7 +110,7 @@ async function controlerVersions(ctx: ModCtx): Promise<Version[]> {
   const e = engine(), cts = e.ps(true).filter((c) => !c.spec.labels['odin.service']);
   const l = await verifierVersions(e.images(), cts.map((c) => ({ nom: c.spec.name, image: c.spec.image })), { fetch: ctx.fetch, quand: ctx.now().toISOString() });
   ctx.saveSettings({ versions: l, versionsQuand: ctx.now().getTime() });
-  for (const v of l.filter((x) => x.nouvelle)) ctx.alert({ level: 'info', title: `Nouvelle version de ${v.image}`, detail: `Le registre propose une image plus récente que celle de ${v.conteneurs.join(', ')} (rien n'est changé tout seul).`, key: `version:${v.image}:${v.distante}`, fix: { module: 'naglfar', action: 'mettre_a_jour', label: `Mettre à jour ${v.conteneurs[0]}`, input: { conteneur: v.conteneurs[0] } } });
+  for (const v of l.filter((x) => x.nouvelle)) ctx.alert({ level: 'info', title: `Nouvelle version de ${v.image}`, detail: `Le registre propose une image plus récente que celle de ${v.conteneurs.join(', ')} (${v.conteneurs.some((n) => cochesDe(ctx)[n]) ? `coché « Mettre à jour tout seul » : ${nomArche()} le fera aux heures creuses, avec copie et retour tout seul, et te le dira` : 'rien n\'est changé tout seul'}).`, key: `version:${v.image}:${v.distante}`, fix: { module: 'naglfar', action: 'mettre_a_jour', label: `Mettre à jour ${v.conteneurs[0]}`, input: { conteneur: v.conteneurs[0] } } });
   return l;
 }
 export const naglfar: Module & { similaires: string[] } = {
@@ -112,7 +125,7 @@ export const naglfar: Module & { similaires: string[] } = {
     { id: 'journaux', label: 'Journaux', what: 'Les 80 dernières lignes', read: true, params: [CT], words: ['journaux', 'logs'], run: async (_ctx, i) => { const c = engine().find(safe(i.conteneur)); const secrets = secretsDe(c.spec.env); return { text: engine().logs(c.spec.name, 80).map((l) => ligneMasquee(l.text, secrets).slice(0, LIGNE_MAX)).join('\n') || '(journal vide)' }; } },
     // Démarrer : ouvert seulement pour un conteneur sorti tout seul (le soin « relance un conteneur arrêté tout seul ») ;
     // arrêté exprès, ou illisible : au propriétaire seul, comme le geste de la fiche.
-    { id: 'demarrer', proprietaireSeul: (i) => !sortiToutSeul(i.conteneur), undo: (i) => ({ action: 'arreter', input: { conteneur: i.conteneur }, label: 'conteneur arrêté' }), label: 'Démarrer', what: 'Démarre un conteneur', params: [CT], words: ['demarre', 'démarre', 'lance le conteneur'], run: async (ctx, i) => { occupeParMaj(safe(i.conteneur)); const c = await engine().start(safe(i.conteneur)); ctx.saveSettings({ running: [...new Set([...((ctx.settings.running as string[]) ?? []), c.spec.name])] }); return { text: `▶ ${c.spec.name} démarré.` }; } },
+    { id: 'demarrer', proprietaireSeul: (i) => !sortiToutSeul(i.conteneur), undo: (i) => ({ action: 'arreter', input: { conteneur: i.conteneur }, label: 'conteneur arrêté' }), label: 'Démarrer', what: 'Démarre un conteneur', params: [CT], words: ['demarre', 'démarre', 'lance le conteneur'], run: async (ctx, i) => { occupeParMaj(safe(i.conteneur)); let c: Ctr; try { c = await engine().start(safe(i.conteneur)); } catch (er) { throw new Error(sansJournalDemarrage((er as Error).message, safe(i.conteneur))); } ctx.saveSettings({ running: [...new Set([...((ctx.settings.running as string[]) ?? []), c.spec.name])] }); return { text: `▶ ${c.spec.name} démarré.` }; } },
     { id: 'arreter', undo: (i) => ({ action: 'demarrer', input: { conteneur: i.conteneur }, label: 'conteneur relancé' }), label: 'Arrêter', what: 'Arrête un conteneur', params: [CT], words: ['arrete', 'arrête', 'stoppe'], run: async (ctx, i) => { occupeParMaj(safe(i.conteneur)); forget(ctx, safe(i.conteneur)); const c = await engine().stop(safe(i.conteneur)); return { text: `⏹ ${c.spec.name} arrêté.` }; } },
     { id: 'redemarrer', proprietaireSeul: true, label: 'Redémarrer', what: 'Redémarre un conteneur', params: [CT], words: ['redemarre', 'redémarre', 'relance'], run: async (_ctx, i) => { occupeParMaj(safe(i.conteneur)); const c = await engine().restart(safe(i.conteneur)); return { text: `🔄 ${c.spec.name} redémarré.` }; } },
     { id: 'lancer', label: 'Lancer une appli', what: 'Récupère l\'image si besoin, crée le conteneur et le démarre ; une appli qui a besoin d\'une base la reçoit dans la base d\'Odin', params: LANCER, grave: (i) => `lancer un conteneur à partir de ${s(i.image)}${(s(i.base) && !/selon/.test(s(i.base)) ? !/aucune/i.test(s(i.base)) : needsDb(s(i.image))) ? ' (avec sa base dans la base de données d\'Odin)' : ''}${s(i.dossiers).trim() ? `, avec accès à ces dossiers de ta machine : ${s(i.dossiers).trim()}` : ''}${s(i.ports).trim() ? `, ports ouverts : ${s(i.ports).trim()}` : ''}`, words: ['lance l\'image', 'installe le conteneur'], run: async (ctx, i) => {
@@ -467,6 +480,8 @@ export function tableauArche(ctx: ModCtx): Record<string, unknown> {
     piles: erreur ? 0 : (() => { try { return piles(e as unknown as MoteurPile).length; } catch { return 0; } })(),
     // lot K5 : de quoi montrer l'onglet « Mises à jour » (propositions du catalogue d'Odin, copies gardées)
     majsK5: erreur ? undefined : majsK5Compte(ctx),
+    // (suite du 02/12) les conteneurs cochés « Mettre à jour tout seul » : la phrase « rien n'est mis à jour tout seul » reste vraie
+    autoCoches: Object.keys(cochesDe(ctx)).filter((n) => l.some((c) => c.nom === n)).sort(),
   };
 }
 /** Un conteneur en pleine mise à jour (lot K5) : aucun autre geste sur lui tant qu'elle n'est pas finie. */
@@ -1136,8 +1151,13 @@ function planConteneur(nom: string, image: string | undefined): PlanMaj {
   if (estGare(c)) throw new Error(`${c.spec.name} est l'ancienne version gardée d'une mise à jour : rien à faire`);
   return planifier(e, [{ conteneur: c.spec.name, image: image ?? c.spec.image }], { libre: libreMoteur, memeEtiquette: image === undefined });
 }
-/** Lance la mise à jour d'un plan, suivie dans « Installations » ; à la fin, une alerte dit ce qui s'est passé. */
-function lancerMaj(ctx: ModCtx, plan: PlanMaj): { job: string; copie: string } {
+/**
+ * Lance la mise à jour d'un plan, suivie dans « Installations » ; à la fin, une alerte dit ce qui s'est passé.
+ * `auto` (seulement depuis la veille d'Arche, pour un conteneur coché « Mettre à jour tout seul ») : la nouvelle image
+ * doit être exactement la version connue (son empreinte), sinon rien ne change ; la fin est notée dans le journal des
+ * mises à jour automatiques et l'alerte dit que c'était tout seul.
+ */
+function lancerMaj(ctx: ModCtx, plan: PlanMaj, auto?: AutoLance): { job: string; copie: string } {
   const e = k5(), pileDe = !plan.pile ? e.find(plan.conteneurs[0].nom).spec.labels['odin.pile'] || undefined : undefined;
   // (la pile d'un conteneur mis à jour seul est tenue aussi : ni supprimée, ni arrêtée, ni mise à jour pendant ce temps)
   const pileTenue = plan.pile ?? pileDe, noms = [...plan.conteneurs.map((c) => c.nom), ...(pileTenue ? [pileTenue] : [])];
@@ -1156,16 +1176,22 @@ function lancerMaj(ctx: ModCtx, plan: PlanMaj): { job: string; copie: string } {
   const quoi = plan.pile ? `la pile « ${plan.pile} »` : plan.conteneurs[0].nom;
   const j = e.startJob('mettre à jour', plan.pile ? `maj ${plan.pile}` : plan.conteneurs[0].apres, async (report) => {
     try {
-      const fin = await mettreAJour(e, plan, {
+      const fin = await mettreAJour(auto ? surEmpreinte(e, auto.distante, auto.userHerite) : e, plan, {
         idCopie: copie, libre: libreSauf(copie),
         etape: (t, fait, total) => report({ phase: fait >= total ? 'fini' : 'monter', done: fait, total }, t),
         apresReussite: (p) => { const q = pileAvant ?? (pileDe ? pile(e, pileDe) : undefined); if (q) noterPile(e, q, p.conteneurs); },
       });
       const texte = masquer(nettoyer(fin.texte), secrets);
-      try { ctx.alert({ level: fin.resultat === 'réussie' ? 'info' : 'moyenne', title: fin.resultat === 'réussie' ? `${quoi} est à jour` : fin.resultat === 'pas faite' ? `Mise à jour de ${quoi} pas faite` : `Mise à jour de ${quoi} : retour à l'ancienne version`, detail: texte, key: `maj:${copie}` }); } catch { /* le fil d'alertes n'est pas joignable */ }
+      if (fin.resultat === 'réussie') suivreCoches(ctx, plan);
+      if (auto) finAuto(ctx, plan, fin.resultat, texte, auto, copie);
+      else try { ctx.alert({ level: fin.resultat === 'réussie' ? 'info' : 'moyenne', title: fin.resultat === 'réussie' ? `${quoi} est à jour` : fin.resultat === 'pas faite' ? `Mise à jour de ${quoi} pas faite` : `Mise à jour de ${quoi} : retour à l'ancienne version`, detail: texte, key: `maj:${copie}` }); } catch { /* le fil d'alertes n'est pas joignable */ }
       if (fin.resultat !== 'réussie') throw new Error(texte);
       return { note: texte, name: plan.pile ?? plan.conteneurs[0].nom };
-    } catch (er) { throw new Error(masquer(nettoyer((er as Error).message), secrets)); }
+    } catch (er) {
+      const t = masquer(nettoyer((er as Error).message), secrets);
+      if (auto && !auto.note) finAuto(ctx, plan, 'pas faite', t, auto, copie);
+      throw new Error(t);
+    }
     finally { for (const n of noms) enMaj.delete(n); for (const c of plan.conteneurs) enMaj.delete(nomAncien(c.nom, copie)); if (pileTenue) pilesEnCours.delete(pileTenue); copiesIci.delete(copie); reserve.delete(copie); }
   }, plan.pile ?? plan.conteneurs[0].nom);
   return { job: j.id, copie };
@@ -1175,7 +1201,7 @@ const confirmer = (f: () => PlanMaj, sinon: string) => { if (!moteurIci()) retur
 const texteLance = (plan: PlanMaj) => `⬆ Mise à jour de ${plan.pile ? `la pile « ${plan.pile} »` : plan.conteneurs[0].nom} lancée (${plan.conteneurs.map((c) => `${c.avant} → ${c.apres}`).join(' ; ')}) : ${plan.volumes.length ? `copie des volumes d'abord (${octetsTexte(plan.octets)}), puis ` : ''}vérification pendant ${SANTE.secondes.toLocaleString('fr-FR')} s, retour tout seul si elle ne tient pas. Suis-la dans ${nomArche()}.`;
 
 export async function misesAJourArche(ctx: ModCtx): Promise<Record<string, unknown>> {
-  const base = { regle: TEXTES_K5_ARCHE.regle, copiesRegle: TEXTES_K5_ARCHE.copies, sante: SANTE.secondes };
+  const base = { regle: regleMajs(ctx), copiesRegle: TEXTES_K5_ARCHE.copies, sante: SANTE.secondes };
   if (!moteurIci()) return { moteur: false, nom: nomArche(), plateforme: systemeArche.plateforme(), raison: TEXTES_ARCHE.pasDeMoteur, avenir: TEXTES_ARCHE.avenir, ...base, propositions: [], conteneurs: [], copies: [], enCours: [] };
   const e = k5(), cts = e.ps(true).filter((c) => !estGare(c)), lp = (() => { try { return piles(e); } catch { return []; } })();
   const cat = propositionsCatalogue(lp, CATALOGUE), reg = versionsDe(ctx).filter((v) => v.nouvelle && !v.erreur);
@@ -1244,7 +1270,7 @@ const actionsK5: Action[] = [
     run: async (ctx) => {
       const d = await misesAJourArche(ctx) as { moteur: boolean; raison?: string; avenir?: string; propositions: Array<{ genre: string; pile?: string; conteneur?: string; changes?: Array<{ avant: string; apres: string }>; image?: string }> };
       const t = d.propositions.map((p) => (p.genre === 'catalogue' ? `- pile ${p.pile} : ${p.changes!.map((c) => `${c.avant} → ${c.apres}`).join(', ')} (catalogue d'Odin)` : `- ${p.conteneur} : image plus récente sous ${p.image}`)).join('\n');
-      return { text: d.moteur ? `${t || 'Aucune mise à jour proposée.'}\n${TEXTES_K5_ARCHE.regle}` : `${d.raison} ${d.avenir}`, data: d };
+      return { text: d.moteur ? `${t || 'Aucune mise à jour proposée.'}\n${regleMajs(ctx)}` : `${d.raison} ${d.avenir}`, data: d };
     } },
   { id: 'limites', label: 'Limites et total', what: 'Le total de tous les conteneurs (processeur, mémoire, disque), chacun, et les volumes qui grandissent vite', quick: false, quiet: true,
     run: async (ctx) => {
@@ -1610,13 +1636,262 @@ naglfar.actions.push({
   },
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+// Suite de la parité (ses réponses du 02/12) :
+//   1. Le journal d'un conteneur (« Journaux », « Journal en direct ») : au propriétaire seul, comme « Tous les
+//      journaux » (un journal peut porter tout ce qu'une appli y écrit). La fiche reste ouverte, sans son journal.
+//   2. « Mettre à jour tout seul » : pour les conteneurs qu'IL coche, aux heures creuses, la même mise à jour que celle
+//      qu'il confirme à la main (copie des volumes, vérification, retour tout seul), et il est prévenu après.
+//      L'exception à « rien ne part sans lui » est étroite : elle ne passe QUE par la veille d'Arche (aucune action ne
+//      la déclenche), QUE pour un conteneur coché par lui (même identifiant, même image qu'au moment où il a coché),
+//      QUE vers la version déjà connue de la MÊME étiquette de la MÊME image (son empreinte, vérifiée au
+//      téléchargement), QUE pendant les heures creuses ; un seul à la fois, jamais pendant une autre action d'Arche,
+//      un plafond par nuit, jamais deux fois une version qui a cassé.
+// ---------------------------------------------------------------------------------------------------------------
+/** Ce qui rend des lignes du journal d'un conteneur : au propriétaire seul (« Tous les journaux » l'est déjà). */
+export const RESERVEES_JOURNAL = ['journaux', 'journal_direct'];
+export const AUTO_MAJ = { debut: 3, fin: 5, plafondNuit: 3, ecartMs: 20 * 60_000, fenetreMs: 20 * 3600_000, journalMax: 100 };
+/** L'horloge qui ne recule jamais (le temps écoulé depuis le lancement d'Odin) : une heure de la machine qui saute ne lance pas une rafale. */
+export const horlogeArche = { mono: (): number => performance.now() };
+export const TEXTES_AUTO_ARCHE = {
+  regleAucun: 'Jamais toute seule : Odin propose, tu décides (ton choix). Aucune mise à jour ne part sans ton geste.',
+  regleCoches: 'Odin propose, tu décides, sauf pour {liste} : coché « Mettre à jour tout seul », {nom} le met à jour aux heures creuses ({heures}) vers la version connue de la même image, avec copie des volumes et retour tout seul, et te le dit après.',
+  heures: 'de {debut} h à {fin} h',
+  coche: '{nom} : coché « Mettre à jour tout seul » ({heures}, heure d\'Odin). {arche} te prévient après chaque mise à jour.',
+  decoche: '{nom} : décoché. Plus aucune mise à jour toute seule pour lui.',
+  confirmer: 'laisser {arche} mettre à jour {nom} toute seule, aux heures creuses ({heures}, heure d\'Odin), vers la version plus récente de la même image ({image}) quand le registre en connaît une : copie de ses volumes avant, vérification qu\'il tient debout, retour tout seul sinon ; jamais une autre image ni d\'autres réglages ; tu es prévenu après',
+  latest: '{nom} est sur « latest » : ce n\'est pas une version, {arche} ne peut pas le mettre à jour tout seul (donne-lui une étiquette précise d\'abord)',
+  empreinte: '{nom} est désigné par une empreinte : son image ne change jamais, rien à mettre à jour tout seul',
+  copieService: '{nom} est une copie d\'un service mis à l\'échelle : ses copies se règlent avec le service',
+  gare: '{nom} est l\'ancienne version gardée d\'une mise à jour : rien à cocher',
+  heuresFausses: 'heures creuses : deux heures entières différentes, de 0 à 23',
+  heuresOk: 'Heures creuses : {heures} (heure d\'Odin).',
+  // le journal des mises à jour automatiques
+  recree: 'ce n\'est plus le conteneur que tu avais coché (supprimé puis recréé, ou remplacé) : décoché, recoche-le si tu le veux',
+  disparu: 'il n\'existe plus : décoché',
+  aCasse: 'cette version a déjà cassé une fois (retour tout seul) : elle ne sera pas retentée sans toi',
+  horloge: 'l\'heure de la machine a reculé : rien n\'est lancé à ce passage',
+  plafond: '{n} mises à jour toutes seules au plus par nuit : la suite attend la nuit prochaine',
+  empreinteFausse: 'l\'image récupérée n\'est pas la version connue ({recue} au lieu de {connue}) : rien n\'a été changé',
+  empreinteIllisible: 'la version connue a une empreinte illisible : rien n\'est lancé',
+  userChange: 'la nouvelle image change l\'utilisateur du conteneur ({avant} → {apres}) : pas toute seule, rien n\'a été changé (« Mettre à jour » à la main si tu le veux)',
+  interrompue: 'Odin s\'est arrêté pendant cette mise à jour toute seule (reprise au redémarrage) : elle ne sera pas retentée sans toi',
+  autreImage: 'passé sur une autre image ({avant} → {apres}) : décoché, recoche-le si tu le veux',
+  faite: '{nom} mis à jour tout seul',
+  revenue: '{nom} : la mise à jour toute seule a cassé, retour à l\'ancienne version',
+  pasFaite: '{nom} : mise à jour toute seule pas faite',
+  sautee: '{nom} : mise à jour toute seule sautée',
+  plusTard: 'Elle ne sera pas retentée sans toi : « Mettre à jour » dans {arche} si tu le veux.',
+};
+interface Coche { id: string; image: string; quand: string }
+export interface LigneAuto { at: string; conteneur: string; quoi: 'mise à jour' | 'revenue' | 'pas faite' | 'sautée' | 'décochée'; avant?: string; apres?: string; raison?: string }
+interface AutoLance { distante: string; locale: string; cle: string; note?: boolean;
+  /** (relecture) l'utilisateur que le conteneur tient de son image : une image nouvelle ne le change pas toute seule */ userHerite?: string }
+const cochesDe = (ctx: ModCtx): Record<string, Coche> => ({ ...((ctx.settings.autoMaj as Record<string, Coche> | undefined) ?? {}) });
+const entierHeure = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 23 ? n : undefined; };
+export function heuresAuto(ctx: ModCtx): { debut: number; fin: number } {
+  const h = ctx.settings.autoHeures as { debut?: unknown; fin?: unknown } | undefined, d = entierHeure(h?.debut), f = entierHeure(h?.fin);
+  return d !== undefined && f !== undefined && d !== f ? { debut: d, fin: f } : { debut: AUTO_MAJ.debut, fin: AUTO_MAJ.fin };
+}
+const texteHeures = (w: { debut: number; fin: number }) => remplir(TEXTES_AUTO_ARCHE.heures, { debut: String(w.debut), fin: String(w.fin) });
+/** Vrai pendant les heures creuses (une plage qui passe minuit, « 22 h à 2 h », compte aussi). Pur. */
+export function dansHeuresCreuses(h: number, w: { debut: number; fin: number }): boolean { return w.debut < w.fin ? h >= w.debut && h < w.fin : h >= w.debut || h < w.fin; }
+/** La nuit d'une heure (le jour où commencent les heures creuses), en heure d'Odin. Pur. */
+export function nuitDe(d: Date, w: { debut: number; fin: number }): string {
+  const x = new Date(d.getTime()); if (w.debut > w.fin && d.getHours() < w.fin) x.setDate(x.getDate() - 1);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+const court = (dg: string | undefined) => (dg ? `${dg.replace(/^sha256:/, '').slice(0, 12)}` : '?');
+function regleMajs(ctx: ModCtx): string {
+  const l = Object.keys(cochesDe(ctx)).sort();
+  return l.length ? remplir(TEXTES_AUTO_ARCHE.regleCoches, { liste: ouListe(l.slice(0, 10)), nom: nomArche(), heures: texteHeures(heuresAuto(ctx)) }) : TEXTES_AUTO_ARCHE.regleAucun;
+}
+function noterAuto(ctx: ModCtx, l: LigneAuto): void {
+  const avant = (ctx.settings.autoJournal as LigneAuto[] | undefined) ?? [];
+  ctx.saveSettings({ autoJournal: [...avant, { ...l, raison: l.raison?.slice(0, 600) }].slice(-AUTO_MAJ.journalMax) });
+}
+/** Une raison de saut dite une seule fois par conteneur, par raison et par nuit (pas un message toutes les 30 secondes). */
+function sauter(ctx: ModCtx, nuit: string, nom: string, code: string, raison: string, alerte = true): void {
+  const dits = (ctx.settings.autoDits as { nuit?: string; cles?: string[] } | undefined) ?? {};
+  const cles = dits.nuit === nuit ? dits.cles ?? [] : [], cle = `${nom}:${code}`;
+  if (cles.includes(cle)) return;
+  ctx.saveSettings({ autoDits: { nuit, cles: [...cles, cle].slice(-200) } });
+  noterAuto(ctx, { at: ctx.now().toISOString(), conteneur: nom, quoi: code === 'decoche' ? 'décochée' : 'sautée', raison });
+  if (alerte) try { ctx.alert({ level: 'info', title: remplir(TEXTES_AUTO_ARCHE.sautee, { nom }), detail: raison, key: `auto-maj:saut:${nom}:${code}:${nuit}` }); } catch { /* fil d'alertes */ }
+}
+/** Le moteur vu par une mise à jour toute seule : l'image récupérée doit être exactement la version connue. */
+function surEmpreinte(e: MoteurK5, connue: string, userHerite?: string): MoteurK5 {
+  return new Proxy(e, { get(t, k) {
+    if (k === 'pull') return async (...a: unknown[]) => {
+      const i = await (t.pull as unknown as (...x: unknown[]) => Promise<{ digest?: string; config?: { config?: { User?: string } } }>)(...a);
+      if (i.digest !== connue) throw new Error(remplir(TEXTES_AUTO_ARCHE.empreinteFausse, { recue: court(i.digest), connue: court(connue) }));
+      // (relecture) le conteneur tient son utilisateur de l'image : une version qui le change (vers root, par exemple)
+      // lui donnerait d'autres droits — pas toute seule, rien n'est arrêté ni changé
+      const nu = String(i.config?.config?.User ?? '');
+      if (userHerite !== undefined && nu !== userHerite) throw new Error(remplir(TEXTES_AUTO_ARCHE.userChange, { avant: userHerite || 'root', apres: nu || 'root' }));
+      return i;
+    };
+    const v = Reflect.get(t, k, t) as unknown; return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v;
+  } }) as MoteurK5;
+}
+/** Une mise à jour réussie faite par Arche (à la main ou toute seule) : la case suit le MÊME conteneur, recréé par elle. */
+function suivreCoches(ctx: ModCtx, plan: PlanMaj): void {
+  const c = cochesDe(ctx); let change = false;
+  for (const x of plan.conteneurs) {
+    const k = c[x.nom]; if (!k || k.id !== x.id) continue;
+    try {
+      const n = engine().find(x.nom);
+      // (relecture) la case suit la MÊME image ; passé à la main sur une autre image (autre étiquette) : décoché, et dit
+      if (n.spec.image !== k.image) { delete c[x.nom]; noterAuto(ctx, { at: ctx.now().toISOString(), conteneur: x.nom, quoi: 'décochée', raison: remplir(TEXTES_AUTO_ARCHE.autreImage, { avant: k.image, apres: n.spec.image }) }); }
+      else c[x.nom] = { ...k, id: n.id, image: n.spec.image };
+      change = true;
+    } catch { /* relu à la nuit */ }
+  }
+  if (change) ctx.saveSettings({ autoMaj: c });
+}
+/** La fin d'une mise à jour toute seule : notée, dite (alerte), et une version qui a cassé n'est plus retentée. */
+function finAuto(ctx: ModCtx, plan: PlanMaj, resultat: string, texte: string, a: AutoLance, copie: string): void {
+  a.note = true; ctx.saveSettings({ autoEnCours: undefined });
+  const c = plan.conteneurs[0], img = c.avant, avant = `${img} · ${court(a.locale)}`, apres = `${img} · ${court(a.distante)}`;
+  const ok = resultat === 'réussie', casse = resultat === 'revenue' || resultat === 'retour incomplet';
+  if (casse) ctx.saveSettings({ autoCasse: { ...((ctx.settings.autoCasse as Record<string, string> | undefined) ?? {}), [a.cle]: ctx.now().toISOString() } });
+  noterAuto(ctx, { at: ctx.now().toISOString(), conteneur: c.nom, quoi: ok ? 'mise à jour' : casse ? 'revenue' : 'pas faite', avant, apres, raison: ok ? undefined : texte });
+  const titre = remplir(ok ? TEXTES_AUTO_ARCHE.faite : casse ? TEXTES_AUTO_ARCHE.revenue : TEXTES_AUTO_ARCHE.pasFaite, { nom: c.nom });
+  try { ctx.alert({ level: ok ? 'info' : resultat === 'retour incomplet' ? 'haute' : 'moyenne', title: titre, detail: `${avant} → ${apres}. ${texte}${casse ? ` ${remplir(TEXTES_AUTO_ARCHE.plusTard, { arche: nomArche() })}` : ''}`.slice(0, 900), key: `auto-maj:${copie}` }); } catch { /* fil d'alertes */ }
+}
+/** Les départs toutes seules, sur l'horloge qui ne recule pas (en mémoire). */
+const departsAuto: number[] = [];
+let veilleEnCours = false;
+/**
+ * La veille des mises à jour toutes seules (appelée par la surveillance d'Arche, et par rien d'autre). Au plus UN
+ * départ par passage. Rien coché : ne lit rien, n'écrit rien.
+ */
+export async function veilleAuto(ctx: ModCtx): Promise<void> {
+  const coches = cochesDe(ctx);
+  if (!Object.keys(coches).length || veilleEnCours || !moteurIci()) return;
+  veilleEnCours = true;
+  try {
+    const now = ctx.now(), w = heuresAuto(ctx);
+    if (!dansHeuresCreuses(now.getHours(), w)) return;
+    const nuit = nuitDe(now, w), vu = Number(ctx.settings.autoVu ?? 0);
+    ctx.saveSettings({ autoVu: now.getTime() });
+    if (vu && now.getTime() < vu - 60_000) { sauter(ctx, nuit, '*', 'horloge', TEXTES_AUTO_ARCHE.horloge, false); return; }
+    const e = k5();
+    // une autre action d'Arche qui tourne (mise à jour, pile, commande, installation) : on attend le passage suivant
+    if (enMaj.size || pilesEnCours.size || enCoursTerminal.size) return;
+    if ((() => { try { return (e.jobs?.() ?? []).some((j) => !j.ended); } catch { return true; } })()) return;
+    // (relecture) une mise à jour toute seule restée « en cours » alors que rien ne tourne : Odin s'est arrêté au milieu
+    // (la reprise au redémarrage a remis l'ancienne version). Notée comme cassée, dite, jamais retentée sans lui.
+    const reste = ctx.settings.autoEnCours as { cle?: string; nom?: string } | undefined;
+    if (reste?.cle) {
+      ctx.saveSettings({ autoEnCours: undefined, autoCasse: { ...((ctx.settings.autoCasse as Record<string, string> | undefined) ?? {}), [reste.cle]: now.toISOString() } });
+      noterAuto(ctx, { at: now.toISOString(), conteneur: String(reste.nom ?? '?'), quoi: 'pas faite', raison: TEXTES_AUTO_ARCHE.interrompue });
+      try { ctx.alert({ level: 'moyenne', title: remplir(TEXTES_AUTO_ARCHE.pasFaite, { nom: String(reste.nom ?? '?') }), detail: TEXTES_AUTO_ARCHE.interrompue, key: `auto-maj:interrompue:${reste.cle}` }); } catch { /* fil d'alertes */ }
+      return;
+    }
+    // le plafond : par nuit (heure d'Odin) ET sur l'horloge qui ne recule pas (une heure qui saute ne lance pas une rafale)
+    const etat = (ctx.settings.autoNuit as { nuit?: string; n?: number } | undefined) ?? {}, n = etat.nuit === nuit ? Number(etat.n) || 0 : 0;
+    const m = horlogeArche.mono();
+    while (departsAuto.length && m - departsAuto[0] > AUTO_MAJ.fenetreMs) departsAuto.shift();
+    if (departsAuto.length && m - departsAuto[departsAuto.length - 1] < AUTO_MAJ.ecartMs) return;
+    const plein = n >= AUTO_MAJ.plafondNuit || departsAuto.length >= AUTO_MAJ.plafondNuit;
+    const versions = versionsDe(ctx), casses = (ctx.settings.autoCasse as Record<string, string> | undefined) ?? {};
+    for (const nom of Object.keys(coches).sort()) {
+      const k = coches[nom];
+      let c: Ctr; try { c = e.find(nom); } catch { const r = cochesDe(ctx); delete r[nom]; ctx.saveSettings({ autoMaj: r }); sauter(ctx, nuit, nom, 'decoche', TEXTES_AUTO_ARCHE.disparu); continue; }
+      if (c.id !== k.id || c.spec.image !== k.image || c.spec.name !== nom) { const r = cochesDe(ctx); delete r[nom]; ctx.saveSettings({ autoMaj: r }); sauter(ctx, nuit, nom, 'decoche', TEXTES_AUTO_ARCHE.recree); continue; }
+      if (estGare(c)) continue;
+      // la version connue : la MÊME image (même nom, même étiquette), une empreinte plus récente dite par le registre
+      const v = versions.find((x) => x.image === c.spec.image && x.conteneurs.includes(nom) && x.nouvelle && !x.erreur);
+      if (!v || dejaSur(e, c, v.distante)) continue;
+      if (!/^sha256:[a-f0-9]{64}$/.test(String(v.distante ?? ''))) { sauter(ctx, nuit, nom, 'empreinte', TEXTES_AUTO_ARCHE.empreinteIllisible); continue; }
+      const cle = `${c.spec.image}@${v.distante}`;
+      if (casses[cle]) { sauter(ctx, nuit, nom, `casse:${court(v.distante)}`, TEXTES_AUTO_ARCHE.aCasse); continue; }
+      if (plein) { sauter(ctx, nuit, nom, 'plafond', remplir(TEXTES_AUTO_ARCHE.plafond, { n: String(AUTO_MAJ.plafondNuit) })); continue; }
+      const secrets = secretsDe(c.spec.env);
+      // le même plan que « Mettre à jour » (même étiquette) : place, volumes partagés, « latest » refusé
+      let plan: PlanMaj; try { plan = planConteneur(nom, undefined); } catch (er) { sauter(ctx, nuit, nom, `plan:${(er as Error).message.slice(0, 40)}`, masquer(nettoyer((er as Error).message), secrets).slice(0, 400)); continue; }
+      if (plan.conteneurs.length !== 1 || plan.conteneurs[0].apres !== c.spec.image || plan.conteneurs[0].id !== c.id) continue;
+      ctx.saveSettings({ autoNuit: { nuit, n: n + 1 }, autoEnCours: { cle, nom, at: now.toISOString() } }); departsAuto.push(m);
+      const cfgAvant = (() => { try { return e.findImage(c.spec.imageId)?.config?.config as { User?: string } | undefined; } catch { return undefined; } })();
+      const userAvant = String(cfgAvant?.User ?? '');
+      try { lancerMaj(ctx, plan, { distante: String(v.distante), locale: v.locale, cle, userHerite: c.spec.user === userAvant ? userAvant : undefined }); }
+      catch (er) { ctx.saveSettings({ autoEnCours: undefined }); sauter(ctx, nuit, nom, `lance:${(er as Error).message.slice(0, 40)}`, masquer(nettoyer((er as Error).message), secrets).slice(0, 400)); }
+      return; // un seul conteneur à la fois
+    }
+  } finally { veilleEnCours = false; }
+}
+/** Le conteneur tourne déjà sur cette version (une mise à jour toute seule faite avant la prochaine vérification du registre). */
+function dejaSur(e: { findImage: EngineLike['findImage'] }, c: Ctr, digest: string | undefined): boolean { try { return Boolean(digest) && e.findImage(c.spec.imageId)?.digest === digest; } catch { return false; } }
+/** Ce que montre la page : les cases, les heures creuses, le journal des mises à jour toutes seules (propriétaire seul). */
+export function autoMajArche(ctx: ModCtx): Record<string, unknown> {
+  const w = heuresAuto(ctx), coches = cochesDe(ctx), journal = ((ctx.settings.autoJournal as LigneAuto[] | undefined) ?? []).slice(-50).reverse();
+  const base = { nom: nomArche(), heures: w, heuresTexte: texteHeures(w), plafond: AUTO_MAJ.plafondNuit, regle: regleMajs(ctx), journal };
+  if (!moteurIci()) return { moteur: false, ...base, conteneurs: [] };
+  const casses = (ctx.settings.autoCasse as Record<string, string> | undefined) ?? {}, vers = versionsDe(ctx);
+  let cts: Ctr[] = []; try { cts = engine().ps(true).filter((c) => !estGare(c) && !c.spec.labels['odin.service']); } catch { /* moteur illisible */ }
+  return { moteur: true, ...base, conteneurs: cts.map((c) => {
+    const k = coches[c.spec.name], v = vers.find((x) => x.image === c.spec.image && x.conteneurs.includes(c.spec.name) && x.nouvelle && !x.erreur && !dejaSur(engine(), c, x.distante));
+    return { nom: c.spec.name, image: c.spec.image, coche: Boolean(k && k.id === c.id && k.image === c.spec.image), depuis: k?.quand, pourquoiPas: pourquoiPasAuto(c), nouvelle: Boolean(v), casse: Boolean(v && casses[`${c.spec.image}@${v.distante}`]) };
+  }) };
+}
+/** Pourquoi un conteneur ne peut pas être coché (undefined : il peut). */
+function pourquoiPasAuto(c: Ctr): string | undefined {
+  const nom = c.spec.name;
+  if (estGare(c)) return remplir(TEXTES_AUTO_ARCHE.gare, { nom });
+  if (c.spec.labels['odin.service']) return remplir(TEXTES_AUTO_ARCHE.copieService, { nom });
+  if (/@sha256:/.test(c.spec.image)) return remplir(TEXTES_AUTO_ARCHE.empreinte, { nom });
+  try { verifierVersion(c.spec.image); } catch { return remplir(TEXTES_AUTO_ARCHE.latest, { nom, arche: nomArche() }); }
+  return undefined;
+}
+const ouiDe = (v: unknown) => v === true || v === 'true' || v === 'oui' || v === 1 || v === '1';
+const HEURE = (key: string, label: string, d: number): Param => ({ key, label, kind: 'number', default: d });
+const actionsAuto: Action[] = [
+  { id: 'auto_maj', label: 'Mises à jour toutes seules', what: 'Les conteneurs cochés « Mettre à jour tout seul », les heures creuses et le journal de ce qui a été fait tout seul', quick: false, quiet: true, external: true, proprietaireSeul: true,
+    words: ['mises a jour automatiques des conteneurs', 'journal des mises a jour automatiques'],
+    run: (ctx) => {
+      const d = autoMajArche(ctx) as { conteneurs: Array<{ nom: string; coche: boolean }>; journal: LigneAuto[]; heuresTexte: string; regle: string };
+      const l = d.conteneurs.filter((c) => c.coche).map((c) => c.nom);
+      return { text: `${d.regle}\n${l.length ? `Cochés : ${l.join(', ')} · heures creuses ${d.heuresTexte}` : 'Aucun conteneur coché.'}${d.journal.length ? `\n${d.journal.slice(0, 10).map((x) => `- ${x.at.slice(0, 16).replace('T', ' ')} ${x.conteneur} : ${x.quoi}${x.avant ? ` (${x.avant} → ${x.apres})` : ''}${x.raison ? ` — ${x.raison}` : ''}`).join('\n')}` : ''}`, data: d };
+    } },
+  { id: 'auto_maj_cocher', label: 'Mettre à jour tout seul', what: 'Coche ou décoche « Mettre à jour tout seul » pour un conteneur (aux heures creuses, vers la version connue de la même image, avec copie et retour tout seul)', quick: false, proprietaireSeul: true,
+    params: [CT_ARCHE, { key: 'oui', label: 'Mettre à jour tout seul', kind: 'boolean', default: false }],
+    grave: (i, ctx) => {
+      if (!ouiDe(i.oui)) return undefined;
+      let image = '?'; try { image = moteurIci() ? engine().find(safe(i.conteneur)).spec.image : '?'; } catch { /* dit au lancement */ }
+      return remplir(TEXTES_AUTO_ARCHE.confirmer, { arche: nomArche(), nom: nomOuTel(i), heures: ctx ? texteHeures(heuresAuto(ctx)) : texteHeures(AUTO_MAJ), image });
+    },
+    run: (ctx, i) => {
+      exigerMoteur(); const c = engine().find(safe(i.conteneur)), nom = c.spec.name, r = cochesDe(ctx);
+      if (!ouiDe(i.oui)) { delete r[nom]; ctx.saveSettings({ autoMaj: r }); return { text: remplir(TEXTES_AUTO_ARCHE.decoche, { nom }), data: { conteneur: nom, coche: false } }; }
+      const pas = pourquoiPasAuto(c); if (pas) throw new Error(pas);
+      r[nom] = { id: c.id, image: c.spec.image, quand: ctx.now().toISOString() }; ctx.saveSettings({ autoMaj: r });
+      return { text: remplir(TEXTES_AUTO_ARCHE.coche, { nom, heures: texteHeures(heuresAuto(ctx)), arche: nomArche() }), data: { conteneur: nom, coche: true } };
+    } },
+  { id: 'auto_maj_heures', label: 'Heures creuses', what: 'Les heures où Arche peut mettre à jour toute seule les conteneurs cochés (heure d\'Odin ; par défaut la nuit, de 3 h à 5 h)', quick: false, proprietaireSeul: true,
+    params: [HEURE('debut', 'De (heure)', AUTO_MAJ.debut), HEURE('fin', 'À (heure)', AUTO_MAJ.fin)],
+    run: (ctx, i) => {
+      const d = entierHeure(i.debut), f = entierHeure(i.fin);
+      if (d === undefined || f === undefined || d === f) throw new Error(TEXTES_AUTO_ARCHE.heuresFausses);
+      ctx.saveSettings({ autoHeures: { debut: d, fin: f } });
+      return { text: remplir(TEXTES_AUTO_ARCHE.heuresOk, { heures: texteHeures({ debut: d, fin: f }) }), data: { debut: d, fin: f } };
+    } },
+];
+// (la lecture n'est pas notée dans « qui a fait quoi » ; cocher et les heures le sont)
+naglfar.actions.push(actionsAuto[0], ...avecJournal('naglfar_actes', actionsAuto.slice(1)));
+// La veille d'Arche (et elle seule) fait les mises à jour toutes seules, après tout le reste de sa surveillance.
+{
+  const avant = naglfar.watch!.run;
+  naglfar.watch!.run = async (ctx) => { await avant(ctx); await veilleAuto(ctx).catch(() => undefined); };
+}
+
 /** Ce qui fait tourner, change ou supprime quelque chose et n'était pas encore au propriétaire seul. */
 export const RESERVEES_PARITE = ['lancer', 'executer', 'supprimer', 'supprimer_image', 'nettoyer', 'creer_service', 'regler_service', 'demarrer_service', 'arreter_service', 'supprimer_service'];
 {
   // (relecture : la réservation se lit d'abord, sans rien demander au moteur ; « grave » — qui peut lire l'état des
   // conteneurs — ne sert qu'à une action ouverte, et le refus dit le nom de l'action, pas une phrase relue au moteur)
   for (let k = 0; k < naglfar.actions.length; k++) {
-    const a = naglfar.actions[k], seul = RESERVEES_PARITE.includes(a.id) ? true : a.proprietaireSeul;
+    const a = naglfar.actions[k], seul = RESERVEES_PARITE.includes(a.id) || RESERVEES_JOURNAL.includes(a.id) ? true : a.proprietaireSeul;
     const sensible = (i: Record<string, unknown>, ctx?: ModCtx): boolean => {
       try { if (typeof seul === 'function' ? seul(i, ctx) : seul === true) return true; } catch { return true; }
       try { return Boolean(a.grave?.(i, ctx)); } catch { return true; }

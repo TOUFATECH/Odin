@@ -91,7 +91,7 @@ function odin(plateforme = 'linux') {
 }
 function charger(v: TValhalla) {
   const { document, body } = documentMinimal(), gestes: Array<{ action: string; input: Record<string, unknown> }> = [];
-  const lectures = ['services', 'tableau', 'fiche', 'journal_direct', 'volumes', 'reseaux', 'piles', 'fichier_pile', 'verifier_pile', 'catalogue', 'mises_a_jour', 'limites'];
+  const lectures = ['services', 'tableau', 'fiche', 'journal_direct', 'volumes', 'reseaux', 'piles', 'fichier_pile', 'verifier_pile', 'catalogue', 'mises_a_jour', 'limites', 'auto_maj'];
   const fetch = async (_u: string, o: { body: string }) => {
     const b = JSON.parse(o.body) as { module: string; action: string; input: Record<string, unknown> };
     const a = v.action(b.module, b.action)?.a;
@@ -200,7 +200,8 @@ test('choisir une version : le champ part de la version d\'aujourd\'hui ; « lat
     const ok = boutons(host, /^Mettre à jour vers cette version$/)[0];
     assert.equal(ok.disabled, true, 'la même version');
     for (const [val, ferme] of [['neosmemo/memos:latest', true], ['neosmemo/memos', true], ['neosmemo/memos:0.22.4', false]] as const) { champ.value = val; champ.fire('input'); assert.equal(ok.disabled, ferme, val); }
-    const form = trouver(host, (n) => n.tagName === 'FORM')[0];
+    // (suite du 02/12 : la zone « Mettre à jour tout seul » a aussi son formulaire, celui des heures creuses)
+    const form = trouver(host, (n) => n.tagName === 'FORM' && trouver(n, (x) => x.id === 'arkMajImg').length > 0)[0];
     form.fire('submit'); await attendre();
     assert.deepEqual(gestes.at(-1), { action: 'mettre_a_jour_version', input: { conteneur: 'notes-a-part', image: 'neosmemo/memos:0.22.4' } });
     // le label du champ et la liste des conteneurs, au clavier
@@ -236,4 +237,28 @@ test('Windows : la carte « Ce PC » dit que les mises à jour sûres viendront 
     assert.ok(host.textContent.includes('Les mises à jour sûres (copie des volumes, retour tout seul) et les limites sont prêtes aussi'));
     assert.equal(boutons(host, /Mettre à jour|Retirer|Changer/).length, 0);
   } finally { v.stop(); }
+});
+
+test('suite du 02/12 : « Mettre à jour tout seul » dans l\'onglet Mises à jour — décoché par défaut, la case envoie son geste, les heures creuses aussi ; la règle d\'avant reste dite', async () => {
+  const w = odin();
+  try {
+    await w.e.create({ image: 'neosmemo/memos:0.22.5', name: 'notes-a-part', network: 'pont' }); await w.e.start('notes-a-part');
+    const { dessiner, Q, gestes } = charger(w.v);
+    Object.assign(Q.etat, { vue: 'majs', fiche: '', majCt: '', majImg: '' });
+    const { host } = await dessiner();
+    const box = trouver(host, (n) => n.id === 'ark-auto-notes-a-part')[0] as N & { checked?: boolean };
+    assert.ok(box, 'une case par conteneur'); assert.equal(Boolean(box.checked), false, 'décochée par défaut');
+    assert.equal(box.getAttribute('aria-label'), 'Mettre à jour notes-a-part tout seul');
+    assert.ok(trouver(host, (n) => n.tagName === 'P' && n.textContent === 'Jamais : je décide (ton choix). Aucune mise à jour ne part sans ton geste.').length, 'rien coché : la règle d\'avant, mot pour mot');
+    box.checked = true; box.fire('change'); await attendre();
+    assert.deepEqual(gestes.at(-1), { action: 'auto_maj_cocher', input: { conteneur: 'notes-a-part', oui: true } });
+    assert.equal(Boolean(box.checked), false, 'la case ne change qu\'avec la réponse d\'Odin');
+    const de = trouver(host, (n) => n.id === 'arkAutoDe')[0], a = trouver(host, (n) => n.id === 'arkAutoA')[0];
+    assert.deepEqual([de.value, a.value], ['3', '5'], 'par défaut, la nuit de 3 h à 5 h');
+    de.value = '1'; a.value = '4';
+    Q.etat.autoEnvoi = false;
+    trouver(host, (n) => n.tagName === 'FORM' && trouver(n, (x) => x.id === 'arkAutoDe').length > 0)[0].fire('submit'); await attendre();
+    assert.deepEqual(gestes.at(-1), { action: 'auto_maj_heures', input: { debut: 1, fin: 4 } });
+    assert.ok(trouver(host, (n) => n.textContent === 'Ce qui a été fait tout seul').length);
+  } finally { w.v.stop(); }
 });

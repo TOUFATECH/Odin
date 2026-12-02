@@ -129,6 +129,7 @@
     'alerte.titre': '{nom} ne tient pas debout', 'alerte.texte': 'Il s\'est arrêté{code}{erreur}. {relances}',
     'alerte.code': ' (code {code})', 'alerte.relances': 'Odin l\'a relancé {n} fois.', 'alerte.journal': 'Lire son journal',
     'maj.titre': 'Mises à jour connues', 'maj.lead': 'Une nouvelle image existe pour ces conteneurs. Rien n\'est mis à jour tout seul : tu décides.',
+    'maj.lead.auto': 'Une nouvelle image existe pour ces conteneurs. Rien n\'est mis à jour tout seul, sauf ceux que tu as cochés « Mettre à jour tout seul » ({liste}) : aux heures creuses, avec copie et retour tout seul, et tu es prévenu après.',
     'maj.bouton': 'Mettre à jour {nom}', 'maj.rien': 'Toutes les images connues sont à jour (vérifié toutes les 6 heures).',
     'reste.titre': 'Lancer, images et le reste',
     // La fiche
@@ -139,6 +140,7 @@
     'f.parties': 'Fiche de {nom}', 'f.introuvable': 'Ce conteneur n\'existe plus.',
     'j.direct': 'en direct', 'j.pause': 'en pause', 'j.arrete': 'arrêté', 'j.chercher': 'Chercher dans le journal',
     'j.pauser': 'Mettre en pause', 'j.reprendre': 'Reprendre', 'j.telecharger': 'Télécharger', 'j.vide': '(journal vide)',
+    'j.reserve': 'Le journal est réservé au propriétaire : il se lit avec sa session. Le reste de la fiche (réglages, ressources) reste là.', 'j.reserveCourt': 'réservé au propriétaire',
     'j.nom': 'Journal de {nom}', 'j.borne': 'Les {n} dernières lignes au plus, relues toutes les 2 secondes ; les secrets des variables sont masqués.',
     't.avert': 'Pas encore de terminal interactif : une commande à la fois, qui finit seule. Chacune te demande confirmation, tourne avec les droits du conteneur (pas ceux du PC), au plus 30 secondes, et reste notée dans « qui a fait quoi ».',
     't.champ': 'Commande à lancer dans {nom}', 't.lancer': 'Lancer', 't.exemple': 'ls -la, df -h, cat /etc/os-release…',
@@ -302,7 +304,7 @@
     // (lot K5 : « Mettre à jour » ouvre l'onglet Mises à jour, qui dit les étapes avant le geste ; rien ne part d'ici)
     const voirMajs = () => { K.vue = 'majs'; K.msg = ''; K.focus = 'ark-v-majs'; arreterMinuteur(); o.reload(); };
     const nCat = Number(t.majsK5?.propositionsCatalogue ?? 0);
-    frag.push(el('section', { class: 'ark-sec' }, el('h2', {}, T('maj.titre'), el('span', { class: 'ark-cnt' }, String(t.majs.length + nCat))), el('p', { class: 'ark-lead' }, t.majs.length + nCat ? T('maj.lead') : T('maj.rien')),
+    frag.push(el('section', { class: 'ark-sec' }, el('h2', {}, T('maj.titre'), el('span', { class: 'ark-cnt' }, String(t.majs.length + nCat))), el('p', { class: 'ark-lead' }, t.majs.length + nCat ? (t.autoCoches?.length ? T('maj.lead.auto', { liste: t.autoCoches.join(', ') }) : T('maj.lead')) : T('maj.rien')),
       ...t.majs.map((m) => el('div', { class: 'ark-rule' }, el('span', {}, el('b', {}, m.image), el('small', {}, m.conteneurs.join(', '))),
         bouton(T('maj.bouton', { nom: m.conteneurs[0] }), voirMajs))),
       el('div', { class: 'ark-row', style: 'margin-top:10px' }, bouton(T('l.majs'), voirMajs))));
@@ -312,11 +314,15 @@
   // ---------------------------------------------------------------- la fiche
   async function lireJournal(nom) {
     const r = await post('naglfar', 'journal_direct', { conteneur: nom, depuis: K.depuis, n: K.depuis ? 400 : 200 });
+    // (suite du 02/12) le journal d'un conteneur est au propriétaire seul : refusé, la fiche le dit en clair
+    K.jRefus = r?.ok === false ? { nom, texte: String(r.text ?? r.error ?? '') } : undefined;
+    if (K.jRefus) return r;
     const l = r.data?.lignes ?? [];
     if (l.length) { K.lignes = [...K.lignes, ...l].slice(-400); K.depuis = l.at(-1).at || K.depuis; }
     return r;
   }
   function dessinerLignes(boite) {
+    if (K.jRefus && K.jRefus.nom === K.fiche) { boite.replaceChildren(el('p', { class: 'ark-reserve', role: 'status' }, /propri|session/i.test(K.jRefus.texte) ? T('j.reserve') : K.jRefus.texte)); return; }
     const l = filtrer(K.lignes, K.jq);
     boite.replaceChildren(...(l.length ? l.map((x) => el('div', {}, el('span', { class: 't' }, heure(x.at)), ' ', el('span', { class: x.flux === 'erreur' ? 'e' : '' }, x.texte))) : [el('span', { class: 't' }, T('j.vide'))]));
     boite.scrollTop = boite.scrollHeight;
@@ -332,11 +338,13 @@
       if (!boite.isConnected && K.lignes.length) return;
       if (K.fiche !== f.nom || K.ftab !== 'journal') return;
       if (document.visibilityState !== 'hidden' && !K.jPause) { await lireJournal(f.nom).catch(() => undefined); dessinerLignes(boite); }
+      if (K.jRefus && K.jRefus.nom === f.nom) { for (const x of [q, pause, dl]) x.disabled = true; etat.classList.add('off'); etat.lastChild.textContent = T('j.reserveCourt'); note.hidden = true; return; }
       if (f.enMarche && !K.jPause) K.minuteur = setTimeout(() => { if (boite.isConnected) suivre(); }, 2000);
     };
+    const note = el('p', { class: 'ark-note' }, T('j.borne', { n: 400 }));
     dessinerLignes(boite);
     setTimeout(suivre, 0);
-    return [el('div', { class: 'ark-logbar' }, etat, q, pause, dl), boite, el('p', { class: 'ark-note' }, T('j.borne', { n: 400 }))];
+    return [el('div', { class: 'ark-logbar' }, etat, q, pause, dl), boite, note];
   }
   function ongletTerminal(f, o) {
     const boite = el('div', { class: 'ark-term', role: 'log', 'aria-label': T('t.champ', { nom: f.nom }) },
@@ -879,7 +887,7 @@
 @media (max-width:520px){.ark-tabs{flex-wrap:wrap;overflow-x:visible}}
 `;
   const nomCopie = (c) => (c.pile ? T('mj.pile', { pile: c.pile }) : c.conteneurs.map((x) => x.nom).join(', '));
-  function vueMajs(d, o) {
+  function vueMajs(d, o, auto) {
     const ouvrir = (k) => { K.majOuv = K.majOuv === k ? '' : k; K.focus = `ark-mo-${k}`; o.reload(); };
     const carte = (p) => {
       const k = clePropo(p), ouv = K.majOuv === k, [action, input] = gestePropo(p);
@@ -924,11 +932,73 @@
     const props = d.propositions ?? [];
     return [el('section', { class: 'ark-sec' }, el('h2', {}, T('mj.titre'), el('span', { class: 'ark-cnt' }, String(props.length))), el('p', { class: 'ark-lead' }, T('mj.lead', { n: Number(d.sante).toLocaleString('fr-FR') })),
       ...enc, ...(props.length ? props.map(carte) : [el('p', { class: 'ark-note' }, T('mj.rien'))]),
-      el('div', { class: 'ark-h3' }, T('mj.toutSeul')), el('p', { style: 'margin:0;font-size:13.5px' }, `${T('mj.jamais')}. ${T('mj.jamais.texte')}`)),
+      el('div', { class: 'ark-h3' }, T('mj.toutSeul')), ...zoneAuto(auto, o)),
     el('section', { class: 'ark-sec' }, el('h2', {}, T('mj.choisir')), el('p', { class: 'ark-lead' }, T('mj.choisir.lead')), form,
       choisi ? el('p', { class: 'ark-note', id: 'arkMajConnu' }, choisi.connu) : null),
     el('section', { class: 'ark-sec' }, el('h2', {}, T('mj.copies'), el('span', { class: 'ark-cnt' }, String(cp.length))), el('p', { class: 'ark-lead' }, `${d.copiesRegle ?? ''}${cp.length ? ` ${T('mj.copies.total', { n: cp.length, taille: octets(tot) })}` : ''}`),
       ...(cp.length ? cp.map(ligneCopie) : [el('p', { class: 'ark-note' }, T('mj.copies.vide'))]))];
+  }
+  // =================================================================================================================
+  // Suite du 02/12 (ses réponses) : « Mettre à jour tout seul », dans l'onglet Mises à jour, sous son titre déjà là.
+  // Une case par conteneur (au propriétaire seul, décochée par défaut), les heures creuses, et ce qui a été fait tout
+  // seul. Un autre que le propriétaire voit « réservé au propriétaire », en clair.
+  // =================================================================================================================
+  Object.assign(MOTS, {
+    'au.reserve': 'Réservé au propriétaire : les cases « Mettre à jour tout seul », les heures creuses et ce qui a été fait tout seul se règlent avec sa session.',
+    'au.lead': 'Coche un conteneur pour qu\'Arche le mette à jour toute seule aux heures creuses, quand son registre connaît une image plus récente sous la même étiquette : la même mise à jour qu\'à la main (copie de ses volumes, vérification, retour tout seul si elle ne tient pas), jamais une autre image ni d\'autres réglages, un seul à la fois, {plafond} au plus par nuit, jamais deux fois une version qui a cassé. Tu es prévenu après, à chaque fois.',
+    'au.case.nom': 'Mettre à jour {nom} tout seul',
+    'au.coche.depuis': 'coché le {date}', 'au.nouvelle': 'une version plus récente est connue', 'au.casse': 'la version connue a cassé : pas retentée sans toi',
+    'au.heures': 'Heures creuses (heure d\'Odin)', 'au.de': 'De (heure)', 'au.a': 'À (heure)', 'au.heures.ok': 'Enregistrer les heures', 'au.heures.texte': 'Aujourd\'hui : {heures}.',
+    'au.journal': 'Ce qui a été fait tout seul', 'au.journal.vide': 'Rien pour l\'instant.',
+    'au.q.mise à jour': 'mis à jour', 'au.q.revenue': 'a cassé, revenu tout seul', 'au.q.pas faite': 'pas faite', 'au.q.sautée': 'sautée', 'au.q.décochée': 'décoché',
+    'au.aucun': 'Aucun conteneur.',
+  });
+  Object.assign(K, { autoEnvoi: false });
+  const CSS_AUTO = `
+.ark-auto{display:flex;gap:12px;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-top:8px;min-width:0;cursor:pointer}
+.ark-auto input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}
+.ark-auto span{min-width:0}.ark-auto b{display:block;font-size:14.5px;overflow-wrap:anywhere}.ark-auto small{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.ark-auto.off{cursor:not-allowed;opacity:.75}
+.ark-heures{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:8px}.ark-heures label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.ark-heures input{min-height:44px;width:96px}
+.ark-aj{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px}.ark-aj li{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.ark-aj small{display:block;color:var(--muted)}
+.ark-reserve{margin:0;color:var(--muted);font-size:13.5px;white-space:normal}.ark-term .ark-reserve{color:#e5e7eb;font-size:14px}
+`;
+  /** La zone « Mettre à jour tout seul ». `auto` : la réponse de « auto_maj » (refusée à un autre que le propriétaire). */
+  function zoneAuto(auto, o) {
+    if (!auto || auto.ok === false || !auto.data) return [el('p', { class: 'ark-reserve', role: 'status' }, !auto || /propri|session/i.test(String(auto.text ?? '')) ? T('au.reserve') : String(auto.text ?? auto.error ?? ''))];
+    const d = auto.data, cts = d.conteneurs ?? [], coches = cts.filter((c) => c.coche);
+    const regle = coches.length ? String(d.regle ?? '') : `${T('mj.jamais')}. ${T('mj.jamais.texte')}`;
+    const fini = (id) => () => { K.autoEnvoi = false; K.focus = id; o.reload(); };
+    const ligne = (c) => {
+      const id = `ark-auto-${c.nom}`;
+      const box = el('input', { type: 'checkbox', id, disabled: Boolean(c.pourquoiPas) || K.autoEnvoi, 'aria-label': T('au.case.nom', { nom: c.nom }) });
+      box.checked = Boolean(c.coche);
+      box.addEventListener('change', () => {
+        const voulu = box.checked; box.checked = !voulu; // (la case ne change qu'une fois la réponse d'Odin reçue)
+        if (K.autoEnvoi) return;
+        K.autoEnvoi = true; box.disabled = true;
+        geste('naglfar', 'auto_maj_cocher', { conteneur: c.nom, oui: voulu }, fini(id)).catch(fini(id));
+      });
+      const infos = [c.image, c.coche && c.depuis ? T('au.coche.depuis', { date: dateCourte(c.depuis) }) : '', c.nouvelle ? (c.casse ? T('au.casse') : T('au.nouvelle')) : ''].filter(Boolean).join(' · ');
+      return el('label', { class: `ark-auto${c.pourquoiPas ? ' off' : ''}`, for: id }, box, el('span', {}, el('b', {}, c.nom), el('small', {}, infos), c.pourquoiPas ? el('small', {}, c.pourquoiPas) : null));
+    };
+    const de = el('input', { id: 'arkAutoDe', type: 'number', min: '0', max: '23', step: '1', inputmode: 'numeric' }), a = el('input', { id: 'arkAutoA', type: 'number', min: '0', max: '23', step: '1', inputmode: 'numeric' });
+    de.value = String(d.heures?.debut ?? 3); a.value = String(d.heures?.fin ?? 5);
+    const ok = el('button', { class: 'btn', type: 'submit', id: 'arkAutoOk' }, T('au.heures.ok'));
+    const form = el('form', { class: 'ark-heures', onsubmit: (e) => {
+      e.preventDefault(); if (K.autoEnvoi) return;
+      K.autoEnvoi = true; ok.disabled = true;
+      geste('naglfar', 'auto_maj_heures', { debut: Number(de.value), fin: Number(a.value) }, fini('arkAutoOk')).catch(fini('arkAutoOk'));
+    } }, el('label', {}, T('au.de'), de), el('label', {}, T('au.a'), a), ok);
+    const j = d.journal ?? [];
+    const lj = (x) => el('li', {}, el('b', {}, `${dateCourte(x.at)} · ${x.conteneur} · ${T(`au.q.${x.quoi}`)}`), x.avant ? el('small', {}, T('mj.fleche', { avant: x.avant, apres: x.apres })) : null, x.raison ? el('small', {}, x.raison) : null);
+    return [el('p', { style: 'margin:0;font-size:13.5px' }, regle),
+      el('p', { class: 'ark-note' }, T('au.lead', { plafond: String(d.plafond ?? 3) })),
+      ...(cts.length ? cts.map(ligne) : [el('p', { class: 'ark-note' }, T('au.aucun'))]),
+      el('div', { class: 'ark-h3', style: 'margin-top:14px' }, T('au.heures')), el('p', { class: 'ark-note' }, T('au.heures.texte', { heures: d.heuresTexte ?? '' })), form,
+      el('div', { class: 'ark-h3', style: 'margin-top:14px' }, T('au.journal')),
+      j.length ? el('ul', { class: 'ark-aj' }, ...j.map(lj)) : el('p', { class: 'ark-note' }, T('au.journal.vide'))];
   }
   function vueLimites(d, o) {
     const t = d.total ?? {}, dq = t.disque ?? {};
@@ -1052,6 +1122,7 @@
     if (!document.getElementById('arkCss4')) document.head.append(el('style', { id: 'arkCss4' }, CSS_K4));
     if (!document.getElementById('arkCss5')) document.head.append(el('style', { id: 'arkCss5' }, CSS_K5));
     if (!document.getElementById('arkCssJt')) document.head.append(el('style', { id: 'arkCssJt' }, CSS_JT));
+    if (!document.getElementById('arkCssAuto')) document.head.append(el('style', { id: 'arkCssAuto' }, CSS_AUTO));
     const t = r.data, root = el('div', { class: 'ark' }), o = { reload, nom, vues: vuesDe(t) };
     host.append(root);
     if (K.msg) root.append(el('p', { class: 'ark-msg', role: 'status' }, K.msg));
@@ -1061,11 +1132,13 @@
       root.append(ongletsVues(o));
       const d = await post('naglfar', K.vue === 'volumes' ? 'volumes' : K.vue === 'piles' ? 'piles' : K.vue === 'catalogue' ? 'catalogue' : K.vue === 'majs' ? 'mises_a_jour' : K.vue === 'limites' ? 'limites' : K.vue === 'journaux' ? 'journaux_tous' : 'reseaux', K.vue === 'journaux' ? { q: K.jtq ?? '', erreurs: K.jterr === true, conteneurs: K.jtct ?? '' } : undefined);
       // le fichier d'une pile ouverte : lu à part, au propriétaire seul (refusé à un membre : la page le dit)
+      // (suite du 02/12) les mises à jour toutes seules : lues à part, au propriétaire seul (refusé à un membre : la page le dit)
+      const auto = K.vue === 'majs' && d?.data ? await post('naglfar', 'auto_maj').catch(() => undefined) : undefined;
       if (d?.data && K.vue === 'piles' && K.pouv) {
         const p = (d.data.piles ?? []).find((x) => x.nom === K.pouv);
         if (p) { const f = await post('naglfar', 'fichier_pile', { pile: p.nom }); p.fichier = f?.ok !== false && typeof f?.data?.fichier === 'string' ? f.data.fichier : null; }
       }
-      if (d?.data) root.append(...(K.vue === 'volumes' ? vueVolumes(d.data, o) : K.vue === 'piles' ? vuePiles(d.data, t, o) : K.vue === 'catalogue' ? vueCatalogue(d.data, o) : K.vue === 'majs' ? vueMajs(d.data, o) : K.vue === 'limites' ? vueLimites(d.data, o) : K.vue === 'journaux' ? vueJournaux(d.data, o) : vueReseaux(d.data, o)));
+      if (d?.data) root.append(...(K.vue === 'volumes' ? vueVolumes(d.data, o) : K.vue === 'piles' ? vuePiles(d.data, t, o) : K.vue === 'catalogue' ? vueCatalogue(d.data, o) : K.vue === 'majs' ? vueMajs(d.data, o, auto) : K.vue === 'limites' ? vueLimites(d.data, o) : K.vue === 'journaux' ? vueJournaux(d.data, o) : vueReseaux(d.data, o)));
       else root.append(el('p', { class: 'ark-msg', role: 'alert' }, String(d?.text ?? d?.error ?? '')));
       refocus();
       return true;

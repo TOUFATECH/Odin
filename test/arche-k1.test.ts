@@ -221,7 +221,9 @@ test('propriétaire seul : membre, automatisation, clé d\'API et tablette refus
   try {
     const gestes: Array<[string, Record<string, unknown>]> = [['geste_fiche', { conteneur: 'web', geste: 'arreter' }], ['geste_fiche', { conteneur: 'web', geste: 'redemarrer' }], ['ressources', { conteneur: 'web', memoire: '1g' }], ['terminal', { conteneur: 'web', commande: 'ls' }], ['supprimer_fiche', { conteneur: 'web', donnees: 'effacer', nom_tape: 'web' }]];
     for (const [id] of gestes) assert.equal(w.v.action('naglfar', id)?.a.proprietaireSeul, true, id);
-    for (const id of ['tableau', 'fiche', 'journal_direct']) { const a = w.v.action('naglfar', id)!.a; assert.equal(a.proprietaireSeul, undefined, `${id} : ouverte`); assert.equal(a.grave, undefined, `${id} : rien de grave`); }
+    for (const id of ['tableau', 'fiche']) { const a = w.v.action('naglfar', id)!.a; assert.equal(a.proprietaireSeul, undefined, `${id} : ouverte`); assert.equal(a.grave, undefined, `${id} : rien de grave`); }
+    // (suite du 02/12, sa réponse « Pour moi seul ») : le journal d'un conteneur demande sa session
+    { const a = w.v.action('naglfar', 'journal_direct')!.a; assert.equal(a.proprietaireSeul, true, 'journal_direct : au propriétaire seul'); assert.equal(a.grave, undefined, 'journal_direct : rien de grave'); }
     const refus = /seul le propriétaire/;
     for (const [id, input] of gestes) {
       assert.match((await w.v.act('naglfar', id, input, { qui: 'member' })).text, refus, `${id} : un membre`);
