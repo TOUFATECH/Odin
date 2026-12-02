@@ -314,7 +314,7 @@ Réponses **en direct**, mot à mot (Anthropic, compatibles OpenAI, Codex). Les 
 
 Le premier écran s'appelle **Accueil** partout. Le menu suit l'ordre de la maquette validée : Accueil, Home Assistant, Applis, Discussion, Cerveau, Thèmes (raccourci vers Réglages → Apparence), Maison (le réseau), « Plus », Réglages. **Home Assistant** ouvre l'écran de la maison (Hestia) dans la page d'Odin (adresse `/#maison`), le menu d'Odin à côté ; toi seul vois cette entrée, et seulement quand Hestia est là. Les tablettes murales ne changent pas.
 
-La maquette validée de l'accueil et de l'écran de la maison est construite : **79 livraisons enregistrées sur 80** (voir [l'état](etat.json)). Le 01/12 tu as demandé de finir le reste : la page « Énergie » de l'écran de la maison et « créer ou modifier une scène depuis l'écran de la maison » sont faites (plus bas) ; la dernière ligne, une vérification qu'une autre livraison couvrait déjà, est en place.
+La maquette validée de l'accueil et de l'écran de la maison est construite en entier : **80 livraisons sur 80, le plan est fini** (voir [l'état](etat.json)). Le 01/12 tu as demandé de finir le reste : la page « Énergie » de l'écran de la maison et « créer ou modifier une scène depuis l'écran de la maison » sont faites (plus bas) ; la dernière ligne, une vérification qu'une autre livraison couvrait déjà, est comptée comme faite (ta réponse du 03/12).
 
 **Ce que tu vois** :
 
