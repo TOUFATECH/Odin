@@ -142,6 +142,8 @@ export function garderReleve(d: Device, state: string, t: number): boolean {
 }
 /** Écart toléré entre le dernier relevé de la veille et le premier du jour pour compter l'énergie de minuit. */
 const PONT_MINUIT_MS = 15 * 60_000;
+/** Au-delà, une avancée du compteur entre deux relevés est un relevé de travers (un abonnement de maison va jusqu'à 36 kVA). */
+const MAX_KW_RELEVE = 40;
 /**
  * L'énergie d'un jour (« AAAA-MM-JJ » au fuseau d'Odin, pas celui de la machine) à partir des relevés d'un
  * compteur d'énergie : la somme de ses avancées entre deux relevés dont le second tombe dans le jour (le
@@ -152,6 +154,10 @@ const PONT_MINUIT_MS = 15 * 60_000;
  * Limite connue, elle sous-compte sans jamais inventer : un compteur reparti de zéro pendant un trou et déjà
  * remonté au-dessus de la moitié de l'ancienne valeur passe pour un recul (4 puis 3 donne 0, pas 3) ; un
  * très petit compteur reparti de zéro peut faire de même (0.004, 0.003, 0.0045 donne 0.0005).
+ * Une avancée qui supposerait plus de 40 kW depuis le relevé de base (prise défaillante : 1, 1.1, 9 999 999, 1.2) est
+ * ignorée comme un recul : la base ne bouge pas, rien n'est compté (1.1 puis 1.2 donne 0.1 ; seule, elle ne fait pas une
+ * paire). L'écart se mesure sur une minute au moins. De même, un compteur « reparti de zéro » qui aurait déjà dépassé
+ * 40 kW depuis la base n'est pas reparti : la base était de travers (9 999 999 puis 1 500), on repart de lui sans rien compter.
  */
 export function energieDuJour(points: readonly Point[], jour: string, fuseau: string): number | undefined {
   // Sans fuseau, Intl prendrait celui de la machine : refusé.
@@ -159,14 +165,15 @@ export function energieDuJour(points: readonly Point[], jour: string, fuseau: st
   let f: Intl.DateTimeFormat; try { f = new Intl.DateTimeFormat('en-CA', { timeZone: fuseau, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { return undefined; }
   const jourDe = (t: number) => { const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
   const pts = (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] >= 0).slice().sort((a, b) => a[0] - b[0]);
-  let total = 0, paires = 0, base: number | undefined, avantT: number | undefined, avantDansJour = false;
+  let total = 0, paires = 0, base: number | undefined, baseT = 0, avantT: number | undefined, avantDansJour = false;
   for (const [t, v] of pts) {
     const j = jourDe(t);
-    if (j < jour) { base = v; avantT = t; avantDansJour = false; continue; }
+    if (j < jour) { base = v; baseT = t; avantT = t; avantDansJour = false; continue; }
     if (j > jour) break;
-    if (base === undefined || avantT === undefined || (!avantDansJour && t - avantT > PONT_MINUIT_MS)) { base = v; avantT = t; avantDansJour = true; continue; }
+    if (base === undefined || avantT === undefined || (!avantDansJour && t - avantT > PONT_MINUIT_MS)) { base = v; baseT = t; avantT = t; avantDansJour = true; continue; }
+    if (v > base && (v - base) / Math.max((t - baseT) / 3_600_000, 1 / 60) > MAX_KW_RELEVE) { avantT = t; avantDansJour = true; continue; }
     paires++;
-    if (v >= base) { total += v - base; base = v; } else if (v < base / 2) { total += v; base = v; }
+    if (v >= base) { total += v - base; base = v; baseT = t; } else if (v < base / 2) { if (v / Math.max((t - baseT) / 3_600_000, 1 / 60) <= MAX_KW_RELEVE) total += v; base = v; baseT = t; }
     avantT = t; avantDansJour = true;
   }
   return paires ? Math.round(total * 1e6) / 1e6 : undefined;

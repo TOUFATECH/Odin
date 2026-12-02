@@ -285,6 +285,20 @@ async function dnsAsk(port: number, name: string): Promise<void> {
   const { query } = await import('../src/valhalla/vidarr/wire.ts'); const dgram = await import('node:dgram');
   await new Promise<void>((ok) => { const c = dgram.createSocket('udp4'); const t = setTimeout(() => { c.close(); ok(); }, 300); c.on('message', () => { clearTimeout(t); c.close(); ok(); }); c.send(query(name, 1), port, '127.0.0.1'); });
 }
+/**
+ * Une rafale envoyée d'un bloc : une seule prise, toutes les questions écrites dans le même tour, puis on attend les
+ * réponses (ou 300 ms de silence). Sous une machine chargée, des envois l'un après l'autre (une prise chacun) s'étalent
+ * sur plus d'une seconde et la limite par seconde ne se déclenche plus : la rafale, elle, arrive d'un coup.
+ */
+async function dnsRafale(port: number, names: string[]): Promise<void> {
+  const { query } = await import('../src/valhalla/vidarr/wire.ts'); const dgram = await import('node:dgram');
+  const paquets = names.map((n) => query(n, 1));
+  await new Promise<void>((ok) => {
+    const c = dgram.createSocket('udp4'); let t = setTimeout(() => { c.close(); ok(); }, 300);
+    c.on('message', () => { clearTimeout(t); t = setTimeout(() => { c.close(); ok(); }, 300); });
+    for (const p of paquets) c.send(p, port, '127.0.0.1');
+  });
+}
 CHECKS['gjoll>vidarr'] = async (w) => {
   const r = await w.v.act('gjoll', 'ajouter', { nom: 'Téléphone de Sara', dns_odin: true });
   assert.match(r.text, /Il passe par le DNS d'Odin \(Sphinx\)/, r.text);
@@ -296,7 +310,7 @@ CHECKS['vidarr>forseti'] = async (w) => {
   try {
     await dnsAsk(port, 'c2.virus.example');
     assert.ok(await until(() => w.v.alerts({ module: 'vidarr' }).some((a) => /a voulu joindre un site dangereux/.test(a.title) && a.level === 'haute')), 'alerte haute dans le fil commun');
-    await Promise.all(Array.from({ length: 12 }, (_x, i) => dnsAsk(port, `n${i}.exemple.fr`)));
+    await dnsRafale(port, Array.from({ length: 12 }, (_x, i) => `n${i}.exemple.fr`));
     assert.ok(await until(() => w.v.alerts({ module: 'vidarr' }).some((a) => /inonde le DNS/.test(a.title))), 'machine qui inonde : signalée');
     // Internet coupé (le serveur amont de l'essai ne répond jamais) : la surveillance le voit dans les réponses.
     await wait(1200);

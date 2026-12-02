@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, lstatSync, readlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, lstatSync, readlinkSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -27,25 +27,42 @@ test('noms d\'images : comme les autres moteurs', () => {
   for (const bad of ['', 'Bad Name', 'x;rm -rf /', 'a/../b', 'nginx:<1>']) assert.throws(() => parseRef(bad));
 });
 
-test('dépaquetage : rien ne sort de la racine, liens piégés et whiteouts', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'hr-tar-')), outside = mkdtempSync(join(tmpdir(), 'hr-out-'));
+// Un lien symbolique se crée-t-il ici ? Windows le refuse sans le mode développeur ou les droits d'administrateur : le cas
+// des liens piégés n'y est alors PAS essayé (il est dit sauté), le reste du dépaquetage l'est toujours.
+const LIENS_POSSIBLES = (() => {
+  const d = mkdtempSync(join(tmpdir(), 'hr-lien-'));
+  try { symlinkSync(d, join(d, 'l')); return true; } catch { return false; } finally { rmSync(d, { recursive: true, force: true }); }
+})();
+
+test('dépaquetage : rien ne sort de la racine, chemins hors racine et absolus, whiteouts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hr-tar-'));
   try {
     assert.equal(cleanPath('../etc/passwd'), null); assert.equal(cleanPath('./a//b/'), 'a/b');
     const l1 = tarOf(entry('etc/', { type: '5' }), entry('etc/garde', { data: 'oui' }), entry('etc/vieux', { data: 'x' }), entry('vide/', { type: '5' }), entry('vide/a', { data: '1' }),
-      entry('piege', { type: '2', link: outside }), entry('piege/fichier', { data: 'NON' }), entry('../evade', { data: 'NON' }), entry('/abs', { data: 'ok' }),
+      entry('../evade', { data: 'NON' }), entry('/abs', { data: 'ok' }),
       entry('bin/', { type: '5' }), entry('bin/outil', { data: '#!/bin/sh', mode: 0o755 }), entry('bin/lien-dur', { type: '1', link: 'bin/outil' }), entry('dev/null', { type: '3' }));
     const s1 = await extractLayer(Readable.from([gzipSync(l1)]).pipe((await import('node:zlib')).createGunzip()), root, {});
-    assert.ok(!existsSync(join(outside, 'fichier')));
-    assert.equal(readFileSync(join(root, outside.slice(1), 'fichier'), 'utf8'), 'NON', 'le lien est suivi DANS la racine');
     assert.ok(!existsSync(join(root, '..', 'evade')) && s1.skipped.includes('../evade'));
     assert.equal(readFileSync(join(root, 'abs'), 'utf8'), 'ok');
-    assert.equal(lstatSync(join(root, 'bin/outil')).mode & 0o777, 0o755);
+    if (process.platform !== 'win32') assert.equal(lstatSync(join(root, 'bin/outil')).mode & 0o777, 0o755);
+    assert.equal(readFileSync(join(root, 'bin/lien-dur'), 'utf8'), '#!/bin/sh', 'le lien dur reste dans la racine');
     assert.ok(!existsSync(join(root, 'dev/null')), 'pas de périphérique créé depuis une image');
     // couche 2 : efface un fichier, vide un dossier (sauf ce que la couche ajoute)
     const l2 = tarOf(entry('etc/.wh.vieux'), entry('vide/.wh..wh..opq'), entry('vide/b', { data: '2' }));
     await extractLayer(Readable.from([l2]), root, {});
     assert.ok(!existsSync(join(root, 'etc/vieux')) && existsSync(join(root, 'etc/garde')));
     assert.ok(!existsSync(join(root, 'vide/a')) && existsSync(join(root, 'vide/b')));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+const SANS_LIENS = (!LIENS_POSSIBLES || process.platform === 'win32') && 'pas essayé ici : cette machine refuse de créer un lien symbolique (ou n\'a pas de chemins à la Linux) ; ce cas n\'est prouvé que sur Linux';
+test('dépaquetage : un lien piégé vers l\'extérieur est suivi DANS la racine', { skip: SANS_LIENS }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hr-tar-')), outside = mkdtempSync(join(tmpdir(), 'hr-out-'));
+  try {
+    const l1 = tarOf(entry('piege', { type: '2', link: outside }), entry('piege/fichier', { data: 'NON' }));
+    await extractLayer(Readable.from([l1]), root, {});
+    assert.ok(!existsSync(join(outside, 'fichier')));
+    assert.equal(readFileSync(join(root, outside.slice(1), 'fichier'), 'utf8'), 'NON', 'le lien est suivi DANS la racine');
     assert.equal(readlinkSync(join(root, 'piege')), outside);
     // résolution d'une cible de montage : un lien vers /etc reste dans la racine
     assert.equal(await resolveIn([root], '/piege/x'), `${outside.slice(1)}/x`);

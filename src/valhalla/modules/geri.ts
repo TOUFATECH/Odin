@@ -495,3 +495,8 @@ export const geri: Module = {
     writeFileSync(join(ctx.dir, 'journal.json'), JSON.stringify(j));
   } },
 };
+
+// Les gestes que la console de Méduse (src/web/pages/geri.js) porte déjà : quand elle est montrée, la page générique dessous ne les redonne pas (ni bouton
+// rapide, ni formulaire brut dans « Autres actions »). Droits, validations, mots et tablette ne changent pas.
+const DANS_SA_PAGE = new Set(['connexions', 'journal', 'listes', 'analyser', 'alertes', 'pivot', 'acquitter', 'bannir', 'debannir', 'enquetes', 'enquete_ouvrir', 'enquete_ajouter', 'enquete_commenter', 'enquete_statut', 'detections']);
+for (const a of geri.actions) if (DANS_SA_PAGE.has(a.id)) a.dansSaPage = true;

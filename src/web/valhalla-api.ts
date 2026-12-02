@@ -31,7 +31,7 @@ export async function valhallaGet(path: string, q: URLSearchParams): Promise<unk
     }
     case '/api/valhalla/view': {
       const m = v.module(s(q.get('id'))); if (!m) return { ok: false, error: 'appli inconnue' };
-      try { return { ok: true, peutActiver: true, id: m.id, name: m.name, family: m.family, active: v.estActive(m.id), essentielle: v.estEssentielle(m.id), what: m.what, does: m.does ?? [], story: NAME_STORY[m.id] ?? '', similaires: similairesDe(m), view: await m.view(v.ctx(m.id), q), actions: m.actions.map((a) => ({ id: a.id, label: a.label, what: a.what, params: a.params ?? [], read: Boolean(a.read), grave: Boolean(a.grave), quick: a.quick !== false })), alerts: v.alerts({ module: m.id, limit: 30 }), links: LINKS.filter((l) => l.from === m.id || l.to === m.id) }; }
+      try { return { ok: true, peutActiver: true, id: m.id, name: m.name, family: m.family, active: v.estActive(m.id), essentielle: v.estEssentielle(m.id), what: m.what, does: m.does ?? [], story: NAME_STORY[m.id] ?? '', similaires: similairesDe(m), view: await m.view(v.ctx(m.id), q), actions: m.actions.map((a) => ({ id: a.id, label: a.label, what: a.what, params: a.params ?? [], read: Boolean(a.read), grave: Boolean(a.grave), quick: a.quick !== false, ...(a.dansSaPage ? { dansSaPage: true } : {}) })), alerts: v.alerts({ module: m.id, limit: 30 }), links: LINKS.filter((l) => l.from === m.id || l.to === m.id) }; }
       catch (e) { return { ok: false, error: (e as Error).message }; }
     }
     case '/api/valhalla/alerts': return { ok: true, alerts: v.alerts({ module: q.get('module') ?? undefined, q: q.get('q') ?? undefined, limit: Number(q.get('n') ?? 200) }) };

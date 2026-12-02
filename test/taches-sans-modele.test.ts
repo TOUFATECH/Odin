@@ -95,7 +95,9 @@ test('Logos : restaurant, « -moi », « récupère l\'image », la ville de la 
     const v = valhallaOf()!;
     const vu = async (p: string) => { const u = await understand(v, p, `logos-${n++}`); return !u ? 'rien' : u.kind === 'action' ? `${u.module}.${u.action} ${JSON.stringify(u.input)}${u.doubt ? ' (doute)' : ''}` : u.kind === 'ask' ? `${u.module}.${u.action} (demande)` : u.kind; };
     assert.doesNotMatch(await vu('fais-moi une réservation au restaurant pour samedi soir'), /^sindri\.restaurer/);
-    assert.match(await vu('crée-moi une VM'), /^ymir\.creer_machine/);
+    // Depuis le 24/11, une VM DITE va à « Créer une VM (dit) » d'Hydre (ses mots : « crée une vm ») : sans système nommé,
+    // elle dit lesquels sont prêts et ne crée rien ; avec un système, elle propose et demande l'accord.
+    assert.match(await vu('crée-moi une VM'), /^ymir\.creer_vm_dit \{"demande":"crée-moi une VM"\}/);
     assert.match(await vu('cherche-moi un document qui parle de facture'), /^snotra\.chercher \{"q":"facture"\}/);
     assert.match(await vu('récupère l\'image nginx'), /^naglfar\.tirer/);
     assert.match(await vu('quel temps fera-t-il demain à Paris ?'), /^gladsheim\.meteo \{"ville":"Paris"\}$/);

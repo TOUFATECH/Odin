@@ -297,3 +297,9 @@ export const garmr: Module = {
     ctx.saveSettings({ fails: seen });
   } },
 };
+
+// Les gestes que la page de Cerbère (src/web/pages/garmr.js) porte déjà : quand elle est montrée, la page générique dessous ne les redonne pas (ni bouton
+// rapide, ni formulaire brut dans « Autres actions »). Droits, validations, mots et tablette ne changent pas.
+// « Bannis en ce moment » et « Prisons » : la page les montre dans ses onglets (lus par « tableau »).
+const DANS_SA_PAGE = new Set(['bannis', 'prisons', 'bannir', 'debannir', 'proteger', 'ne_plus_proteger', 'regler', 'tableau', 'listes', 'telecharger_liste', 'bloquer_liste', 'debloquer_liste', 'ma_liste', 'ma_liste_accepter', 'ma_liste_ajouter', 'ma_liste_retirer', 'ma_liste_vider']);
+for (const a of garmr.actions) if (DANS_SA_PAGE.has(a.id)) a.dansSaPage = true;

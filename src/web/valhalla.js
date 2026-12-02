@@ -945,25 +945,35 @@
   async function pageSimple(id, r, quiet) {
     const v = r.view, main = el('div', {}), side = el('div', {}), top = el('div', {}), reserve = v.postes?.ensuite?.action;
     if (v.kpis?.length) top.append(kpisBox(v));
-    const quick = actionsRapides(r.actions, v).filter(vaSurPoste(id));
-    if (quick.length) {
-      // Le résultat d'un bouton rapide reste sous la barre (avant : une bulle par-dessus la page, disparue en 4 secondes).
-      const res = resultBox(`q:${id}`);
-      top.append(el('div', { class: 'va-acts-bar' }, ...quick.map((a) => el('button', { class: 'btn small', type: 'button', title: a.what, onclick: async (e) => { e.target.disabled = true; const t = await run(id, a.id, {}); e.target.disabled = false; res.set(t); res.out.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); } }, a.label, a.grave ? ' ⚠' : ''))), res.out, res.close);
-    }
+    // Les boutons rapides, « Autres actions » et la suite de la colonne se posent une fois connue la page propre (montrée
+    // ou refusée) : un geste qu'elle porte déjà (`dansSaPage`) n'est pas redonné dessous. Page refusée ou absente : tout,
+    // comme avant, dans le même ordre.
+    const poserGeneriques = (pagePortee) => {
+      const garde = (a) => !(pagePortee && a.dansSaPage === true);
+      // Un formulaire de la colonne pour un geste que la page porte déjà (« Bannir une adresse » sous Cerbère) : retiré.
+      for (const [action, bloc] of formesColonne) if (!garde(r.actions.find((a) => a.id === action) ?? {})) bloc.remove();
+      const quick = actionsRapides(r.actions, v).filter(vaSurPoste(id)).filter(garde);
+      if (quick.length) {
+        // Le résultat d'un bouton rapide reste sous la barre (avant : une bulle par-dessus la page, disparue en 4 secondes).
+        const res = resultBox(`q:${id}`);
+        top.append(el('div', { class: 'va-acts-bar' }, ...quick.map((a) => el('button', { class: 'btn small', type: 'button', title: a.what, onclick: async (e) => { e.target.disabled = true; const t = await run(id, a.id, {}); e.target.disabled = false; res.set(t); res.out.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); } }, a.label, a.grave ? ' ⚠' : ''))), res.out, res.close);
+      }
+      const others = r.actions.filter((a) => (a.quick === false || visibles(a.params).some((p) => p.required)) && !used.has(a.id) && a.id !== reserve).filter(vaSurPoste(id)).filter(garde);
+      if (others.length) side.append(autresActions(id, others));
+      if (surPoste(id)) side.append(notePoste());
+      side.append(el('section', { class: 'va-sec' }, el('h2', {}, 'Alertes'), alerts(r.alerts)));
+      side.append(portBox(id));
+      if (r.links.length) side.append(liensBox(r));
+    };
     // Les graphes prennent toute la largeur (le graphe à gauche, la fiche du point choisi à droite).
     const wide = el('div', {});
     for (const s of v.sections) (s.kind === 'graph' ? wide : main).append(section(id, s));
-    for (const s of v.side ?? []) side.append(section(id, s));
+    const formesColonne = [];
+    for (const s of v.side ?? []) { const b = section(id, s); side.append(b); if (s.kind === 'form') formesColonne.push([s.action, b]); }
     const used = new Set((v.side ?? []).filter((s) => s.kind === 'form').map((s) => s.action));
-    const others = r.actions.filter((a) => (a.quick === false || visibles(a.params).some((p) => p.required)) && !used.has(a.id) && a.id !== reserve).filter(vaSurPoste(id));
-    if (others.length) side.append(autresActions(id, others));
-    if (surPoste(id)) side.append(notePoste());
-    side.append(el('section', { class: 'va-sec' }, el('h2', {}, 'Alertes'), alerts(r.alerts)));
-    side.append(portBox(id));
-    if (r.links.length) side.append(liensBox(r));
     // Ariane : le champ d'adresse IP et les paquets (direct et historique), comme Wireshark
-    if (id === 'ran' && window.OdinPackets) main.insertBefore(window.OdinPackets.finder(''), main.children[0] || null);
+    const paquets = id === 'ran' && Boolean(window.OdinPackets);
+    if (paquets) main.insertBefore(window.OdinPackets.finder(''), main.children[0] || null);
     // Une appli qui a sa propre page dessinée (src/web/pages/<appli>.js) : elle prend toute la largeur ;
     // les sections génériques restent à sa disposition (par exemple dans un onglet « Bases »).
     const page = window.OdinPages?.[id];
@@ -972,6 +982,10 @@
       const generic = [...main.childNodes], host = el('div', { class: 'va-custom', style: 'margin:0 0 18px' }); main.replaceChildren(); wide.insertBefore(host, wide.firstChild);
       let done = false;
       try { done = (await page({ host, generic, view: v, info: r, quiet: Boolean(quiet), reload: () => openApp(id, true), toast, show: (n) => window.OdinShow?.(n) })) !== false; } catch (e) { host.replaceChildren(el('p', { class: 'sub' }, String(e?.message ?? e))); }
+      // Page montrée mais réduite à « Lecture impossible » (Odin injoignable, erreur 500) : ses gestes ne sont pas là, la
+      // page générique les redonne, comme avant.
+      const plantee = (() => { const c = host.children?.[0], a = c?.children?.length === 1 ? c.children[0] : null; return Boolean(a && a.getAttribute?.('role') === 'alert' && a.getAttribute?.('data-etat') === 'erreur'); })();
+      poserGeneriques(done && !plantee);
       if (done) { main.hidden = true; side.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 16px;align-items:start'; }
       else { if (!host.childNodes.length) host.remove(); main.replaceChildren(...generic); }
       // La page propre vient en premier, juste sous l'en-tête : les chiffres et boutons rapides génériques passent après elle.
@@ -979,6 +993,7 @@
       // Page refusée : noté sur les blocs de CET affichage (pas dans une variable commune, qu'un autre affichage en cours écraserait).
       return Object.assign([top, wide, el('div', { class: 'va-page' }, main, side)], { refusee: true });
     }
+    poserGeneriques(paquets);
     return [top, wide, el('div', { class: 'va-page' }, main, side)];
   }
   /** Une page sans onglets (ou dessinée à la main) quand Talos a quelque chose à montrer : deux onglets, « Page » et « Auto ». */

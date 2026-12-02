@@ -53,7 +53,8 @@ function brancher(o: { hash?: string; vueApp?: boolean } = {}) {
   const cadres: Array<Record<string, unknown> & { attrs: Map<string, string> }> = [], styles: unknown[] = [], montrees: string[] = [], historique: string[] = [];
   const ecoutesDoc = new Map<string, Array<(e: unknown) => void>>(), ecoutesWin = new Map<string, Array<(e: unknown) => void>>();
   const on = (m: typeof ecoutesDoc) => (t: string, fn: (e: unknown) => void) => { m.set(t, [...(m.get(t) ?? []), fn]); };
-  const section = { enfants: [] as unknown[], on: false, classList: { contains: (c: string) => c === 'on' && section.on },
+  // isConnected : la section est dans la page (venus.js ne pose plus de cadre dans une section détachée, depuis le lot 52).
+  const section = { enfants: [] as unknown[], on: false, isConnected: true, classList: { contains: (c: string) => c === 'on' && section.on },
     replaceChildren: (...k: unknown[]) => { section.enfants = k; },
     querySelector: (s: string) => (s === '.vv-attente' ? section.enfants.find((e) => (e as { className?: string }).className === 'vv-attente') ?? null : null) };
   const mcur = { textContent: 'Applis' };

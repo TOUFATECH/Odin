@@ -45,12 +45,12 @@ function pageMinimale() {
 }
 
 /** Lance valhalla.js, ouvre l'appli `id` (sa vue : `vue`) et rend la page dessinée. `propre` : sa page à elle, s'il y en a une. */
-async function ouvrir(id: string, propre: ((o: { host: N }, doc: { createElement: (t: string) => N }) => unknown) | null) {
+async function ouvrir(id: string, propre: ((o: { host: N }, doc: { createElement: (t: string) => N }) => unknown) | null, actions?: unknown[]) {
   const { document, body } = pageMinimale();
   const vue = {
     ok: true, name: id, what: 'Ce que fait l\'appli.', does: ['une chose'], similaires: [{ nom: 'Autre appli' }], alerts: [], links: [],
-    actions: [{ id: 'rapide', label: 'Bouton rapide', what: 'un bouton générique', params: [] }],
-    view: { subtitle: 'état', kpis: [{ label: 'Chiffre', value: '3' }], sections: [{ kind: 'text', title: 'Section générique', text: 'texte' }] },
+    actions: actions ?? [{ id: 'rapide', label: 'Bouton rapide', what: 'un bouton générique', params: [] }],
+    view: { subtitle: 'état', kpis: [{ label: 'Chiffre', value: '3' }], sections: [{ kind: 'text', title: 'Section générique', text: 'texte' }], ...(actions ? { side: [{ kind: 'form', title: 'Formulaire de colonne', action: 'bannir', submit: 'Envoyer', params: [{ key: 'ip', label: 'Adresse', kind: 'text', required: true }] }] } : {}) },
   };
   const ctx: Record<string, unknown> = {
     document, console, URLSearchParams, CustomEvent: class { type: string; constructor(type: string) { this.type = type; } },
@@ -67,7 +67,11 @@ async function ouvrir(id: string, propre: ((o: { host: N }, doc: { createElement
   const parcours = (n: N) => { for (const c of n.childNodes) { if (c.nodeType !== 1) continue; ordre.push(c); parcours(c); } };
   parcours(body);
   const rang = (classe: string) => ordre.findIndex((n) => n.className.split(/\s+/).includes(classe));
-  return { ordre, rang, fiche: ordre.find((n) => n.className === 'va-plus') };
+  // Tout le texte de la page (les nœuds de texte compris), pour retrouver un bouton ou une action par son nom.
+  const textes: string[] = [];
+  const lire = (n: N) => { for (const c of n.childNodes) { if (c.nodeType === 3) textes.push(c.textContent); else lire(c); } };
+  lire(body);
+  return { ordre, rang, fiche: ordre.find((n) => n.className === 'va-plus'), texte: textes.join(' | ') };
 }
 
 /** Une page propre qui dessine une carte (comme la bibliothèque de Vénus). */
@@ -140,3 +144,74 @@ test('changer vite d\'appli : la page refusée d\'une appli ne déplie pas la pr
 });
 
 function isDans(n: N, parent: N): boolean { for (let x = n.parentNode; x; x = x.parentNode) if (x === parent) return true; return false; }
+
+// Une page propre qui porte déjà un geste (`dansSaPage` sur l'action) : la page générique dessous ne le redonne pas, ni en
+// bouton rapide, ni dans « Autres actions ». Sans page propre, ou page refusée (un membre) : tout reste, comme avant.
+const ACTIONS_PORTEES = [
+  { id: 'lire', label: 'Lire la liste', what: 'rapide porté par la page', params: [], dansSaPage: true },
+  { id: 'bannir', label: 'Bannir une adresse', what: 'formulaire porté par la page', params: [{ key: 'ip', label: 'Adresse', kind: 'text', required: true }], dansSaPage: true },
+  { id: 'etat', label: 'État du service', what: 'rapide absent de la page', params: [] },
+  { id: 'port', label: 'Ouvrir un port', what: 'formulaire absent de la page', params: [{ key: 'port', label: 'Port', kind: 'text', required: true }] },
+];
+const compte = (texte: string, mot: string) => texte.split(mot).length - 1;
+test("page propre : un geste qu'elle porte déjà n'est pas redonné dessous ; les autres restent", async () => {
+  const p = await ouvrir('garmr', propre, ACTIONS_PORTEES);
+  assert.ok(p.rang('va-custom') > 0, 'la page propre est dessinée');
+  assert.equal(compte(p.texte, 'Lire la liste'), 0, 'pas de bouton rapide pour un geste de la page');
+  assert.equal(compte(p.texte, 'Bannir une adresse'), 0, 'pas de formulaire brut pour un geste de la page');
+  assert.ok(compte(p.texte, 'État du service') > 0, 'un bouton rapide absent de la page reste');
+  assert.ok(compte(p.texte, 'Ouvrir un port') > 0, 'une action absente de la page reste dans « Autres actions »');
+  assert.ok(p.texte.includes('Autres actions'));
+  assert.equal(compte(p.texte, 'Formulaire de colonne'), 0, 'le formulaire de colonne d’un geste de la page est retiré');
+});
+test('page propre refusée (elle rend false, un membre) ou appli sans page propre : tout reste, comme avant', async () => {
+  for (const p of [await ouvrir('garmr', () => false, ACTIONS_PORTEES), await ouvrir('mimir', null, ACTIONS_PORTEES)]) {
+    assert.equal(p.rang('va-custom'), -1);
+    // « Bannir une adresse » a son formulaire dans la colonne (« Formulaire de colonne ») : pas de second dans « Autres actions », comme avant.
+    for (const mot of ['Lire la liste', 'État du service', 'Ouvrir un port', 'Formulaire de colonne']) assert.ok(compte(p.texte, mot) > 0, mot);
+    const chiffres = p.rang('va-kpis'), boutons = p.rang('va-acts-bar'), corps = p.rang('va-page');
+    assert.ok(chiffres < boutons && boutons < corps, 'ordre générique inchangé');
+  }
+});
+
+test('Cerbère, Méduse, Ariane : seuls les gestes que leur page appelle sont cachés du générique ; la page les reçoit', async () => {
+  const { garmr } = await import('../src/valhalla/modules/garmr.ts');
+  const { geri } = await import('../src/valhalla/modules/geri.ts');
+  const { ran } = await import('../src/valhalla/modules/ran.ts');
+  const lirePage = (f: string) => readFileSync(new URL(`../src/web/${f}`, import.meta.url), 'utf8');
+  for (const [m, src, n] of [[garmr, lirePage('pages/garmr.js'), 17], [geri, lirePage('pages/geri.js'), 15], [ran, lirePage('packets.js'), 16]] as const) {
+    const caches = m.actions.filter((a) => a.dansSaPage);
+    assert.equal(caches.length, n, `${m.id} : ${caches.map((a) => a.id).join(', ')}`);
+    // Cerbère : « Bannis en ce moment » et « Prisons » sont montrés par ses onglets « Bannis » et « Prisons » (lus par « tableau »).
+    const parTableau = m.id === 'garmr' ? ['bannis', 'prisons'] : [];
+    for (const a of caches) if (!parTableau.includes(a.id)) assert.ok(src.includes(`'${a.id}'`), `${m.id}.${a.id} : la page ne l'appelle pas`);
+    if (parTableau.length) assert.ok(src.includes("'tableau'") && src.includes("'Bannis', 'Prisons'"), 'les onglets Bannis et Prisons de la page');
+    // Ce que la page n'a pas reste offert dessous.
+    assert.ok(m.actions.some((a) => !a.dansSaPage), m.id);
+  }
+  // Aucune autre appli n'a le drapeau (par défaut, rien ne change).
+  const { allModules } = await import('../src/valhalla/odin.ts');
+  const { DEFAULT_CONFIG } = await import('../src/config.ts');
+  const autres = allModules({ paths: { home: '.', workspace: '.' }, cfg: DEFAULT_CONFIG } as never).filter((m) => !['garmr', 'geri', 'ran'].includes(m.id) && m.actions.some((a) => a.dansSaPage));
+  assert.deepEqual(autres.map((m) => m.id), []);
+  // Le drapeau va jusqu'à la page (la réponse de /api/valhalla/view le porte).
+  assert.match(readFileSync(new URL('../src/web/valhalla-api.ts', import.meta.url), 'utf8'), /quick: a\.quick !== false, \.\.\.\(a\.dansSaPage \? \{ dansSaPage: true \} : \{\}\) \}\)\), alerts: v\.alerts\(\{ module: m\.id/);
+});
+
+// Relecture : une page propre réduite à « Lecture impossible » (Odin injoignable, erreur 500 ; elle rend true, comme celles
+// de Cerbère et de Méduse) ne porte aucun geste : la page générique les redonne tous, comme avant.
+test('page propre réduite à « Lecture impossible » : ses gestes reviennent dessous', async () => {
+  const plantee = (o: { host: N }, doc: { createElement: (t: string) => N }) => {
+    const c = doc.createElement('div'), s = doc.createElement('section');
+    s.attrs.role = 'alert'; s.attrs['data-etat'] = 'erreur'; c.append(s); o.host.append(c); return true;
+  };
+  const p = await ouvrir('garmr', plantee, ACTIONS_PORTEES);
+  for (const mot of ['Lire la liste', 'État du service', 'Ouvrir un port', 'Formulaire de colonne']) assert.ok(compte(p.texte, mot) > 0, mot);
+  // Une page bien dessinée qui contient, plus bas, une carte d'erreur (une partie illisible) garde ses gestes cachés dessous.
+  const partielle = (o: { host: N }, doc: { createElement: (t: string) => N }) => {
+    const c = doc.createElement('div'), t = doc.createElement('div'), s = doc.createElement('section');
+    s.attrs.role = 'alert'; s.attrs['data-etat'] = 'erreur'; c.append(t, s); o.host.append(c); return true;
+  };
+  const q = await ouvrir('garmr', partielle, ACTIONS_PORTEES);
+  assert.equal(compte(q.texte, 'Lire la liste'), 0);
+});

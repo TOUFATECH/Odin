@@ -59,6 +59,12 @@ export interface Action {
   external?: boolean;
   /** `false` : pas de bouton rapide sur la page (l'action reste dans « Autres actions », avec son formulaire) */
   quick?: boolean;
+  /**
+   * `true` : la page propre de l'appli porte déjà ce geste ; quand cette page est montrée, la page générique dessous ne le
+   * redonne pas (ni bouton rapide, ni « Autres actions »). Rien d'autre ne change : droits, validation, mots, tablette.
+   * Une page propre refusée (un membre, une lecture impossible) laisse la page générique entière, comme avant.
+   */
+  dansSaPage?: boolean;
   run(ctx: ModCtx, input: Record<string, unknown>): Promise<ActionResult> | ActionResult;
 }
 

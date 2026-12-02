@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
+import dns from 'node:dns';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -101,13 +102,22 @@ test('vignettes : le nom est résolu une seule fois, Odin se connecte à l\'adre
     const v = await chercherVignette('https://piege.test/a.png');
     assert.equal(v.type, 'image/png'); assert.equal(tours, 1, 'une seule résolution'); assert.deepEqual(ips, ['93.184.215.14'], 'connexion à l\'adresse vérifiée');
   } finally { remplacerResolution(); remplacerTransport(); }
-  // Le vrai transport : il se connecte à l'adresse donnée, sans résoudre le nom (un nom inexistant marche donc).
-  const srv = createServer((_q, s) => { s.writeHead(200, { 'content-type': 'image/png' }); s.end(Buffer.from([1, 2, 3])); });
+  // Le vrai transport : il se connecte à l'adresse donnée, sans jamais demander le nom au système (la résolution du
+  // système est piégée le temps de l'essai : un seul appel et l'essai rougit). Le nom reste celui de l'adresse (en-tête
+  // Host). Le nom « localhost » : la sonde des essais refuse toute connexion à un nom qui n'est pas la boucle locale,
+  // même quand l'adresse donnée l'est.
+  const hotes: string[] = [];
+  const srv = createServer((q, s) => { hotes.push(String(q.headers.host)); s.writeHead(200, { 'content-type': 'image/png' }); s.end(Buffer.from([1, 2, 3])); });
   await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', () => ok()));
+  const vraie = dns.lookup, demandes: string[] = [];
+  dns.lookup = ((h: string, ...a: unknown[]) => { demandes.push(h); const cb = a.find((x) => typeof x === 'function') as ((e: Error) => void) | undefined; cb?.(Object.assign(new Error('résolution interdite dans cet essai'), { code: 'ENOTFOUND' })); return {}; }) as unknown as typeof dns.lookup;
   try {
-    const r = await transportReseau(new URL(`http://nom-qui-n-existe-pas.invalid:${(srv.address() as { port: number }).port}/a.png`), '127.0.0.1', AbortSignal.timeout(3000));
+    const port = (srv.address() as { port: number }).port;
+    const r = await transportReseau(new URL(`http://localhost:${port}/a.png`), '127.0.0.1', AbortSignal.timeout(3000));
     assert.equal(r.status, 200); assert.deepEqual([...new Uint8Array(await r.arrayBuffer())], [1, 2, 3]);
-  } finally { srv.close(); }
+    assert.deepEqual(demandes, [], 'aucune résolution de nom par le système');
+    assert.deepEqual(hotes, [`localhost:${port}`], 'le nom reste dans Host');
+  } finally { dns.lookup = vraie; srv.close(); }
 });
 
 test('adresse de la maison pour les QR codes : ni 169.254, ni tunnel, 192.168 d\'abord', () => {

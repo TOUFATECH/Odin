@@ -93,6 +93,31 @@ test('jamais un zéro à la place d\'une absence : état illisible, vide, infini
   } finally { fin(); }
 });
 
+test('énergie du jour : un relevé absurde d\'une prise défaillante n\'est jamais compté', () => {
+  const h = (n: number) => Date.UTC(2026, 10, 20, n), J = '2026-11-20', F = 'Europe/Paris';
+  // 1 → 1,1 → 9 999 999 → 1,2 : 0,2 kWh, pas 9 999 999,2.
+  assert.equal(A.energieDuJour([[h(8), 1], [h(9), 1.1], [h(10), 9_999_999], [h(11), 1.2]], J, F), 0.2);
+  // Le relevé absurde puis des relevés justes qui reprennent plus haut : comptés depuis la dernière base juste.
+  assert.equal(A.energieDuJour([[h(8), 1], [h(9), 9_999_999], [h(10), 3], [h(11), 4]], J, F), 3);
+  // Seul avec la base, il ne fait pas une paire : pas de donnée, pas 0.
+  assert.equal(A.energieDuJour([[h(8), 1], [h(9), 9_999_999]], J, F), undefined);
+  // À la limite : 39 kWh en une heure est compté ; 41 kWh en une heure ne l'est pas.
+  assert.equal(A.energieDuJour([[h(8), 1], [h(9), 40]], J, F), 39);
+  assert.equal(A.energieDuJour([[h(8), 1], [h(9), 42]], J, F), undefined);
+  // Une borne de 22 kW et la maison à côté (27 kW) pendant trois heures : tout est compté.
+  assert.equal(A.energieDuJour([[h(8), 1000], [h(9), 1027], [h(10), 1054], [h(11), 1081]], J, F), 81);
+  // La base elle-même de travers (dernier relevé de la veille absurde) : le relevé juste qui suit n'est pas pris pour un
+  // compteur reparti de zéro (pas + 1 500), on repart de lui.
+  const veille = Date.UTC(2026, 10, 19, 22, 55);
+  assert.equal(A.energieDuJour([[veille - 600_000, 1500], [veille, 9_999_999], [h(0) - 3_600_000 + 300_000, 1500.1], [h(8), 1502]], J, F), 1.9);
+  // Un vrai compteur reparti de zéro reste compté.
+  assert.equal(A.energieDuJour([[h(8), 1500], [h(10), 0.5], [h(11), 1]], J, F), 1);
+  // Deux relevés à quelques secondes : l'écart se mesure sur une minute au moins (0,3 kWh → 18 kW : compté).
+  assert.equal(A.energieDuJour([[h(8), 1], [h(8) + 5_000, 1.3]], J, F), 0.3);
+  // Une forte consommation étalée sur la journée reste comptée en entier.
+  assert.equal(A.energieDuJour([[h(1), 100], [h(12), 250], [h(22), 400]], J, F), 300);
+});
+
 test('un appareil qui ne mesure pas (lampe, interrupteur, détecteur) n\'écrit rien', () => {
   const t0 = Date.UTC(2026, 10, 20, 11, 0, 0), { m, fin } = magasin(t0);
   try {

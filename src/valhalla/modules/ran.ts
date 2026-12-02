@@ -349,3 +349,8 @@ export const ran: Module = {
     for (const sc of recorded(ctx)) { try { capture(ctx.home, sc, { recording: true, maxMs: 365 * 864e5 }); } catch { /* adresse devenue invalide */ } }
   },
 };
+
+// Les gestes que l'interface des paquets d'Ariane (src/web/packets.js) porte déjà : quand elle est montrée, la page générique dessous ne les redonne pas (ni bouton
+// rapide, ni formulaire brut dans « Autres actions »). Droits, validations, mots et tablette ne changent pas.
+const DANS_SA_PAGE = new Set(['lire', 'pause', 'paquet', 'suivre', 'statistiques', 'journal', 'anomalies', 'exporter', 'ouvrir', 'fermer', 'fichier_brut', 'regles', 'maj_regles', 'bannir', 'fichiers', 'importer_regles']);
+for (const a of ran.actions) if (DANS_SA_PAGE.has(a.id)) a.dansSaPage = true;

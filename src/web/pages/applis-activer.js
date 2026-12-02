@@ -18,6 +18,7 @@
       bandeauMembre: '{nom} est désactivée par le propriétaire d\'Odin.',
       confirmer: 'Désactiver {nom} ? Elle ne t\'enverra plus rien et ne fera plus rien toute seule. Ses données sont gardées ; tu pourras la réactiver ici.',
       enCours: 'Un instant…', injoignable: 'Odin ne répond pas : rien n\'a changé.', refuse: 'Refusé.',
+      sansFenetre: 'La fenêtre de confirmation n\'a pas pu s\'ouvrir : rien n\'a changé. Recharge la page.',
     },
     en: {
       desactiver: 'Turn off', activer: 'Turn on',
@@ -27,6 +28,7 @@
       bandeauMembre: '{nom} was turned off by Odin\'s owner.',
       confirmer: 'Turn off {nom}? It will no longer send you anything or do anything on its own. Its data is kept; you can turn it back on here.',
       enCours: 'One moment…', injoignable: 'Odin is not answering: nothing changed.', refuse: 'Refused.',
+      sansFenetre: 'The confirmation window could not open: nothing changed. Reload the page.',
     },
   };
   const langue = () => { const l = (document.documentElement.lang || 'fr').slice(0, 2).toLowerCase(); return TEXTES[l] ? l : 'fr'; };
@@ -101,7 +103,9 @@
   async function basculer(id, nom, btn) {
     const actif = estEteinte(id);
     if (!actif) {
-      const ok = window.OdinDialog?.confirm ? await window.OdinDialog.confirm(T('confirmer', { nom }), { danger: true }) : window.confirm(T('confirmer', { nom }));
+      // Toujours la fenêtre d'Odin (dialog.js est chargé par l'interface) ; sans elle, rien n'est désactivé, et c'est dit.
+      if (!window.OdinDialog?.confirm) { dire(T('sansFenetre')); return false; }
+      const ok = await window.OdinDialog.confirm(T('confirmer', { nom }), { danger: true });
       if (!ok) return false;
     }
     if (btn) { btn.setAttribute('aria-busy', 'true'); btn.disabled = true; }
