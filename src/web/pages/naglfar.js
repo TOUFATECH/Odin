@@ -295,7 +295,9 @@
       el('div', { class: 'ark-row', style: 'margin-top:12px' }, bouton(T('l.catalogue'), () => { K.vue = 'catalogue'; K.msg = ''; K.focus = 'ark-v-catalogue'; arreterMinuteur(); o.reload(); }, { cls: 'primary' }),
         bouton(T('l.nouvellePile'), () => { K.vue = 'piles'; K.msg = ''; K.focus = 'arkCompo'; arreterMinuteur(); o.reload(); }),
         // lot K5 : le total de tous les conteneurs et leurs limites
-        bouton(T('l.limites'), () => { K.vue = 'limites'; K.msg = ''; K.focus = 'ark-v-limites'; arreterMinuteur(); o.reload(); }))));
+        bouton(T('l.limites'), () => { K.vue = 'limites'; K.msg = ''; K.focus = 'ark-v-limites'; arreterMinuteur(); o.reload(); }),
+        // parité (02/12) : le journal de tous les conteneurs, avec une recherche
+        bouton(T('l.journaux'), () => { K.vue = 'journaux'; K.msg = ''; K.focus = 'arkJtQ'; arreterMinuteur(); o.reload(); }))));
     if (off.length) frag.push(el('section', { class: 'ark-sec' }, el('h2', {}, T('l.arretes'), el('span', { class: 'ark-cnt' }, String(off.length))), el('p', { class: 'ark-lead' }, T('l.arretes.lead')), ...off.map((c) => ligneConteneur(c, o))));
     // (lot K5 : « Mettre à jour » ouvre l'onglet Mises à jour, qui dit les étapes avant le geste ; rien ne part d'ici)
     const voirMajs = () => { K.vue = 'majs'; K.msg = ''; K.focus = 'ark-v-majs'; arreterMinuteur(); o.reload(); };
@@ -608,7 +610,7 @@
   // (lot K4 : l'onglet « Catalogue » se montre quand on l'ouvre, depuis « Ajouter depuis le catalogue » sur le tableau)
   // (lot K5 : « Mises à jour » dès qu'il y a une proposition ou une copie gardée, ou quand on l'ouvre ; « Limites » quand on l'ouvre)
   const vuesDe = (t) => [VUES[0], ...(K.vue === 'catalogue' ? [['catalogue', 'v.catalogue']] : []), ...(Number(t?.piles) > 0 || K.vue === 'piles' ? [['piles', 'v.piles']] : []), ...VUES.slice(1),
-    ...(Number(t?.majsK5?.propositions) > 0 || Number(t?.majsK5?.copies) > 0 || K.vue === 'majs' ? [['majs', 'v.majs']] : []), ...(K.vue === 'limites' ? [['limites', 'v.limites']] : [])];
+    ...(Number(t?.majsK5?.propositions) > 0 || Number(t?.majsK5?.copies) > 0 || K.vue === 'majs' ? [['majs', 'v.majs']] : []), ...(K.vue === 'limites' ? [['limites', 'v.limites']] : []), ...(K.vue === 'journaux' ? [['journaux', 'v.journaux']] : [])];
   /** Le déploiement n'est possible qu'après une vérification sans refus, du texte tel qu'il est maintenant. */
   const peutDeployer = (analyse, verifie, texte, nom) => Boolean(analyse && analyse.ok && verifie === `${nom}\n${texte}`);
   Object.assign(logique, { peutDeployer, vuesDe });
@@ -960,6 +962,82 @@
         ...((d.volumes ?? []).length ? d.volumes.map(vol) : [el('p', { class: 'ark-note' }, T('vo.vide'))]))];
   }
 
+  // =================================================================================================================
+  // Parité (02/12, même maquette, sa mise en page gardée) : tous les journaux. L'onglet « Tous les journaux » se montre
+  // quand on l'ouvre (bouton « Tous les journaux » sous « Ce qui tourne », comme « Total et limites ») : le journal de
+  // tous les conteneurs mêlé par heure, une recherche (un mot), « erreurs seulement », pause, téléchargement. La boîte
+  // se relit toutes les 5 secondes quand la page est visible ; la recherche ne redessine que la boîte (le clavier reste).
+  // =================================================================================================================
+  Object.assign(MOTS, {
+    'l.journaux': 'Tous les journaux', 'v.journaux': 'Tous les journaux',
+    'jt.titre': 'Tous les journaux', 'jt.lead': 'Le journal de tous les conteneurs, mêlé par heure. Les secrets des variables sont masqués avant la recherche.',
+    'jt.chercher': 'Chercher dans tous les journaux', 'jt.erreurs': 'Erreurs seulement', 'jt.tous': 'Tous les conteneurs', 'jt.conteneur': 'Conteneur',
+    'jt.compte': '{n} ligne(s) sur {lus} lue(s)', 'jt.compte.q': '{n} ligne(s) avec « {q} » sur {lus} lue(s)', 'jt.coupe': ' · les {max} dernières',
+    'jt.laisses': ' · {n} conteneur(s) pas lus ({max} au plus à la fois)', 'jt.vide': 'Rien à montrer pour l\'instant.', 'jt.rien': 'Aucune ligne ne correspond.',
+    'jt.borne': 'Les {n} dernières lignes de chaque conteneur au plus, relues toutes les 5 secondes ; la recherche ne tient pas compte des majuscules.',
+    'jt.lecture': 'Lecture…', 'jt.aucun': 'Aucun conteneur : rien à lire.',
+  });
+  const CSS_JT = `
+.ark-jt .ark-logbar select{min-height:44px;max-width:220px}.ark-jt .ark-logbar label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13.5px;cursor:pointer}
+.ark-jt .ark-logbar label input{width:20px;height:20px;min-height:0;flex:none}
+.ark-term .c{color:#79c0ff;font-weight:600}
+`;
+  /** Le texte d'un bout de journal de tous les conteneurs (pour le téléchargement). Pur. */
+  const texteTous = (lignes) => lignes.map((l) => `${l.at} ${l.conteneur} ${l.flux === 'erreur' ? '!' : ' '} ${l.texte}`).join('\n');
+  Object.assign(logique, { texteTous });
+  function vueJournaux(d0, o) {
+    if (K.jtq === undefined) Object.assign(K, { jtq: '', jterr: false, jtct: '', jtPause: false });
+    let d = d0, seq = 0, attente = 0;
+    const boite = el('div', { class: 'ark-term', role: 'log', 'aria-live': 'off', 'aria-label': T('jt.titre'), tabindex: '0' });
+    const compte = el('p', { class: 'ark-note', role: 'status' });
+    const etat = el('span', { class: 'ark-live', role: 'status' }, el('i'), '');
+    let premier = true;
+    const dessiner = () => {
+      const l = d?.lignes ?? [];
+      // (relecture : on ne ramène en bas que si on y était déjà — qui remonte lire une ligne plus ancienne y reste)
+      const enBas = premier || boite.scrollHeight - boite.scrollTop - boite.clientHeight < 24, haut = boite.scrollTop;
+      premier = false;
+      boite.replaceChildren(...(l.length ? l.map((x) => el('div', {}, el('span', { class: 't' }, heure(x.at)), ' ', el('span', { class: 'c' }, x.conteneur), ' ', el('span', { class: x.flux === 'erreur' ? 'e' : '' }, x.texte)))
+        : [el('span', { class: 't' }, !(d?.conteneurs ?? []).length ? T('jt.aucun') : K.jtq || K.jterr ? T('jt.rien') : T('jt.vide'))]));
+      boite.scrollTop = enBas ? boite.scrollHeight : haut;
+      compte.textContent = d ? `${K.jtq ? T('jt.compte.q', { n: d.trouve, q: K.jtq, lus: d.lus }) : T('jt.compte', { n: d.lignes.length, lus: d.lus })}${d.coupe ? T('jt.coupe', { max: d.lignes.length }) : ''}${d.laisses ? T('jt.laisses', { n: d.laisses, max: 30 }) : ''}` : T('jt.lecture');
+      etat.classList.toggle('off', K.jtPause); etat.lastChild.textContent = K.jtPause ? T('j.pause') : T('j.direct');
+    };
+    // Un seul appel à la fois ; une réponse plus ancienne que la dernière demande est jetée.
+    // (relecture : un appel en vol ? la demande suivante attend sa fin, puis part une fois avec ce qui est tapé alors)
+    let enVol = false, encore = false;
+    const lire = async () => {
+      if (enVol) { encore = true; return; }
+      enVol = true;
+      try {
+        do {
+          encore = false;
+          const n = ++seq;
+          const r = await post('naglfar', 'journaux_tous', { q: K.jtq, erreurs: K.jterr, conteneurs: K.jtct }).catch(() => undefined);
+          if (n !== seq || !boite.isConnected) return;
+          if (r?.data) { d = r.data; dessiner(); } else compte.textContent = String(r?.text ?? r?.error ?? '');
+        } while (encore && boite.isConnected);
+      } finally { enVol = false; }
+    };
+    const suivre = () => {
+      arreterMinuteur();
+      if (!boite.isConnected || K.vue !== 'journaux' || K.jtPause) return;
+      K.minuteur = setTimeout(async () => { if (!boite.isConnected || K.vue !== 'journaux') return; if (document.visibilityState !== 'hidden') await lire(); suivre(); }, 5000);
+    };
+    const relire = () => { clearTimeout(attente); attente = setTimeout(async () => { await lire(); suivre(); }, 350); };
+    const q = el('input', { id: 'arkJtQ', type: 'search', maxlength: '200', placeholder: T('jt.chercher'), 'aria-label': T('jt.chercher'), value: K.jtq, oninput: (e) => { K.jtq = e.target.value; relire(); } });
+    const err = el('input', { id: 'arkJtErr', type: 'checkbox', onchange: (e) => { K.jterr = e.target.checked; relire(); } }); err.checked = K.jterr;
+    const choix = el('select', { id: 'arkJtCt', 'aria-label': T('jt.conteneur'), onchange: (e) => { K.jtct = e.target.value; relire(); } },
+      el('option', { value: '' }, T('jt.tous')), ...(d?.conteneurs ?? []).map((c) => el('option', { value: c.nom }, c.nom)));
+    choix.value = (d?.conteneurs ?? []).some((c) => c.nom === K.jtct) ? K.jtct : '';
+    const pause = bouton(K.jtPause ? T('j.reprendre') : T('j.pauser'), () => { K.jtPause = !K.jtPause; pause.textContent = K.jtPause ? T('j.reprendre') : T('j.pauser'); dessiner(); if (!K.jtPause) { lire().then(suivre); } else arreterMinuteur(); }, {});
+    pause.id = 'arkJtPause';
+    const dl = bouton(T('j.telecharger'), () => { const u = URL.createObjectURL(new Blob([texteTous(d?.lignes ?? [])], { type: 'text/plain;charset=utf-8' })); const a = el('a', { href: u, download: 'journaux-conteneurs.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); });
+    dessiner(); suivre();
+    return [el('section', { class: 'ark-sec ark-jt' }, el('h2', {}, T('jt.titre')), el('p', { class: 'ark-lead' }, T('jt.lead')),
+      el('div', { class: 'ark-logbar' }, etat, q, choix, el('label', { for: 'arkJtErr' }, err, T('jt.erreurs')), pause, dl), boite, compte, el('p', { class: 'ark-note' }, T('jt.borne', { n: 400 })))];
+  }
+
   window.OdinPages.naglfar = async ({ host, generic, reload, info }) => {
     arreterMinuteur();
     // (lot K4 : la page se redessine aussi d'elle-même pendant une installation ; le clavier reste où il était)
@@ -973,6 +1051,7 @@
     if (!document.getElementById('arkCss3')) document.head.append(el('style', { id: 'arkCss3' }, CSS_K3));
     if (!document.getElementById('arkCss4')) document.head.append(el('style', { id: 'arkCss4' }, CSS_K4));
     if (!document.getElementById('arkCss5')) document.head.append(el('style', { id: 'arkCss5' }, CSS_K5));
+    if (!document.getElementById('arkCssJt')) document.head.append(el('style', { id: 'arkCssJt' }, CSS_JT));
     const t = r.data, root = el('div', { class: 'ark' }), o = { reload, nom, vues: vuesDe(t) };
     host.append(root);
     if (K.msg) root.append(el('p', { class: 'ark-msg', role: 'status' }, K.msg));
@@ -980,13 +1059,13 @@
     if (t.erreur) root.append(el('p', { class: 'ark-msg', role: 'alert' }, T('erreurLecture', { raison: t.erreur })));
     if (!K.fiche && K.vue !== 'tableau') {
       root.append(ongletsVues(o));
-      const d = await post('naglfar', K.vue === 'volumes' ? 'volumes' : K.vue === 'piles' ? 'piles' : K.vue === 'catalogue' ? 'catalogue' : K.vue === 'majs' ? 'mises_a_jour' : K.vue === 'limites' ? 'limites' : 'reseaux');
+      const d = await post('naglfar', K.vue === 'volumes' ? 'volumes' : K.vue === 'piles' ? 'piles' : K.vue === 'catalogue' ? 'catalogue' : K.vue === 'majs' ? 'mises_a_jour' : K.vue === 'limites' ? 'limites' : K.vue === 'journaux' ? 'journaux_tous' : 'reseaux', K.vue === 'journaux' ? { q: K.jtq ?? '', erreurs: K.jterr === true, conteneurs: K.jtct ?? '' } : undefined);
       // le fichier d'une pile ouverte : lu à part, au propriétaire seul (refusé à un membre : la page le dit)
       if (d?.data && K.vue === 'piles' && K.pouv) {
         const p = (d.data.piles ?? []).find((x) => x.nom === K.pouv);
         if (p) { const f = await post('naglfar', 'fichier_pile', { pile: p.nom }); p.fichier = f?.ok !== false && typeof f?.data?.fichier === 'string' ? f.data.fichier : null; }
       }
-      if (d?.data) root.append(...(K.vue === 'volumes' ? vueVolumes(d.data, o) : K.vue === 'piles' ? vuePiles(d.data, t, o) : K.vue === 'catalogue' ? vueCatalogue(d.data, o) : K.vue === 'majs' ? vueMajs(d.data, o) : K.vue === 'limites' ? vueLimites(d.data, o) : vueReseaux(d.data, o)));
+      if (d?.data) root.append(...(K.vue === 'volumes' ? vueVolumes(d.data, o) : K.vue === 'piles' ? vuePiles(d.data, t, o) : K.vue === 'catalogue' ? vueCatalogue(d.data, o) : K.vue === 'majs' ? vueMajs(d.data, o) : K.vue === 'limites' ? vueLimites(d.data, o) : K.vue === 'journaux' ? vueJournaux(d.data, o) : vueReseaux(d.data, o)));
       else root.append(el('p', { class: 'ark-msg', role: 'alert' }, String(d?.text ?? d?.error ?? '')));
       refocus();
       return true;

@@ -26,6 +26,8 @@ import { analyserComposition, arreterPile, demarrerPile, deployerPile, NOM_PILE,
 import { CATALOGUE, decouperImage, entreeCatalogue, octetsMemoire, preparer, TEXTES_ACCES, type EntreeCatalogue, type Preparation } from '../hringhorni/catalogue.ts';
 import { ajouterMesure, confirmationMaj, copiesMaj, grandit, mettreAJour, nomAncien, noterPile, octetsTexte, planifier, propositionsCatalogue, reprendreInterrompues, retirerCopie, SANTE, type Cible, type Mesure, type MoteurMaj, type PlanMaj } from '../hringhorni/majs.ts';
 import { randomBytes } from 'node:crypto';
+import { tabletteQuiDemande } from '../gjoll/session.ts';
+import { Redactor } from '../../heimdall/redact.ts';
 
 /** Le nom affiché de l'appli (un seul endroit : src/valhalla/names.ts). */
 export const nomArche = (): string => NAMES.naglfar ?? 'Arche';
@@ -107,7 +109,7 @@ export const naglfar: Module & { similaires: string[] } = {
   words: ['conteneur', 'conteneurs', 'docker', 'podman', 'image', 'images docker', 'hringhorni', 'moteur de conteneurs'],
   actions: [
     { id: 'lister', label: 'Lister les conteneurs', what: 'Tous les conteneurs et leur état', read: true, words: ['liste', 'lister', 'quels conteneurs'], run: async () => { const c = engine().ps(true); return { text: c.map(line).join('\n') || 'Aucun conteneur.', data: c.map((x) => ({ Names: x.spec.name, Image: x.spec.image, State: x.state.status === 'en marche' ? 'running' : 'exited', Status: x.state.status, Ports: x.spec.ports.map((p) => `${p.host}->${p.inner}`).join(', '), Labels: '' })) }; } },
-    { id: 'journaux', label: 'Journaux', what: 'Les 80 dernières lignes', read: true, params: [CT], words: ['journaux', 'logs'], run: async (_ctx, i) => { const c = engine().find(safe(i.conteneur)); return { text: masquer(engine().logs(c.spec.name, 80).map((l) => l.text).join('\n'), secretsDe(c.spec.env)) || '(journal vide)' }; } },
+    { id: 'journaux', label: 'Journaux', what: 'Les 80 dernières lignes', read: true, params: [CT], words: ['journaux', 'logs'], run: async (_ctx, i) => { const c = engine().find(safe(i.conteneur)); const secrets = secretsDe(c.spec.env); return { text: engine().logs(c.spec.name, 80).map((l) => ligneMasquee(l.text, secrets).slice(0, LIGNE_MAX)).join('\n') || '(journal vide)' }; } },
     // Démarrer : ouvert seulement pour un conteneur sorti tout seul (le soin « relance un conteneur arrêté tout seul ») ;
     // arrêté exprès, ou illisible : au propriétaire seul, comme le geste de la fiche.
     { id: 'demarrer', proprietaireSeul: (i) => !sortiToutSeul(i.conteneur), undo: (i) => ({ action: 'arreter', input: { conteneur: i.conteneur }, label: 'conteneur arrêté' }), label: 'Démarrer', what: 'Démarre un conteneur', params: [CT], words: ['demarre', 'démarre', 'lance le conteneur'], run: async (ctx, i) => { occupeParMaj(safe(i.conteneur)); const c = await engine().start(safe(i.conteneur)); ctx.saveSettings({ running: [...new Set([...((ctx.settings.running as string[]) ?? []), c.spec.name])] }); return { text: `▶ ${c.spec.name} démarré.` }; } },
@@ -370,13 +372,16 @@ const nettoyer = (t: string) => String(t ?? '').replace(/\x1b\[[0-9;?]*[ -/]*[@-
 export const JOURNAL_MAX = 400, LIGNE_MAX = 2000;
 export interface LigneJournal { at: string; flux: 'sortie' | 'erreur'; texte: string; coupee?: boolean }
 /** Les dernières lignes du journal d'un conteneur (après `depuis` si donné) : bornées, nettoyées, secrets masqués. */
+/** (relecture du 02/12) Une ligne de journal montrée : nettoyée, puis tous les masques (secrets des variables, valeur
+ * séparée de son nom par une espace, bout de secret au bord de la ligne, jetons connus). */
+function ligneMasquee(texte: string, secrets: string[]): string { return masqueGeneral.redact(masquerEspace(masquerBouts(masquer(nettoyer(texte), secrets), secrets))); }
 export function journalBorne(c: Ctr, o: { depuis?: string; n?: number } = {}): { lignes: LigneJournal[]; borne: number } {
   const n = Math.min(JOURNAL_MAX, Math.max(1, Math.floor(Number(o.n) || 200))), secrets = secretsDe(c.spec.env);
   let l = engine().logs(c.spec.name, JOURNAL_MAX);   // le moteur ne lit que la fin du fichier (2 Mo au plus), jamais tout
   if (o.depuis) l = l.filter((x) => x.at > String(o.depuis));
   return { borne: JOURNAL_MAX, lignes: l.slice(-n).map((x) => {
     // Masqué AVANT d'être coupé : un secret à cheval sur la borne ne laisse aucun bout visible.
-    const t = masquer(nettoyer(x.text), secrets), coupee = t.length > LIGNE_MAX;
+    const t = ligneMasquee(x.text, secrets), coupee = t.length > LIGNE_MAX;
     return { at: x.at, flux: x.stream === 'e' ? 'erreur' as const : 'sortie' as const, texte: coupee ? t.slice(0, LIGNE_MAX) : t, ...(coupee ? { coupee } : {}) };
   }) };
 }
@@ -1518,4 +1523,108 @@ const actionsK7: Action[] = [
       const n = r.x.nom; occupeParMaj(n); forget(ctx, n); const c = await engine().stop(n); return { text: `⏹ ${c.spec.name} arrêté.` };
     } };
   naglfar.actions.splice(k, 1, ...avecJournal('naglfar_actes', [arreter]));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Parité (lot du 02/12, même maquette « Conteneurs », sa mise en page gardée) :
+//   1. Tous les journaux : chercher un mot dans le journal de TOUS les conteneurs à la fois, en direct (la recherche
+//      n'existait que dans le journal d'un seul conteneur, dans sa fiche). Au propriétaire seul : un journal peut porter
+//      ce qu'une appli y écrit (adresses, identifiants), même après le masque.
+//   2. Droits : une tablette de l'écran de la maison, même « complet », n'est pas le propriétaire (Odin agit pour elle
+//      sur la route des boutons). Chaque action d'Arche réservée ou grave la refuse elle-même, avant toute lecture ; et
+//      ce qui fait tourner, change ou supprime un conteneur, une image ou un service est au propriétaire seul (un membre
+//      de la famille pouvait lancer un conteneur, une commande dedans, en supprimer un, ou régler un service).
+// ---------------------------------------------------------------------------------------------------------------
+
+export const TEXTES_JOURNAUX_ARCHE = {
+  refusTablette: 'Refusé depuis {tablette} : {quoi}, c\'est avec la session du propriétaire seulement (pas depuis une tablette). Rien n\'est fait ni montré.',
+  tropLong: 'Recherche trop longue ({max} caractères au plus).',
+};
+/** Les bornes de « Tous les journaux » : jamais tout lire, jamais tout renvoyer. */
+export const JOURNAUX_TOUS = { conteneursMax: 30, lignesParConteneur: 400, resultatsMax: 500, rechercheMax: 200 };
+const masqueGeneral = new Redactor();
+// (relecture) Une valeur séparée de son nom par une espace (« --password abc », « token abc ») : masquée aussi. Le nom
+// est borné (64 caractères) et commence après un séparateur : pas de retour en arrière qui s'emballe.
+const NOM_ESPACE = /((?:^|[\s"'([{,;])-{0,2}[\w.-]{0,64}?(?:pass(?:word|wd)?|pwd|secret|token|jeton|api[_-]?key|access[_-]?key|private[_-]?key|auth)["']?\s+)(?!••)[^\s,;&]{3,}/gi;
+export const masquerEspace = (t: string): string => t.replace(NOM_ESPACE, (_m, nom: string) => `${nom}${MASQUE}`);
+/**
+ * (relecture) Un secret coupé sur deux lignes : la fin d'une ligne qui est le début d'un secret (6 caractères au moins),
+ * ou le début d'une ligne qui en est la fin, est masquée. Pur.
+ */
+export function masquerBouts(t: string, secrets: string[]): string {
+  let x = t;
+  for (const v of secrets) {
+    if (v.length < 8) continue;
+    for (let j = Math.max(0, x.length - v.length + 1); j <= x.length - 6; j++) if (x.charCodeAt(j) === v.charCodeAt(0) && v.startsWith(x.slice(j))) { x = x.slice(0, j) + MASQUE; break; }
+    for (let k = v.length - 1; k >= 6; k--) if (x.charCodeAt(0) === v.charCodeAt(v.length - k) && x.startsWith(v.slice(v.length - k))) { x = MASQUE + x.slice(k); break; }
+  }
+  return x;
+}
+export interface LigneTous { at: string; conteneur: string; flux: 'sortie' | 'erreur'; texte: string; coupee?: boolean }
+/**
+ * Le journal de tous les conteneurs, mêlé par heure : nettoyé, secrets masqués AVANT de chercher (chercher la valeur d'un
+ * secret ne dit donc jamais qu'elle y est), recherche sans expression régulière (un mot, sans tenir compte des
+ * majuscules), « erreurs seulement » au choix, bornée partout.
+ */
+export function journauxTous(o: { q?: unknown; erreurs?: unknown; conteneurs?: unknown; depuis?: unknown } = {}): { lignes: LigneTous[]; conteneurs: Array<{ nom: string; enMarche: boolean }>; lus: number; trouve: number; coupe: boolean; laisses: number; q: string } {
+  const q = s(o.q).trim();
+  if (q.length > JOURNAUX_TOUS.rechercheMax) throw new Error(remplir(TEXTES_JOURNAUX_ARCHE.tropLong, { max: String(JOURNAUX_TOUS.rechercheMax) }));
+  const qm = q.toLocaleLowerCase(), erreurs = o.erreurs === true || o.erreurs === 'true' || o.erreurs === 'oui';
+  const voulus = new Set(s(o.conteneurs).split(',').map((x) => x.trim()).filter(Boolean));
+  const depuis = s(o.depuis).trim();
+  const tous = engine().ps(true).filter((c) => !c.spec.labels['odin.maj.ancien']);
+  const choisis = tous.filter((c) => !voulus.size || voulus.has(c.spec.name));
+  const lus = choisis.slice(0, JOURNAUX_TOUS.conteneursMax);
+  const out: LigneTous[] = []; let n = 0;
+  for (const c of lus) {
+    const secrets = secretsDe(c.spec.env);
+    let l: Array<{ at: string; stream: 'o' | 'e'; text: string }> = [];
+    try { l = engine().logs(c.spec.name, JOURNAUX_TOUS.lignesParConteneur); } catch { continue; }
+    // (relecture : la ligne est coupée AVANT le masque, avec une marge plus longue que le plus long secret — un secret qui
+    // commence dans ce qui sera montré est donc toujours entier quand on le masque — et le travail reste borné)
+    const marge = Math.max(512, ...secrets.slice(0, 1).map((v) => v.length));
+    for (const x of l) {
+      if (depuis && !(s(x.at) > depuis)) continue;
+      n++;
+      if (erreurs && x.stream !== 'e') continue;
+      const brut = nettoyer(x.text), avant = brut.length > LIGNE_MAX + marge ? brut.slice(0, LIGNE_MAX + marge) : brut;
+      const t = ligneMasquee(avant, secrets);
+      if (qm && !t.slice(0, LIGNE_MAX).toLocaleLowerCase().includes(qm)) continue;
+      const coupee = t.length > LIGNE_MAX || avant.length < brut.length;
+      out.push({ at: s(x.at), conteneur: c.spec.name, flux: x.stream === 'e' ? 'erreur' : 'sortie', texte: coupee ? t.slice(0, LIGNE_MAX) : t, ...(coupee ? { coupee } : {}) });
+    }
+  }
+  out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  return { lignes: out.slice(-JOURNAUX_TOUS.resultatsMax), conteneurs: tous.map((c) => ({ nom: c.spec.name, enMarche: c.state.status === 'en marche' })), lus: n, trouve: out.length, coupe: out.length > JOURNAUX_TOUS.resultatsMax, laisses: Math.max(0, choisis.length - lus.length), q };
+}
+// (pas noté dans « qui a fait quoi » : une lecture, relue toutes les 5 secondes quand la vue est ouverte)
+naglfar.actions.push({
+  id: 'journaux_tous', label: 'Tous les journaux', what: `Le journal de tous les conteneurs mêlé par heure, avec une recherche (un mot) et « erreurs seulement » ; ${JOURNAUX_TOUS.lignesParConteneur} dernières lignes par conteneur au plus, secrets masqués`,
+  quick: false, quiet: true, external: true, proprietaireSeul: true,
+  words: ['cherche dans les journaux des conteneurs', 'tous les journaux des conteneurs', 'erreurs des conteneurs'],
+  params: [{ key: 'q', label: 'Chercher (un mot)', kind: 'text', default: '' }, { key: 'erreurs', label: 'Erreurs seulement', kind: 'boolean', default: false }, { key: 'conteneurs', label: 'Conteneurs (vide : tous ; sinon séparés par des virgules)', kind: 'text', default: '' }, { key: 'depuis', label: 'Après cette heure', kind: 'text', default: '' }],
+  run: (_ctx, i) => {
+    exigerMoteur(); const j = journauxTous(i);
+    const tete = j.q ? `${j.trouve} ligne(s) avec « ${j.q} » sur ${j.lus} lue(s)` : `${j.lignes.length} ligne(s) sur ${j.lus} lue(s)`;
+    return { text: `${tete}${j.coupe ? ` (les ${JOURNAUX_TOUS.resultatsMax} dernières)` : ''}${j.laisses ? ` · ${j.laisses} conteneur(s) pas lus (${JOURNAUX_TOUS.conteneursMax} au plus à la fois)` : ''}\n${j.lignes.slice(-40).map((l) => `${l.at.slice(11, 19)} ${l.conteneur} ${l.flux === 'erreur' ? '!' : ' '} ${l.texte}`).join('\n')}`.trim(), data: j };
+  },
+});
+
+/** Ce qui fait tourner, change ou supprime quelque chose et n'était pas encore au propriétaire seul. */
+export const RESERVEES_PARITE = ['lancer', 'executer', 'supprimer', 'supprimer_image', 'nettoyer', 'creer_service', 'regler_service', 'demarrer_service', 'arreter_service', 'supprimer_service'];
+{
+  // (relecture : la réservation se lit d'abord, sans rien demander au moteur ; « grave » — qui peut lire l'état des
+  // conteneurs — ne sert qu'à une action ouverte, et le refus dit le nom de l'action, pas une phrase relue au moteur)
+  for (let k = 0; k < naglfar.actions.length; k++) {
+    const a = naglfar.actions[k], seul = RESERVEES_PARITE.includes(a.id) ? true : a.proprietaireSeul;
+    const sensible = (i: Record<string, unknown>, ctx?: ModCtx): boolean => {
+      try { if (typeof seul === 'function' ? seul(i, ctx) : seul === true) return true; } catch { return true; }
+      try { return Boolean(a.grave?.(i, ctx)); } catch { return true; }
+    };
+    naglfar.actions[k] = { ...a, ...(seul !== a.proprietaireSeul ? { proprietaireSeul: seul } : {}), run: (ctx, i) => {
+      const t = tabletteQuiDemande();
+      if (t && sensible(i, ctx)) return { ok: false, text: remplir(TEXTES_JOURNAUX_ARCHE.refusTablette, { tablette: nettoyer(t).slice(0, 80), quoi: `${nomArche()} · ${a.label}` }), data: { code: 'session' } };
+      return a.run(ctx, i);
+    } };
+  }
 }
