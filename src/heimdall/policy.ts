@@ -96,6 +96,8 @@ export interface GateInput {
   maxAutonomy?: Autonomy;
   /** L'outil lui-même déclare l'action grave (ex. installer un programme malgré des alertes de sécurité) : toujours ton accord. */
   grave?: string;
+  /** Pour les journaux seulement (posé par executer.ts) : retire d'un texte les valeurs que le masquage cache dans l'entrée de cet appel. Jamais lu pour décider. */
+  masquerJournal?: (texte: string) => string;
 }
 
 export type Via = 'policy' | 'human' | 'mimir' | 'grant' | 'breaker';
@@ -435,9 +437,9 @@ export class Heimdall {
     let replied = false;
     const answer = await withTimeout<ApprovalAnswer>(this.approver.approve(req).then((a) => { replied = true; return a; }), this.cfg.approvalTimeoutSec * 1000, false);
     // Ta réponse (pas un délai dépassé) nourrit la confiance apprise, pour les actions « importantes » propres.
-    if (replied && g.grantKey && review?.severity === 'important' && !g.tainted && !g.suspicious) { try { this.habits?.record(g.grantKey, g.tool, g.summary, Boolean(answer)); } catch { /* jamais bloquant */ } }
+    if (replied && g.grantKey && review?.severity === 'important' && !g.tainted && !g.suspicious) { try { this.habits?.record(g.grantKey, g.tool, this.exemple(g), Boolean(answer)); } catch { /* jamais bloquant */ } }
     if (answer === 'always' && grantable) {
-      this.grants!.add(g.grantKey!, g.tool, g.summary.slice(0, 200));
+      this.grants!.add(g.grantKey!, g.tool, this.exemple(g).slice(0, 200));
       notes.push(`autorisation permanente ajoutée : « ${g.grantKey} »`);
     }
     return this.log(g, answer ? { allowed: true, via: 'human', severity: review?.severity, why: `${answer === 'always' && grantable ? 'autorisé par toi, pour toujours' : 'autorisé par toi'} — ${req.reason}`, notes } : { allowed: false, severity: review?.severity, reason: 'refusé par l\'utilisateur (ou délai dépassé)', notes });
@@ -460,10 +462,15 @@ export class Heimdall {
 
   /** Masqueur de secrets pour le journal (posé par le runtime). */
   redactor?: { redact(t: string): string };
+  /** Le masquage d'un appel pour les journaux (posé par le runtime) : rend de quoi retirer d'un texte les valeurs cachées dans `entree`. */
+  masqueurAppel?: (outil: string, entree: Record<string, unknown>) => (texte: string) => string;
+  /** Le résumé gardé en EXEMPLE (autorisation permanente, habitude) : masqué comme le journal ; la clé de reconnaissance (grantKey) reste celle de la vraie entrée. */
+  private exemple(g: GateInput): string { const t = g.masquerJournal ? g.masquerJournal(g.summary) : g.summary; return this.redactor ? this.redactor.redact(t) : t; }
   private log(g: GateInput, d: GateDecision): GateDecision {
     if (d.allowed) { try { this.compter(g); } catch { /* rien */ } }
     if (this.auditFile) {
-      const line = { t: new Date().toISOString(), session: g.sessionId, tool: g.tool, risk: g.risk, tainted: g.tainted, summary: g.summary.slice(0, 300), ...d };
+      // Masqués : le résumé, la raison, le « pourquoi », les notes ; jamais la date, l'outil, le risque, « via » ni la session.
+      const m = g.masquerJournal ?? ((x: string) => x), x = d as { reason?: string; why?: string; notes?: string[] }, line = { t: new Date().toISOString(), session: g.sessionId, tool: g.tool, risk: g.risk, tainted: g.tainted, summary: m(g.summary).slice(0, 300), ...d, ...(x.reason !== undefined ? { reason: m(x.reason) } : {}), ...(x.why !== undefined ? { why: m(x.why) } : {}), ...(x.notes ? { notes: x.notes.map(m) } : {}) };
       const text = JSON.stringify(line);
       try { appendFileSync(this.auditFile, (this.redactor ? this.redactor.redact(text) : text) + '\n'); } catch { /* le journal ne doit jamais bloquer l'agent */ }
     }

@@ -19,7 +19,7 @@ const FORMAT_EXTERIEUR = /\.(eml|msg|mbox|ics|ical|vcs|vcf|html?|mht(ml)?|xml|rs
 import type { Mimir } from '../mimir/decisions.ts';
 import type { Heimdall } from '../heimdall/policy.ts';
 import type { Redactor } from '../heimdall/redact.ts';
-import { masquerEntree } from './masquer-appel.ts';
+import { cacherValeurs, masquerEntree, valeursCachees } from './masquer-appel.ts';
 import type { Mnemosyne } from '../muninn/store.ts';
 import type { Embedder } from '../muninn/embed.ts';
 import type { Router } from '../providers/router.ts';
@@ -770,13 +770,15 @@ export class Agent {
       grantKey: grantKeyFor(tool.name, call.input, tool.command?.(call.input)),
     });
     const summary = resumeVu();
-    if (decision.allowed && (decision.via === 'mimir' || decision.via === 'grant' || decision.via === 'breaker')) decisions.push({ tool: tool.name, summary, via: decision.via, severity: decision.severity, why: red(decision.why ?? '') });
+    // (Les valeurs cachées dans l'entrée de cet appel le sont aussi dans la raison d'un refus ou d'une action grave, et dans la sortie.)
+    const caches = valeursCachees(call.input, vu), redRaison = (t: string) => red(cacherValeurs(t, caches));
+    if (decision.allowed && (decision.via === 'mimir' || decision.via === 'grant' || decision.via === 'breaker')) decisions.push({ tool: tool.name, summary, via: decision.via, severity: decision.severity, why: redRaison(decision.why ?? '') });
     if (!decision.allowed || decision.severity || decision.via !== 'policy') {
-      emit({ type: 'decision', tool: tool.name, summary, allowed: decision.allowed, via: decision.allowed ? decision.via : undefined, severity: decision.severity, why: red(decision.allowed ? decision.why ?? '' : decision.reason) });
+      emit({ type: 'decision', tool: tool.name, summary, allowed: decision.allowed, via: decision.allowed ? decision.via : undefined, severity: decision.severity, why: redRaison(decision.allowed ? decision.why ?? '' : decision.reason) });
     }
     if (!decision.allowed || !lancer) {
       // (La raison d'un refus peut citer la commande : masquée avant d'être diffusée, gardée et renvoyée au modèle.)
-      const reason = decision.allowed ? 'décision incomplète' : red(decision.reason);
+      const reason = decision.allowed ? 'décision incomplète' : redRaison(decision.reason);
       emit({ type: 'blocked', name: tool.name, reason });
       return { ...base, content: `Action refusée par Heimdall : ${reason}. Ne la retente pas telle quelle ; propose une alternative ou demande à l'utilisateur.` };
     }
@@ -786,7 +788,9 @@ export class Agent {
       // (L'appel est retenu le temps de son exécution : une image qu'il voudrait envoyer est nommée dans la question.)
       const raw = await dansLAppel(tool.name, call.input, () => lancer());
       const r: ToolResult = typeof raw === 'string' ? { output: raw } : raw;
-      let content = this.deps.redactor.redact(r.output);
+      // (Une valeur cachée dans l'entrée de cet appel — code de confirmation, mot de passe tapé — l'est aussi quand
+      // l'outil la répète dans sa sortie ou son erreur, entière.)
+      let content = this.deps.redactor.redact(cacherValeurs(r.output, caches));
       let tainted = Boolean(tool.taints || r.tainted);
       // Un fichier lu peut venir de n'importe où (mail, invitation, page enregistrée) : s'il est d'un format venu du dehors
       // ou s'il contient une consigne, il est « extérieur » comme une page web (enveloppé, la conversation marquée).
@@ -803,7 +807,7 @@ export class Agent {
       emit({ type: 'tool_end', name: tool.name, ok: true, preview: content.slice(0, 160) });
       return { ...base, content, tainted };
     } catch (e) {
-      const msg = this.deps.redactor.redact((e as Error).message);
+      const msg = this.deps.redactor.redact(cacherValeurs(String((e as Error)?.message ?? e), caches));
       emit({ type: 'tool_end', name: tool.name, ok: false, preview: msg });
       return { ...base, content: `Erreur : ${msg}` };
     }

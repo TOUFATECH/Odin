@@ -131,6 +131,9 @@ export class Redactor {
   /** Ajoute un secret saisi en cours de route (ex. clé enregistrée depuis l'interface web). */
   add(secret: string): void {
     if (secret && secret.length >= 8 && !this.exact.includes(secret)) this.exact.push(secret);
+    // Un code court reçu comme clé (4 à 7 caractères) : masqué seulement entier, comme une valeur courte du coffre ; s'il
+    // a au moins un caractère qui n'est pas une lettre (« soleil » reste un mot), et jamais une année seule (1900 à 2099).
+    else if (typeof secret === 'string' && secret.length >= COURTE_MIN && secret.length < 8 && /[^\p{L}]/u.test(secret) && !/^(?:19|20)\d\d$/.test(secret)) this.addCoffre(secret);
   }
 
   /**

@@ -109,7 +109,7 @@ export function cheminsCodeDe(tool: string, input: Record<string, unknown>, ctx:
   return [];
 }
 
-export type EntreeAppel = Omit<GateInput, 'tool' | 'risk' | 'summary' | 'command' | 'grave' | 'lookup' | 'cheminsCode' | 'destinataire' | 'changement' | 'commandeCode' | 'envoi'>;
+export type EntreeAppel = Omit<GateInput, 'tool' | 'risk' | 'summary' | 'command' | 'grave' | 'lookup' | 'cheminsCode' | 'destinataire' | 'changement' | 'commandeCode' | 'envoi' | 'masquerJournal'>;
 
 /** Ce que la demande de validation montre au plus (une messagerie coupe au-delà de quelques milliers de caractères). */
 export const MONTRE_MAX = 6000;
@@ -237,6 +237,8 @@ async function decider(heimdall: Heimdall, tool: Tool, fige: Record<string, unkn
   const avecReferences = referencesDe(tool.name, fige).refs.length > 0;
   // La question (et le résumé noté) disent quel élément du coffre part, et sur quelle page : jamais la valeur.
   const resumeDemande = avecReferences && verifiees.dit ? `${summary} — ${verifiees.dit}` : summary;
+  // Ce qui est ÉCRIT dans les deux journaux (audit, actions) perd les valeurs que le masquage cache dans l'entrée ; la décision et le numéro restent faits sur la vraie entrée.
+  const masquerJournal = (() => { try { return heimdall.masqueurAppel?.(tool.name, fige); } catch { return undefined; } })();
   const autreGrave = tool.grave?.(fige) ?? graveArgent(tool.name, fige, e.sessionId) ?? graveEnvoi(tool.name, fige) ?? graveSuppression(tool.name, fige) ?? await graveHa(tool.name, fige, ctx);
   // La demande porte le numéro de l'action (src/heimdall/approbations.ts le garde avec elle).
   const decision = await actionEnCours.run({ empreinte: n }, () => heimdall.gate({
@@ -255,6 +257,7 @@ async function decider(heimdall: Heimdall, tool: Tool, fige: Record<string, unkn
     changement: changementDe(tool.name, fige, (ctx as { home?: string }).home),
     destinataire: destinataireTiers(tool.name, fige),
     envoi: estEnvoi(tool.name, fige),
+    masquerJournal,
   }));
   if (!decision.allowed) return { decision, summary };
   // Une exécution jamais lancée ne garde pas la réservation pour toujours.
@@ -297,7 +300,7 @@ async function decider(heimdall: Heimdall, tool: Tool, fige: Record<string, unkn
     }
     if (journal) {
       // « Lancée » écrite et forcée sur le disque AVANT d'agir ; si elle ne peut pas l'être, rien ne part.
-      const resume = (() => { try { return ctx.redactor ? ctx.redactor.redact(resumeDemande).replace(/\s+/g, ' ').slice(0, 160) : undefined; } catch { return undefined; } })();
+      const resume = (() => { try { return ctx.redactor ? ctx.redactor.redact(masquerJournal ? masquerJournal(resumeDemande) : resumeDemande).replace(/\s+/g, ' ').slice(0, 160) : undefined; } catch { return undefined; } })();
       try { journal.lancer({ n, tour, outil: tool.name, ...(resume ? { resume } : {}) }, ecrire); } catch (x) { throw new Error(`je ne peux pas noter l'action avant de la faire (${(x as Error).message.slice(0, 120)}) : rien n'est parti`); }
     }
     let r: Awaited<ReturnType<Tool['run']>>;

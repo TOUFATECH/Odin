@@ -19,6 +19,9 @@ const NOMS_SECRETS = [
   '密码', '密碼', 'パスワード', '비밀번호', 'كلمةالمرور', 'كلمةمرور', 'كلمةالسر',
   // « jeton » et ses équivalents (« token » se dit souvent tel quel ailleurs).
   'jeton', 'токен', 'belirtec', 'tokeni', '令牌', 'トークン', '토큰',
+  // « clé d'API » dans les mêmes langues (« cle_api » plus haut) : « clave_api », « chave_api », « API-Schlüssel »…
+  'cledapi', 'cledeapi', 'claveapi', 'clavedeapi', 'chaveapi', 'chavedeapi', 'apischlussel', 'apischluessel', 'apisleutel',
+  'kluczapi', 'ключapi', 'apiключ', 'apianahtari', 'apianahtarı', 'kunciapi', 'ufunguoapi', 'ufunguowaapi', 'api密钥', 'api密鑰', 'apiキー', 'api키', 'مفتاحapi',
   // Une carte de paiement ou un code de double authentification, seulement sous ces noms précis : « carte » seul est
   // aussi la carte réseau (Thjalfi), « code » seul le code d'un script (python_run) ou des codes HTTP (Vördr).
   'cvv', 'cvc', 'cardnumber', 'numerocarte', 'numerodecarte', '2fa', 'mfa',
@@ -76,11 +79,13 @@ function libelleDeSecret(texte: string): boolean {
 const CARTES = new Set(['carte', 'card', 'tarjeta', 'karte', 'cartao', 'kaart', 'karta', 'карта', 'kart', 'kartu', 'kadi', '卡', 'カード', '카드', 'بطاقة'].map(plat));
 const PAS_CARTE = new Set(['reseau', 'network', 'graphique', 'graphics', 'video', 'son', 'sound', 'sd', 'memoire', 'memory', 'mere', 'motherboard', 'wifi', 'ethernet', 'nic', 'carte_reseau'].map(plat));
 const PAIEMENT = new Set(['paiement', 'payer', 'payment', 'pay', 'checkout', 'achat', 'acheter', 'purchase', 'buy', 'pago', 'pagar', 'zahlung', 'bezahlen', 'pagamento', 'betaling', 'betalen', 'platnosc', 'оплата', 'odeme', 'pembayaran', 'malipo', '支付', '付款', '決済', '결제', 'دفع'].map(plat));
-const CODES = new Set(['code', 'codigo', 'kode', 'код', 'kod', '验证码', 'コード', '코드'].map(plat));
+// (« código » et « kodu » : comme « code » ; « 验证码 », « 認証コード », « 인증코드 » disent aussi la confirmation, plus bas.)
+const CODES = new Set(['code', 'codigo', 'kode', 'код', 'kod', 'kodu', 'msimbo', 'رمز', '验证码', '驗證碼', 'コード', '認証コード', '코드', '인증코드'].map(plat));
 const PAS_CODE = new Set(['postal', 'zip', 'postcode', 'pays', 'country', 'appareil', 'device', 'produit', 'product', 'promo', 'erreur', 'error', 'http', 'statut', 'status', 'langue', 'language', 'couleur', 'color', 'source', 'script', 'python', 'barre', 'barcode', 'qr', 'region', 'zone', 'iso'].map(plat));
 const CONFIRMATION = new Set(['confirmation', 'confirmer', 'confirm', 'verification', 'verifier', 'verify', 'validation', 'valider', 'validate', 'securite', 'security', 'sms', 'otp', '2fa', 'mfa',
   'connexion', 'login', 'signin', 'auth', 'authentification', 'authentication', 'acces', 'access', 'temporaire', 'temporary', 'verificacion', 'confirmacion', 'bestatigung', 'bestatigen',
-  'verifizierung', 'confirmacao', 'verificatie', 'bevestiging', 'weryfikacja', 'подтверждение', 'подтвердить', 'dogrulama', 'onay', 'verifikasi', 'konfirmasi', 'uthibitisho', '验证', '確認', '認証', '인증', '확인', 'تحقق', 'تأكيد'].map(plat));
+  'verifizierung', 'confirmacao', 'verificatie', 'bevestiging', 'weryfikacja', 'подтверждение', 'подтвердить', 'dogrulama', 'onay', 'verifikasi', 'konfirmasi', 'uthibitisho', '验证', '確認', '認証', '인증', '확인', 'تحقق', 'تأكيد',
+  '验证码', '驗證碼', '認証コード', '인증코드'].map(plat));
 
 /** Le nom d'un champ (et le nom de l'outil) disent-ils que sa valeur est une carte de paiement ou un code de confirmation ? Pur. */
 // Un code de confirmation est court et d'un seul tenant : quand seul le nom de l'OUTIL dit « confirmation » (et pas le
@@ -131,4 +136,60 @@ export function masquerEntree<T>(entree: T, masquer: (texte: string) => string, 
     return Object.fromEntries(champs.map(([k, x]) => [k, aCacher(k, x) ? '[SECRET]' : voir(x, k, profondeur + 1)]));
   };
   return voir(entree, undefined, 0) as T;
+}
+
+/**
+ * Les valeurs exactes que le masquage a cachées dans une entrée : `vue` est sa copie masquée (`masquerEntree`). Une
+ * valeur cachée entière est rendue telle quelle ; dans un texte masqué en partie, les morceaux remplacés par
+ * « [SECRET] » (retrouvés entre les morceaux gardés). Seulement 4 caractères ou plus. Une référence au coffre
+ * (« coffre:Nom/champ », src/heimdall/references-coffre.ts) n'est pas une valeur : elle n'est pas rendue. Pur.
+ */
+export function valeursCachees(entree: unknown, vue: unknown): string[] {
+  const out = new Set<string>();
+  const garder = (v: string) => { const t = v.trim(); if (t.length >= MIN_VALEUR && !'[SECRET]'.includes(t) && !/^coffre:\S[^\r\n]*$/i.test(t)) out.add(t); };
+  const voir = (e: unknown, m: unknown, profondeur: number): void => {
+    if (profondeur > PROFONDEUR_MAX) return;
+    if (typeof m === 'string' && m.includes('[SECRET]') && (typeof e === 'string' || typeof e === 'number')) {
+      const t = typeof e === 'number' ? String(Math.abs(e)) : e;
+      if (m === '[SECRET]') { garder(t); return; }
+      // Masqué en partie : les morceaux gardés, retrouvés dans l'ordre ; ce qui est entre eux a été caché.
+      const gardes = m.split('[SECRET]');
+      if (!t.startsWith(gardes[0])) return;
+      let k = gardes[0].length;
+      for (let i = 1; i < gardes.length; i++) {
+        const j = i === gardes.length - 1 ? (t.endsWith(gardes[i]) ? t.length - gardes[i].length : -1) : t.indexOf(gardes[i], k);
+        if (j < k) return;
+        garder(t.slice(k, j));
+        k = j + gardes[i].length;
+      }
+      return;
+    }
+    if (!e || !m || typeof e !== 'object' || typeof m !== 'object') return;
+    for (const [k, x] of Object.entries(m as Record<string, unknown>)) voir((e as Record<string, unknown>)[k], x, profondeur + 1);
+  };
+  voir(entree, vue, 0);
+  return [...out];
+}
+
+const AUTOUR = /[\p{L}\p{N}_]/u;
+/**
+ * `texte` sans les `valeurs` (remplacées par « [SECRET] ») là où elles sont entières : pas collées à une lettre, un
+ * chiffre ou « _ ». Une valeur courte (moins de 8 caractères) suit la règle de `Redactor.add` (src/heimdall/redact.ts) :
+ * seulement avec un caractère qui n'est pas une lettre, et jamais une année seule — « test » ou « 2024 » cachés dans
+ * l'entrée ne font pas disparaître tous les « test » et « 2024 » du texte. Pur.
+ */
+export function cacherValeurs(texte: string, valeurs: string[]): string {
+  let out = texte;
+  for (const v of [...valeurs].sort((a, b) => b.length - a.length)) {
+    if (!v || !out.includes(v)) continue;
+    if (v.length < 8 && (!/[^\p{L}]/u.test(v) || /^(?:19|20)\d\d$/.test(v))) continue;
+    const d = AUTOUR.test(v[0]), f = AUTOUR.test(v.at(-1)!);
+    let r = '', k = 0;
+    for (let i = out.indexOf(v); i >= 0; i = out.indexOf(v, i + 1)) {
+      if (i < k || (d && AUTOUR.test(out[i - 1] ?? '')) || (f && AUTOUR.test(out[i + v.length] ?? ''))) continue;
+      r += out.slice(k, i) + '[SECRET]'; k = i + v.length;
+    }
+    out = r + out.slice(k);
+  }
+  return out;
 }

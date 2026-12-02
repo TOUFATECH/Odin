@@ -72,6 +72,7 @@ import { buildJudge } from './mimir/factory.ts';
 import { plafonnerAutonomie, rangerQuestionsGardees } from './migrations/aucun-modele-externe.ts';
 import { fondreConversations } from './migrations/conversation-unique.ts';
 import { masquerHistorique } from './migrations/masquage-historique.ts';
+import { cacherValeurs, masquerEntree, valeursCachees } from './core/masquer-appel.ts';
 import { Mimir } from './mimir/decisions.ts';
 import { loadEnvFile } from './settings.ts';
 import { brancherGenre } from './core/genre.ts';
@@ -183,7 +184,8 @@ export function createOdin(opts: CreateOptions = {}): Odin {
   // historique sont masquées. Avant, le masqueur reçoit aussi les valeurs que les applis lui ajoutent plus tard au
   // démarrage (les mêmes que `ensureSecrets` de src/valhalla/odin.ts : caméras, serveurs MCP).
   if (opts.service) {
-    for (const [k, v] of Object.entries(process.env)) if (/^(CAMERA|MCP)_/.test(k) && v) redactor.add(v);
+    // (Une valeur courte seulement sous un nom de secret, mêmes mots que Redactor.fromEnv : un port n'en est pas un.)
+    for (const [k, v] of Object.entries(process.env)) if (/^(CAMERA|MCP)_/.test(k) && v && (v.length >= 8 || /KEY|TOKEN|SECRET|PASSWORD|_SID$|ICS_URL|_CX$/i.test(k))) redactor.add(v);
     masquerHistorique({ mu: muninn, masquer: (t) => redactor.redact(t), coffreLu, langue: cfg.voice?.stt?.language });
   }
   const heimdall = new Heimdall(cfg.policy, opts.approver ?? denyAll, join(paths.logs, 'audit.jsonl'));
@@ -268,6 +270,11 @@ export function createOdin(opts: CreateOptions = {}): Odin {
     mimir = new Mimir(built.judge, cfg.mimir, built.name);
   }
   heimdall.redactor = redactor;
+  // Le journal d'audit et le journal des actions : ce que le masquage par nom de champ cache dans l'entrée d'un appel
+  // (le même que l'historique) l'est aussi dans ce qui y est écrit. Heimdall juge toujours sur la vraie entrée. Le
+  // masqueur de texte n'est pas repassé ici sur chaque valeur (un appel n'est masqué qu'une fois) : il passe ensuite sur
+  // la ligne entière écrite.
+  heimdall.masqueurAppel = (outil, entree) => { const caches = valeursCachees(entree, masquerEntree(entree, (t) => t, { outil })); return (t) => cacherValeurs(t, caches); };
   heimdall.setGrantStore({ find: (k) => muninn.findGrant(k), add: (k, t, e) => muninn.addGrant(k, t, e), touch: (id) => muninn.touchGrant(id) });
   // Habitudes : ce que tu acceptes toujours, Odin finit par le faire seul (jamais le grave).
   heimdall.setHabitStore({ trusted: (k) => trusted(muninn, k), touch: (k) => touchTrust(muninn, k), record: (k, tool, ex, yes) => { recordAnswer(muninn, k, tool, ex, yes); } });

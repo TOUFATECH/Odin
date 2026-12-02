@@ -322,7 +322,7 @@ export class Gateway {
     for (const s of nonGardes) remplacer(s, '[IBAN retiré — non gardé]');
     for (const s of retenus) if (!aRanger.some((x) => x.nom === s.nom && x.champ === s.champ)) remplacer(s, '[secret probable retiré — non gardé]');
     if (rang && !rang.ok) for (const s of aRanger) remplacer(s, DIT[rang.raison]);
-    else if (rang?.ok) for (const s of aRanger) this.odin.redactor.add(s.valeur); // masqué s'il revient (en mémoire vive seulement, comme les clés)
+    else if (rang?.ok) for (const s of aRanger) if (s.champ !== 'identifiant') this.odin.redactor.add(s.valeur); // masqué s'il revient (en mémoire vive seulement, comme les clés) ; l'identifiant n'est pas un secret
     // La ligne à la personne : des noms et des champs, jamais une valeur.
     const dire: string[] = [];
     if (rang?.ok && rang.ranges.length) {
