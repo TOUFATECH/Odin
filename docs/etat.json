@@ -2002,6 +2002,27 @@
         "test/arche-auto-maj-relecture.test.ts"
       ],
       "commit": "859cc64c"
+    },
+    {
+      "id": "essais-rouges-communs",
+      "nom": "Petit lot commun : les essais restés rouges, et les boutons en double",
+      "etat": "fait",
+      "famille": "Applis",
+      "resume": "Fait le 02/12. « Désactiver une appli » ouvre toujours la fenêtre d'Odin, jamais celle du navigateur. Sous la page de Cerbère, de Méduse et d'Ariane, les gestes que la page porte déjà ne sont plus redonnés dessous (« Bannir une adresse » n'apparaît plus deux fois) ; les droits ne changent pas ; si la page ne peut pas se lire, tout reste dessous comme avant. L'énergie du jour ignore un relevé de travers d'une prise (plus de 40 kW d'un coup), sans rien inventer. Des essais en retard sur le code sont remis à jour (Vénus dans la page d'Odin, « crée-moi une VM », les vignettes de la recherche), et deux essais ne dépendent plus de la charge de la machine ni de Windows. Jamais essayé avec un vrai compteur d'énergie.",
+      "fichiers": [
+        "src/web/valhalla.js",
+        "src/valhalla/types.ts",
+        "src/web/valhalla-api.ts",
+        "src/web/pages/applis-activer.js",
+        "src/valhalla/modules/appareils.ts",
+        "src/web/ui.html",
+        "test/appli-page-en-premier.test.ts",
+        "test/commun-rouges-activer.test.ts",
+        "test/maison-releves.test.ts",
+        "test/liens.test.ts",
+        "test/hringhorni.test.ts"
+      ],
+      "commit": "90828242"
     }
   ]
 }
