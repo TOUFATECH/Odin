@@ -302,7 +302,21 @@
     "heure": "It's {heure}, {date}.",
     "abandonne": "OK, I'm dropping this request.",
     "faitSansIA": "Done without an AI: none is answering right now.",
-    "modelePasEntraine": "I can't {quoi} yet: my own {sorte} model isn't trained yet. What I can do right now: {proche}."
+    "modelePasEntraine": "I can't {quoi} yet: my own {sorte} model isn't trained yet. What I can do right now: {proche}.",
+    "tacheEnTete": "↪ #{n} “{demande}”",
+    "tacheEnTeteSeul": "↪ #{n}",
+    "tacheValidation": "For request #{n}: “{demande}”",
+    "tacheValidationSeul": "For request #{n}",
+    "tacheRessourceOccupee": "{quoi}: already in use by request #{n}; I will do this one right after.",
+    "tacheRessourceAutre": "{quoi}: another action goes first; I will do this one right after.",
+    "tacheAttenduRessource": "I waited for another request to finish with {quoi} before acting (one after the other).",
+    "tacheAttendsResultat": "I am waiting for request #{n} to finish, then I continue with its result.",
+    "tacheAttenduResultat": "I waited for the result of request #{n} to do this one.",
+    "tacheNavigateur": "the browser",
+    "tacheCommande": "a command on the machine",
+    "tacheOutil": "the action “{outil}”",
+    "tacheCible": "the same target (“{outil}”)",
+    "tacheOuiLequel": "Your “{mot}”: for which one? Request #{n} is waiting for your approval (/yes {id} or /no {id}), and request #{j} has just answered you. Nothing has been done: tell me which one."
   },
   "pasEncore": {
     "reserver": {

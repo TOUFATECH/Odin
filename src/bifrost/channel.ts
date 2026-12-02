@@ -14,6 +14,8 @@ export interface Inbound {
    * directe ne vaut, et tout geste attend la validation du propriétaire, donnée depuis sa session.
    */
   parCle?: boolean;
+  /** Le billet d'arrivée (posé par la passerelle, jamais par le canal) : deux messages rapides sont rangés dans cet ordre. */
+  arrivee?: number;
 }
 
 export interface Channel {

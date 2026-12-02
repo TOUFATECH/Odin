@@ -15,6 +15,7 @@ import { TextIndex, queryWords, snippet } from './fulltext.ts';
 import { migrateFromSqlite } from './migrate.ts';
 import { Shelf, type Table } from './tables.ts';
 import { CacheVecteurs, cosinus, norme } from './vecteurs-ram.ts';
+import { coupePropre, missionCourante, missionVivante, vueDeTache } from './mission-courante.ts';
 import type { Message, ToolCall } from '../types.ts';
 import type { RouteEntry } from '../providers/journal.ts';
 
@@ -82,7 +83,8 @@ export function ftsQuery(text: string): string {
   return queryWords(text).map((w) => `"${w}"*`).join(' OR ');
 }
 
-interface MessageRow { id: number; session_id: string; role: string; content: string; tool_calls: string | null; tool_call_id: string | null; tool_name: string | null; tainted: number; created_at: number }
+// `mission` : la mission (tâche) qui a écrit le message (01/12) ; absent sur les lignes plus anciennes, lues comme avant.
+interface MessageRow { id: number; session_id: string; role: string; content: string; tool_calls: string | null; tool_call_id: string | null; tool_name: string | null; tainted: number; created_at: number; mission?: string }
 interface VecRow { id: number; model: string; vec: string }
 interface PairingRow { channel: string; peer: string; name: string; code: string; status: string; created_at: number }
 interface GrantRow { id: number; key: string; tool: string; example: string; created_at: number; uses: number; last_used: number }
@@ -226,8 +228,9 @@ export class Mnemosyne {
   }
 
   addMessage(sessionId: string, m: Message): number {
-    const now = Date.now();
-    const row = (this.privateMode ? this.messages.insertVolatile.bind(this.messages) : this.messages.insert.bind(this.messages))({ session_id: sessionId, role: m.role, content: m.content, tool_calls: m.toolCalls ? JSON.stringify(m.toolCalls) : null, tool_call_id: m.toolCallId ?? null, tool_name: m.toolName ?? null, tainted: m.tainted ? 1 : 0, created_at: now });
+    // (Rattaché à la mission du fil d'exécution tant qu'elle tourne ; une minuterie lancée par une mission finie ne l'est plus.)
+    const now = Date.now(), mc = missionCourante(), mission = mc && missionVivante(mc.id) ? mc.id : undefined;
+    const row = (this.privateMode ? this.messages.insertVolatile.bind(this.messages) : this.messages.insert.bind(this.messages))({ session_id: sessionId, role: m.role, content: m.content, tool_calls: m.toolCalls ? JSON.stringify(m.toolCalls) : null, tool_call_id: m.toolCallId ?? null, tool_name: m.toolName ?? null, tainted: m.tainted ? 1 : 0, created_at: now, ...(mission ? { mission } : {}) });
     if (!this.privateMode) this.indexMessage(row); else { const a = this.bySession.get(sessionId) ?? []; a.push(row); this.bySession.set(sessionId, a); }
     if (!this.privateMode) this.sessions.patch(sessionId, { updated_at: now });
     if (m.tainted) this.markTainted(sessionId);
@@ -235,15 +238,27 @@ export class Mnemosyne {
     return row.id;
   }
 
-  /** Tous les messages d'une session entre deux dates (ligne de temps d'une mission). */
-  messagesBetween(sessionId: string, from: number, to: number): Array<{ role: string; content: string; tool_calls: string | null; tool_name: string | null; created_at: number }> {
-    return (this.bySession.get(sessionId) ?? []).filter((m) => m.created_at >= from && m.created_at <= to).slice(0, 400)
-      .map(({ role, content, tool_calls, tool_name, created_at }) => ({ role, content, tool_calls, tool_name, created_at }));
+  /**
+   * Tous les messages d'une session entre deux dates (ligne de temps d'une mission). Avec `mission` : seulement les
+   * siens (plusieurs tâches peuvent tourner en même temps dans la conversation) ; une ligne d'avant le 01/12, sans
+   * mission, est encore reliée par l'heure. Par pages : `limite` lignes (400 par défaut) après la ligne `apres`.
+   */
+  messagesBetween(sessionId: string, from: number, to: number, mission?: string, page: { limite?: number; apres?: number } = {}): Array<{ id: number; role: string; content: string; tool_calls: string | null; tool_name: string | null; created_at: number }> {
+    const apres = page.apres ?? 0;
+    return (this.bySession.get(sessionId) ?? []).filter((m) => m.id > apres && (mission && m.mission ? m.mission === mission : m.created_at >= from && m.created_at <= to)).slice(0, Math.max(1, page.limite ?? 400))
+      .map(({ id, role, content, tool_calls, tool_name, created_at }) => ({ id, role, content, tool_calls, tool_name, created_at }));
   }
-  /** Historique actif (après la dernière compaction), avec les identifiants de ligne. */
+  /** Les conversations dont le nom commence par `prefixe` (les aides d'une conversation : « <conversation>:sub:… »). */
+  sessionsCommencantPar(prefixe: string): string[] { return [...this.bySession.keys()].filter((s) => s.startsWith(prefixe)); }
+  /**
+   * Historique actif (après la dernière compaction), avec les identifiants de ligne. Pendant un tour de l'agent (une
+   * mission), c'est la vue de SA tâche (src/muninn/mission-courante.ts) : ce qui a été dit avant elle et qui est fini,
+   * puis ses propres messages ; jamais les étapes d'une autre tâche qui tourne en même temps.
+   */
   history(sessionId: string): Array<Message & { rowId: number }> {
     const upto = this.getSession(sessionId)?.compact_upto ?? 0;
-    return (this.bySession.get(sessionId) ?? []).filter((r) => r.id > upto).map((r) => ({
+    const lignes = (this.bySession.get(sessionId) ?? []).filter((r) => r.id > upto), ici = missionCourante()?.id;
+    return (ici ? vueDeTache(lignes, ici) : lignes).map((r) => ({
       rowId: r.id,
       role: r.role as Message['role'],
       content: r.content,
@@ -276,8 +291,11 @@ export class Mnemosyne {
     return n;
   }
 
+  /** Le point de coupe le plus haut, au plus `upto`, qui ne sépare aucune mission (src/muninn/mission-courante.ts). */
+  coupePossible(sessionId: string, upto: number): number { return coupePropre(this.bySession.get(sessionId) ?? [], upto); }
   /** Enregistre une compaction : les messages ≤ uptoRowId sont résumés par `summary`. */
-  compact(sessionId: string, uptoRowId: number, summary: string): void { this.sessions.patch(sessionId, { compact_upto: uptoRowId, summary }); }
+  // (La coupe ne sépare jamais une mission en deux : avec des tâches mêlées, elle descend jusqu'à un point propre.)
+  compact(sessionId: string, uptoRowId: number, summary: string): void { this.sessions.patch(sessionId, { compact_upto: Math.max(this.getSession(sessionId)?.compact_upto ?? 0, coupePropre(this.bySession.get(sessionId) ?? [], uptoRowId)), summary }); }
 
   /** Recherche plein texte dans TOUTES les conversations passées. */
   /** `masquer` : l'extrait est pris dans le texte déjà masqué (un secret n'est jamais coupé en deux, donc jamais reconnu à moitié). */

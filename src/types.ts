@@ -87,7 +87,7 @@ export type AgentEvent =
   | { type: 'compacted'; removed: number }
   | { type: 'skill_proposed'; name: string; active?: boolean }
   | { type: 'learned'; facts: string[] }
-  | { type: 'approval'; id: string; summary: string; reason: string; severity?: 'routine' | 'important' | 'grave' | 'blocked'; grantable: boolean }
+  | { type: 'approval'; id: string; summary: string; reason: string; severity?: 'routine' | 'important' | 'grave' | 'blocked'; grantable: boolean; /** Plusieurs tâches à la fois : la demande à laquelle elle appartient. */ tache?: string }
   | { type: 'approval_done'; id: string; answer: 'yes' | 'no' | 'always' }
   | { type: 'budget'; tokens: number; costUsd: number }
   /** Humeur d'Odin (visage dans l'interface, autocollant Telegram). */

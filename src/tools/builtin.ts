@@ -28,6 +28,7 @@ import { wrapUntrusted } from '../heimdall/injection.ts';
 import { nextRun } from '../cron/cron.ts';
 import { isReminderJob, nags, parseRepeat, parseWhen, reminderText, REMINDER_PREFIX, whenFr } from '../cron/reminders.ts';
 import { bool, num, obj, str, type Tool, type ToolContext } from './registry.ts';
+import { tacheArreter, tacheAttendre, tachePreciser } from '../core/taches-paralleles.ts';
 
 const MAX_OUT = 30_000;
 const clip = (s: string, n = MAX_OUT) => (s.length > n ? `${s.slice(0, n)}\n… [${s.length - n} caractères tronqués]` : s);
@@ -452,6 +453,8 @@ export const BUILTIN_TOOLS: Tool[] = [
   fsRead, fsList, fsWrite, fsEdit, shell, webFetch,
   memorySave, memorySearch, sessionSearch, skillRead, skillPropose,
   delegate, scheduleTask, scheduleList, scheduleCancel, reminderSet, reminderList, sendMessage, httpRequest,
+  // Plusieurs demandes en même temps (01/12) : attendre une autre demande de la conversation, l'arrêter, la préciser.
+  tacheAttendre, tacheArreter, tachePreciser,
 ];
 
 export function ensureWorkspace(dir: string): void {

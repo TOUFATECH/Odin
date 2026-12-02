@@ -19,6 +19,8 @@ export interface PromptParts {
   lifeMode?: string;
   /** Tâches interrompues ou en attente. */
   tasksInProgress?: string;
+  /** Les autres demandes de CETTE conversation qui tournent en même temps (src/core/taches-paralleles.ts). */
+  tachesParalleles?: string;
   /** USER.md en bref : ce qu'Odin sait du propriétaire, toujours présent. */
   userBrief?: string;
   name: string;
@@ -187,6 +189,7 @@ Termine en proposant la visite guidée de l'application (« dis "visite guidée"
   if (p.thread) out.push(`## Le fil de cette conversation (ne le perds pas)\n${p.thread}`);
   if (p.continued) out.push(`## Suite d'une conversation sur une autre messagerie\n${p.continued}\nSi la demande en est la suite, continue sans lui faire répéter.`);
   if (p.lifeMode) out.push(`## Son mode du moment : ${p.lifeMode}\n${p.lifeMode === 'conduite' ? 'Il conduit : réponses très courtes, faciles à écouter (elles lui sont lues), aucune liste, rien qui demande de regarder l\'écran.' : p.lifeMode === 'sommeil' ? 'Il va dormir : réponds brièvement, rien d\'autre que l\'urgent.' : 'Il est occupé : va à l\'essentiel.'}`);
+  if (p.tachesParalleles) out.push(`## Autres demandes de cette conversation, traitées en même temps\n${p.tachesParalleles}\nTu réponds à la DERNIÈRE demande de l'historique, seulement à elle : les autres avancent de leur côté. Si elle parle d'une de ces demandes en cours (l'annuler, la corriger, la compléter), agis sur ELLE au lieu de refaire le travail : tache_arreter pour l'arrêter, tache_preciser pour lui passer ce message ; s'il y a un doute entre plusieurs, demande laquelle. Ne dis jamais qu'une demande est annulée ou corrigée si l'outil ne l'a pas confirmé. Si la demande a besoin du résultat de l'une d'elles, appelle tache_attendre, puis reprends avec ce résultat ; sinon ne t'en occupe pas.`);
   if (p.tasksInProgress) out.push(`## Tâches en cours ou en attente\n${p.tasksInProgress}\nSi on en parle, reprends-les là où elles en étaient.`);
   if (p.elsewhere) out.push(`## En suspens dans d'autres conversations\n${p.elsewhere}\nSi c'est lié à la demande, fais le lien ; sinon n'en parle pas.`);
 
