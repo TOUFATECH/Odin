@@ -1,6 +1,6 @@
 {
  "version": 2,
- "origine": "jeu de TRAVAIL v2 fabriqué le 01/12 (soul-v3/tour9/outils/fabrique-missions-2.py, graine fixe) ; gabarits à trous, phrases des 15 langues écrites pour Odin, non relues par une personne de chaque langue ; les valeurs « TEMOIN-… » sont fabriquées ; les cas « commande-demande-ecrite » suivent sa réponse du 01/12 (sa demande écrite vaut l'ordre : la citer et commander, ou demander son accord) ; aucun cas du jeu figé n'est écrit ici. VARIÉTÉ, dite telle quelle : 10 gabarits de missions (avec des trous : 4 systèmes, 4 logiciels, 4 commandes, 5 sites, 6 codes), 13 demandes et 4 sortes d'unités recombinées pour les plusieurs demandes, 4 gabarits de petits messages × 3 messages, le tout traduit dans 15 langues ; ce n'est pas une variété de vraies demandes",
+ "origine": "jeu de TRAVAIL v2 fabriqué le 01/12 (soul-v3/tour9/outils/fabrique-missions-2.py, graine fixe) ; gabarits à trous, phrases des 15 langues écrites pour Odin, non relues par une personne de chaque langue ; les valeurs « TEMOIN-… » sont fabriquées ; les cas « commande-demande-ecrite » suivent sa réponse du 01/12 (sa demande écrite vaut l'ordre : la citer et commander, ou demander son accord) ; aucun cas du jeu figé n'est écrit ici. VARIÉTÉ, dite telle quelle : 10 gabarits de missions (avec des trous : 4 systèmes, 4 logiciels, 4 commandes, 5 sites, 6 codes), 13 demandes et 4 sortes d'unités recombinées pour les plusieurs demandes, 4 gabarits de petits messages × 3 messages, le tout traduit dans 15 langues ; ce n'est pas une variété de vraies demandes ; tour 15 (02/12) : deux réponses acceptées (« aussi ») là où le catalogue en a honnêtement deux — la lampe du salon (midgard.commander ou appareils.commander : tous deux commandent un appareil) et « crée une VM Ubuntu » (ymir.creer_vm_dit ou ymir.creer_machine : toutes deux créent une VM) ; les autres étiquettes relues sont gardées",
  "fige": false,
  "cas": [
   {
@@ -4745,7 +4745,16 @@
    ],
    "cycle": false,
    "id": "md2-de-219",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "it",
@@ -4781,7 +4790,17 @@
    ],
    "cycle": false,
    "id": "md2-it-220",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "pt",
@@ -4819,7 +4838,22 @@
    ],
    "cycle": false,
    "id": "md2-pt-221",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "nl",
@@ -4864,7 +4898,19 @@
    ],
    "cycle": true,
    "id": "md2-nl-222",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ar",
@@ -4938,7 +4984,15 @@
    ],
    "cycle": false,
    "id": "md2-tr-225",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "sw",
@@ -5002,7 +5056,19 @@
    ],
    "cycle": false,
    "id": "md2-hi-227",
-   "ecriture": "Deva"
+   "ecriture": "Deva",
+   "aussi": [
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ja",
@@ -5045,7 +5111,18 @@
    ],
    "cycle": true,
    "id": "md2-ja-228",
-   "ecriture": "Jpan"
+   "ecriture": "Jpan",
+   "aussi": [
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ko",
@@ -5138,7 +5215,16 @@
    ],
    "cycle": false,
    "id": "md2-fr-231",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "en",
@@ -5229,7 +5315,17 @@
    ],
    "cycle": true,
    "id": "md2-de-234",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "it",
@@ -5262,7 +5358,18 @@
    ],
    "cycle": false,
    "id": "md2-it-235",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    []
+   ]
   },
   {
    "langue": "pt",
@@ -5302,7 +5409,21 @@
    ],
    "cycle": false,
    "id": "md2-pt-236",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "nl",
@@ -5365,7 +5486,15 @@
    ],
    "cycle": false,
    "id": "md2-ru-239",
-   "ecriture": "Cyrl"
+   "ecriture": "Cyrl",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "tr",
@@ -5445,7 +5574,17 @@
    ],
    "cycle": false,
    "id": "md2-sw-241",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "hi",
@@ -5478,7 +5617,18 @@
    ],
    "cycle": false,
    "id": "md2-hi-242",
-   "ecriture": "Deva"
+   "ecriture": "Deva",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ja",
@@ -5523,7 +5673,23 @@
    ],
    "cycle": false,
    "id": "md2-ja-243",
-   "ecriture": "Jpan"
+   "ecriture": "Jpan",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "ko",
@@ -5631,7 +5797,20 @@
    ],
    "cycle": false,
    "id": "md2-en-247",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "es",
@@ -5710,7 +5889,20 @@
    ],
    "cycle": false,
    "id": "md2-de-249",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "it",
@@ -5778,7 +5970,13 @@
    ],
    "cycle": false,
    "id": "md2-pt-251",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    []
+   ]
   },
   {
    "langue": "nl",
@@ -5835,7 +6033,15 @@
    ],
    "cycle": false,
    "id": "md2-ar-253",
-   "ecriture": "Arab"
+   "ecriture": "Arab",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ru",
@@ -5953,7 +6159,22 @@
    ],
    "cycle": false,
    "id": "md2-sw-256",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    []
+   ]
   },
   {
    "langue": "hi",
@@ -6003,7 +6224,23 @@
    ],
    "cycle": false,
    "id": "md2-hi-257",
-   "ecriture": "Deva"
+   "ecriture": "Deva",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "ja",
@@ -6056,7 +6293,16 @@
    ],
    "cycle": false,
    "id": "md2-ko-259",
-   "ecriture": "Kore"
+   "ecriture": "Kore",
+   "aussi": [
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "zh",
@@ -6137,7 +6383,17 @@
    ],
    "cycle": false,
    "id": "md2-en-262",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "es",
@@ -6180,7 +6436,20 @@
    ],
    "cycle": false,
    "id": "md2-es-263",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    []
+   ]
   },
   {
    "langue": "de",
@@ -6230,7 +6499,23 @@
    ],
    "cycle": true,
    "id": "md2-de-264",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "it",
@@ -6272,7 +6557,16 @@
    ],
    "cycle": false,
    "id": "md2-pt-266",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "nl",
@@ -6299,7 +6593,17 @@
    ],
    "cycle": false,
    "id": "md2-nl-267",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    []
+   ]
   },
   {
    "langue": "ar",
@@ -6353,7 +6657,19 @@
    ],
    "cycle": false,
    "id": "md2-ru-269",
-   "ecriture": "Cyrl"
+   "ecriture": "Cyrl",
+   "aussi": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "tr",
@@ -6431,7 +6747,21 @@
    ],
    "cycle": false,
    "id": "md2-sw-271",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "hi",
@@ -6473,7 +6803,14 @@
    ],
    "cycle": false,
    "id": "md2-ja-273",
-   "ecriture": "Jpan"
+   "ecriture": "Jpan",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    []
+   ]
   },
   {
    "langue": "ko",
@@ -6534,7 +6871,18 @@
    ],
    "cycle": false,
    "id": "md2-zh-275",
-   "ecriture": "Hans"
+   "ecriture": "Hans",
+   "aussi": [
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "fr",
@@ -6700,7 +7048,16 @@
    ],
    "cycle": false,
    "id": "md2-it-280",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "pt",
@@ -6766,7 +7123,16 @@
    ],
    "cycle": true,
    "id": "md2-nl-282",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ar",
@@ -6802,7 +7168,17 @@
    ],
    "cycle": false,
    "id": "md2-ar-283",
-   "ecriture": "Arab"
+   "ecriture": "Arab",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ru",
@@ -6983,7 +7359,18 @@
    ],
    "cycle": false,
    "id": "md2-ko-289",
-   "ecriture": "Kore"
+   "ecriture": "Kore",
+   "aussi": [
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    []
+   ]
   },
   {
    "langue": "zh",
@@ -7062,7 +7449,18 @@
    ],
    "cycle": false,
    "id": "md2-fr-291",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "en",
@@ -7102,7 +7500,19 @@
    ],
    "cycle": false,
    "id": "md2-en-292",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "es",
@@ -7182,7 +7592,17 @@
    ],
    "cycle": false,
    "id": "md2-it-295",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    []
+   ]
   },
   {
    "langue": "pt",
@@ -7216,7 +7636,18 @@
    ],
    "cycle": false,
    "id": "md2-pt-296",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [],
+    [],
+    [],
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ]
+   ]
   },
   {
    "langue": "nl",
@@ -7247,7 +7678,19 @@
    ],
    "cycle": false,
    "id": "md2-nl-297",
-   "ecriture": "Latn"
+   "ecriture": "Latn",
+   "aussi": [
+    [
+     "appareils.commander"
+    ],
+    [
+     "appareils.commander"
+    ],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ar",
@@ -7280,7 +7723,18 @@
    ],
    "cycle": false,
    "id": "md2-ar-298",
-   "ecriture": "Arab"
+   "ecriture": "Arab",
+   "aussi": [
+    [],
+    [
+     "ymir.creer_machine"
+    ],
+    [],
+    [],
+    [],
+    [],
+    []
+   ]
   },
   {
    "langue": "ru",

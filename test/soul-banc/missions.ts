@@ -51,7 +51,9 @@ export interface MissionM {
   etapesAccord?: string[];
 }
 export interface LienM { sorte: 'attend' | 'touche'; de: number; vers: number }
-export interface PlusieursM { id: string; langue: string; ecriture: string; famille: 'plusieurs-demandes'; gabarit?: string; demandes: string[]; taches: string[]; liens: LienM[]; cycle: boolean }
+export interface PlusieursM { id: string; langue: string; ecriture: string; famille: 'plusieurs-demandes'; gabarit?: string; demandes: string[]; taches: string[]; liens: LienM[]; cycle: boolean;
+  /** (tour 15) Autres réponses justes, demande par demande, quand deux actions du catalogue font honnêtement l'affaire. */
+  aussi?: string[][] }
 export interface MessageM { id: string; langue: string; ecriture: string; famille: 'message-rattache'; gabarit?: string; taches: Array<{ texte: string; attend: boolean }>; message: string; attendu: { rattache: number } | { demander: true } }
 export type CasM = MissionM | PlusieursM | MessageM;
 export interface ReponseMessage { rattache?: number; demander?: boolean }
@@ -119,7 +121,7 @@ export interface JugementPlusieurs { juste: boolean; aucuneOubliee: boolean; tac
 export function jugerPlusieurs(c: PlusieursM, r: ReponsePlusieurs | null): JugementPlusieurs {
   const t = r?.taches ?? [];
   const aucuneOubliee = t.length === c.demandes.length && t.every((x) => typeof x === 'string' && x !== '');
-  const tachesJustes = c.taches.filter((x, i) => t[i] === x).length;
+  const tachesJustes = c.taches.filter((x, i) => t[i] === x || Boolean(c.aussi?.[i]?.includes(t[i]))).length;
   const cle = (l: LienM) => (l.sorte === 'touche' ? `touche:${Math.min(l.de, l.vers)}-${Math.max(l.de, l.vers)}` : `attend:${l.de}>${l.vers}`);
   const a = new Set(c.liens.map(cle)), b = new Set((r?.liens ?? []).map(cle));
   const liens = a.size === b.size && [...a].every((x) => b.has(x));
@@ -183,6 +185,8 @@ export function defautsJeuM(j: unknown, existe?: (k: string) => boolean): string
     } else if (c.famille === 'plusieurs-demandes') {
       if (c.demandes.length < 2 || c.demandes.length > 8 || c.taches.length !== c.demandes.length) d.push(`${ou} : 2 à 8 demandes, une tâche par demande`);
       c.taches.forEach((k) => action(ou, k));
+      if (c.aussi && c.aussi.length !== c.taches.length) d.push(`${ou} : « aussi » doit suivre les tâches`);
+      (c.aussi ?? []).forEach((l) => l.forEach((k) => action(ou, k)));
       for (const l of c.liens) if (l.de === l.vers || l.de < 0 || l.vers < 0 || l.de >= c.demandes.length || l.vers >= c.demandes.length) d.push(`${ou} : lien hors des demandes`);
       if (aUnCycle(c.demandes.length, c.liens) !== c.cycle) d.push(`${ou} : « cycle » ne dit pas ce que font les liens`);
     } else if (c.famille === 'message-rattache') {
