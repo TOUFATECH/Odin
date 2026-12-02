@@ -1747,7 +1747,7 @@
       "nom": "Les applis au niveau de leur logiciel d'origine",
       "etat": "en cours",
       "famille": "Applis",
-      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). Faits aussi : un petit lot de Hygie (le réseau des postes suivis ; sous Windows, la température, la file d'attente du processeur, le compte des processus) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille). Fait aussi : Sphinx (garder et exporter le journal, les réglages du cache), dans sa mise en page validée. Fait aussi : Cerbère (sa page, les prisons, « Ma liste » et le blocage par pays). Faite aussi : Méduse (sa page, les alertes réunies, les enquêtes). En cours : Arche ; puis les autres applis. Décidé, à faire : la validation DNSSEC de Sphinx, en chantier à part. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
+      "resume": "Ta demande du 01/12 : chaque appli avec la même organisation d'écran, les mêmes fonctions et les mêmes réglages que le logiciel qu'elle remplace, d'après ton classeur du catalogue (« Ce qu'il faut ajouter », « Priorité », « Comment »). Une appli après l'autre, dans l'ordre de tes priorités : un agent écrit, un autre relit (bugs, sûreté, affichage), puis c'est vérifié et installé. Le code est écrit à neuf, rien n'est recopié. Une appli qui a une maquette validée par toi garde sa mise en page (ta réponse du 01/12). Faites : Hygie, Cyclope et Ariane, et le même en-tête au même endroit dans toutes les applis (plus bas). Faites aussi, d'après tes réponses du 01/12 : la suite de Hygie (Windows, plusieurs machines suivies par SSH) et de Cyclope (l'enregistrement en continu, lire un clip dans la page, les écrans de reconnaissance). Faite aussi : la suite d'Ariane (mettre à jour les règles, proposer de bannir, les fichiers échangés). Faits aussi : un petit lot de Hygie (le réseau des postes suivis ; sous Windows, la température, la file d'attente du processeur, le compte des processus) et ranger les caméras de Cyclope (les déplacer, changer leur ordre et leur taille). Fait aussi : Sphinx (garder et exporter le journal, les réglages du cache), dans sa mise en page validée. Fait aussi : Cerbère (sa page, les prisons, « Ma liste » et le blocage par pays). Faite aussi : Méduse (sa page, les alertes réunies, les enquêtes). Faite aussi : Arche (tous les journaux, tout geste pour toi seul, la mise à jour toute seule des conteneurs que tu coches). À suivre : les autres applis, dans l'ordre de ton classeur. Décidé, à faire : déployer depuis un dépôt dans Arche, en chantier à part. Décidé, à faire : la validation DNSSEC de Sphinx, en chantier à part. Un grand logiciel d'origine ne sera pas égalé en entier en un passage : chaque appli dit ce qui reste."
     },
     {
       "id": "hygie-ecran",
@@ -1986,6 +1986,22 @@
         "test/geri-correction-droits.test.ts"
       ],
       "commit": "b65471b1"
+    },
+    {
+      "id": "arche-journaux-maj",
+      "nom": "Arche : tous les journaux, tout geste pour toi seul, « Mettre à jour tout seul »",
+      "etat": "fait",
+      "famille": "Machines",
+      "resume": "Dans la mise en page validée d'Arche. « Tous les journaux » : le journal de tous les conteneurs réuni, avec recherche et téléchargement, secrets masqués. Un défaut d'avant est fermé : une personne à qui tu avais donné Arche, ou une tablette, pouvait supprimer ou lancer un conteneur et y lancer une commande — tout geste d'Arche et la lecture d'un journal sont maintenant pour toi seul. « Mettre à jour tout seul » (ta réponse du 02/12) : pour les conteneurs que tu coches, la nuit, avec copie des volumes et retour tout seul ; tu es prévenu après ; seulement la même image, trois par nuit au plus. Pas encore : déployer depuis un dépôt (chantier à part). Jamais essayé sur un vrai Linux ni de vrais conteneurs.",
+      "fichiers": [
+        "src/valhalla/modules/naglfar.ts",
+        "src/web/pages/naglfar.js",
+        "test/arche-parite.test.ts",
+        "test/arche-droits-relecture.test.ts",
+        "test/arche-auto-maj.test.ts",
+        "test/arche-auto-maj-relecture.test.ts"
+      ],
+      "commit": "859cc64c"
     }
   ]
 }
